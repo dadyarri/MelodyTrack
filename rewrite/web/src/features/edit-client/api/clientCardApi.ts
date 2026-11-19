@@ -18,7 +18,7 @@ function nullableText(value: unknown): string | null {
   return value;
 }
 
-function readCard(value: unknown): DirectoryClient {
+export function readCard(value: unknown): DirectoryClient {
   if (!isObject(value) || !Array.isArray(value.contacts) || typeof value.isArchived !== "boolean")
     throw invalidResponse();
   const createdAt =

@@ -6,8 +6,6 @@ import {
   type DirectoryOptions,
   type DirectoryPage,
   type DirectoryQuery,
-  getClientDirectory,
-  getClientDirectoryOptions,
   initialDirectoryQuery,
 } from "@/entities/client-directory";
 import { useOfflineStorage } from "@/entities/offline-storage";
@@ -36,6 +34,12 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
+import {
+  cardCacheKey,
+  directoryCacheKey,
+  optionsCacheKey,
+  useClientServerCache,
+} from "../model/useClientServerCache";
 import styles from "./clients.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
@@ -230,6 +234,12 @@ export function ClientsPage() {
 function ClientDirectory() {
   const { request, staff } = useStaffSession();
   const offlineStorage = useOfflineStorage();
+  const {
+    directory: loadDirectory,
+    options: loadOptions,
+    card: loadCard,
+    states: cacheStates,
+  } = useClientServerCache();
   const operationScope = useRef(new AbortController());
   useEffect(() => {
     const scope = new AbortController();
@@ -308,6 +318,10 @@ function ClientDirectory() {
     retryDirectory();
   }, [retryDirectory]);
   const retryCard = useCallback(() => setCardReloadKey((key) => key + 1), []);
+  useEffect(() => {
+    window.addEventListener("online", retryDirectory);
+    return () => window.removeEventListener("online", retryDirectory);
+  }, [retryDirectory]);
   useErrorNotification(error, { title: "Не удалось загрузить клиентов", retry: retryDirectory });
   useErrorNotification(optionsError ? "Не удалось загрузить справочники." : null, {
     title: "Не удалось загрузить источники",
@@ -364,7 +378,7 @@ function ClientDirectory() {
     const signal = AbortSignal.any([controller.signal, reload.signal]);
     const requestVersion = ++optionsRequestVersion.current;
     setOptionsError(false);
-    void request(getClientDirectoryOptions, signal)
+    void loadOptions(signal)
       .then((result) => {
         if (!signal.aborted && requestVersion === optionsRequestVersion.current) setOptions(result);
       })
@@ -373,11 +387,13 @@ function ClientDirectory() {
           !signal.aborted &&
           requestVersion === optionsRequestVersion.current &&
           !isAbortError(failure)
-        )
+        ) {
+          setOptions(null);
           setOptionsError(true);
+        }
       });
     return () => controller.abort();
-  }, [allowed, supportedScope, request, reload]);
+  }, [allowed, supportedScope, loadOptions, reload]);
 
   useEffect(() => {
     const clientId = selected?.id;
@@ -395,7 +411,7 @@ function ClientDirectory() {
     const signal = AbortSignal.any([controller.signal, reload.signal]);
     setClientCardLoading(true);
     setClientCardError(null);
-    void request((api, requestSignal) => getClientCard(api, requestSignal, clientId), signal)
+    void loadCard(clientId, signal)
       .then((result) => {
         if (!signal.aborted && requestReloadKey === cardReloadKeyRef.current) {
           setClientCard(result);
@@ -433,7 +449,7 @@ function ClientDirectory() {
           setClientCardLoading(false);
       });
     return () => controller.abort();
-  }, [selected?.id, allowed, supportedScope, request, reload, cardReloadKey, editorMode]);
+  }, [selected?.id, allowed, supportedScope, loadCard, reload, cardReloadKey, editorMode]);
 
   useEffect(() => {
     const clientId = selected?.id;
@@ -540,7 +556,7 @@ function ClientDirectory() {
     const timer = window.setTimeout(
       () => {
         const requestVersion = ++latestDataRequest.current;
-        void request((api, requestSignal) => getClientDirectory(api, requestSignal, query), signal)
+        void loadDirectory(query, signal)
           .then((result) => {
             if (signal.aborted || requestVersion !== latestDataRequest.current) return;
             if (
@@ -586,7 +602,7 @@ function ClientDirectory() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [allowed, supportedScope, query, reload, request]);
+  }, [allowed, supportedScope, query, reload, loadDirectory]);
 
   useEffect(() => {
     if (!allowed || !supportedScope) return;
@@ -604,8 +620,8 @@ function ClientDirectory() {
       const requestVersion = ++latestDataRequest.current;
       const optionsVersion = ++optionsRequestVersion.current;
       void Promise.allSettled([
-        request((api, signal) => getClientDirectory(api, signal, requestQuery), controller.signal),
-        request(getClientDirectoryOptions, controller.signal),
+        loadDirectory(requestQuery, controller.signal),
+        loadOptions(controller.signal),
       ])
         .then(([directory, sources]) => {
           if (controller.signal.aborted || requestVersion !== latestDataRequest.current) return;
@@ -682,7 +698,7 @@ function ClientDirectory() {
       unsubscribe();
       backgroundRequest.current?.abort();
     };
-  }, [allowed, supportedScope, request]);
+  }, [allowed, supportedScope, loadDirectory, loadOptions]);
 
   const refresh = retryDirectory;
   function change(patch: Partial<DirectoryQuery>) {
@@ -1061,6 +1077,9 @@ function ClientDirectory() {
   ];
   const selectedCard = selected ? (clientCard?.id === selected.id ? clientCard : selected) : null;
   const editorClient = editorMode === "edit" ? (selectedCard ?? editorBase.current) : null;
+  const cardCacheState = selected ? cacheStates[cardCacheKey(selected.id)] : undefined;
+  if (offlineStorage?.status === "blocked")
+    return <ClientNotice title="Локальные данные закрыты. Войдите в аккаунт заново." />;
   const serverCardChanged = Boolean(
     editorMode === "edit" &&
       editorBase.current &&
@@ -1110,6 +1129,30 @@ function ClientDirectory() {
         />
       ) : (
         <>
+          {[directoryCacheKey(query), optionsCacheKey].map((key) => {
+            const state = cacheStates[key];
+            return state?.source === "cache" ? (
+              <ClientNotice
+                key={key}
+                title={`${key === optionsCacheKey ? "Справочники" : "Список"} на устройстве · ${dateFormat.format(state.receivedAt)}`}
+                description={
+                  key === optionsCacheKey
+                    ? undefined
+                    : "Доступны только ранее загруженные страницы. Поиск без сети может быть неполным."
+                }
+              />
+            ) : state?.cacheError ? (
+              <ClientNotice
+                key={key}
+                tone="warning"
+                title={
+                  key === optionsCacheKey
+                    ? "Справочники получены с сервера, но не сохранены на устройстве."
+                    : "Список получен с сервера, но не сохранён на устройстве."
+                }
+              />
+            ) : null;
+          })}
           <CollectionDataView
             ariaLabel="Клиенты"
             columns={columns}
@@ -1134,7 +1177,7 @@ function ClientDirectory() {
               change({ sort: sort.map((entry) => `${entry.key}:${entry.direction}`).join(",") })
             }
             loading={loading}
-            error={error ? "Список клиентов пока недоступен." : null}
+            error={error}
             activeFilterCount={filterCount}
             onResetFilters={() =>
               setQuery({ ...initialDirectoryQuery, pageSize: query.pageSize, sort: query.sort })
@@ -1209,6 +1252,17 @@ function ClientDirectory() {
             onClose={() => setSelected(null)}
             className={styles.profileDrawer}
           >
+            {cardCacheState?.source === "cache" ? (
+              <ClientNotice
+                title={`Карточка на устройстве · ${dateFormat.format(cardCacheState.receivedAt)}`}
+              />
+            ) : cardCacheState?.cacheError ? (
+              <ClientNotice
+                tone="warning"
+                title="Карточка получена с сервера, но не сохранена на устройстве."
+              />
+            ) : null}
+            {clientCardError ? <ClientNotice tone="warning" title={clientCardError} /> : null}
             {selectedCard && (
               <div className={styles["directory-profile"]}>
                 <div className={styles["client-profile-actions"]}>

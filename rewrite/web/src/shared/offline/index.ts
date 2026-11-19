@@ -14,6 +14,7 @@ export {
   OfflineVaultCorruptError,
   OfflineVaultLockedError,
   type OfflineVaultOptions,
+  setOfflineClientWriteAccess,
   setOfflineVaultBlocked,
   unlockOfflineVault,
 } from "./offlineVault";

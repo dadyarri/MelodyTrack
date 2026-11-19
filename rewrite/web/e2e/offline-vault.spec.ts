@@ -1,5 +1,87 @@
 import { expect, test } from "@playwright/test";
 
+test("retains readable server snapshots and prevents stale tabs from restoring revoked write work", async ({
+  page,
+}) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/e2e/harness.html");
+  const result = await page.evaluate(async (databaseName) => {
+    const {
+      createOfflineVault,
+      unlockOfflineVault,
+      setOfflineClientWriteAccess,
+      setOfflineVaultBlocked,
+    } = await import("../src/shared/offline/index");
+    const staffId = "019a2c63-8c00-7000-8000-000000000081";
+    const vault = await createOfflineVault({ staffId, databaseName });
+    const staleTab = await unlockOfflineVault({ staffId, databaseName });
+    await vault.put({ id: "server-cache:clients:options", value: { sources: [] }, kind: "cache" });
+    await vault.put({ id: "new-client-draft", value: { firstName: "Demo" }, kind: "cache" });
+    await vault.put({ id: "new-client-command", value: { commandId: "demo" }, kind: "pending" });
+
+    // Independent callers share ordering before asynchronous owner hashing.
+    await Promise.all([
+      setOfflineClientWriteAccess(staffId, true, databaseName),
+      setOfflineClientWriteAccess(staffId, false, databaseName),
+    ]);
+    // An ordinary unlock must not remove the independent write restriction.
+    await setOfflineVaultBlocked(staffId, false, databaseName);
+    let staleWriteBlocked = false;
+    try {
+      await staleTab.put({ id: "new-client-draft", value: { firstName: "Late" }, kind: "cache" });
+    } catch {
+      staleWriteBlocked = true;
+    }
+    await vault.put({
+      id: "server-cache:clients:options",
+      value: { sources: ["updated"] },
+      kind: "cache",
+    });
+    const snapshot = await vault.get("server-cache:clients:options");
+    const draft = await vault.get("new-client-draft");
+    const command = await vault.get("new-client-command");
+    await setOfflineClientWriteAccess(staffId, true, databaseName);
+    await vault.put({ id: "new-client-draft", value: { firstName: "New" }, kind: "cache" });
+    const writable = !!(await vault.get("new-client-draft"));
+    await setOfflineClientWriteAccess(staffId, false, databaseName);
+    const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+    let fallbackWriteBlocked = false;
+    let fallbackReadable = false;
+    try {
+      Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+      await setOfflineClientWriteAccess(staffId, true, databaseName);
+      try {
+        await staleTab.put({ id: "new-client-draft", value: {}, kind: "cache" });
+      } catch {
+        fallbackWriteBlocked = true;
+      }
+      fallbackReadable = !!(await vault.get("server-cache:clients:options"));
+    } finally {
+      if (locksDescriptor) Object.defineProperty(navigator, "locks", locksDescriptor);
+      else Reflect.deleteProperty(navigator, "locks");
+    }
+    return {
+      staleWriteBlocked,
+      snapshot: snapshot?.value,
+      draft,
+      command,
+      writable,
+      fallbackWriteBlocked,
+      fallbackReadable,
+    };
+  }, `offline-write-revocation-${Date.now()}-${Math.random()}`);
+
+  expect(result).toEqual({
+    staleWriteBlocked: true,
+    snapshot: { sources: ["updated"] },
+    draft: undefined,
+    command: undefined,
+    writable: true,
+    fallbackWriteBlocked: true,
+    fallbackReadable: true,
+  });
+});
+
 test("isolates account data, applies retention and blocks access after logout", async ({
   page,
 }) => {

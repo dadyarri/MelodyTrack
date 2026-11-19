@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OfflineStorageContextValue } from "@/entities/offline-storage";
 import { applicationApi } from "@/shared/api";
 import { Notifications } from "@/shared/ui/notifications";
 import { ClientsPage } from "./ClientsPage";
@@ -27,9 +28,13 @@ function render(ui: ReactNode) {
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   openTraining: vi.fn(),
+  storage: null as OfflineStorageContextValue | null,
   permissions: [
     { permission: "clientsRead", allowed: true, dataScope: "available", timeScope: "any" },
   ],
+}));
+vi.mock("@/entities/offline-storage", () => ({
+  useOfflineStorage: () => mocks.storage,
 }));
 const dataChanges = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
 vi.mock("@/shared/api", async (importOriginal) => ({
@@ -128,6 +133,7 @@ function deferred<T>() {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  mocks.storage = null;
   dataChanges.listeners.clear();
   mocks.permissions = [
     { permission: "clientsRead", allowed: true, dataScope: "available", timeScope: "any" },
@@ -168,6 +174,59 @@ afterEach(() => {
 });
 
 describe("client directory page", () => {
+  it("reads previously loaded pages, cards and options after remounting without a connection", async () => {
+    const records = new Map<string, unknown>();
+    const storage = {
+      staffId: "staff-a",
+      status: "unlocked" as const,
+      error: null,
+      get: vi.fn(async (key: string) => records.get(key)),
+      put: vi.fn(async (key: string, value: unknown) => {
+        records.set(key, value);
+      }),
+      remove: vi.fn(),
+      authenticate: vi.fn(),
+      clear: vi.fn(),
+      logout: vi.fn(),
+      revokeClientAccess: vi.fn(),
+      configureClientWriteAccess: vi.fn(),
+    };
+    mocks.storage = storage;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input)).pathname;
+        return jsonResponse(
+          path.endsWith("/options")
+            ? { sources: [], contactKinds: [] }
+            : path.endsWith(ids.client)
+              ? client
+              : page([client]),
+        );
+      }),
+    );
+    const first = render(<ClientsPage />);
+    fireEvent.click(await screen.findByText("Тестова Анна"));
+    await waitFor(() =>
+      expect([...records.keys()].some((key) => key.endsWith(ids.client))).toBe(true),
+    );
+    first.unmount();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+
+    render(<ClientsPage />);
+
+    await screen.findByText(/Список на устройстве/);
+    expect(screen.getByText(/Поиск без сети может быть неполным/)).toBeTruthy();
+    expect(screen.getByText(/Справочники на устройстве/)).toBeTruthy();
+    fireEvent.click(await screen.findByText("Тестова Анна"));
+    await screen.findByText(/Карточка на устройстве/);
+  });
+
   it("shows card write actions only for effective available grants with a supported current time scope", async () => {
     const { rerender } = render(<ClientsPage />);
     await screen.findByText("Тестова Анна");
@@ -290,7 +349,7 @@ describe("client directory page", () => {
     expect(
       screen.getByRole("region", { name: "Клиенты" }).querySelector("[aria-busy='true']"),
     ).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Клиенты" })).queryByRole("alert")).toBeNull();
   });
 
   it("keeps an edited draft when an SSE refresh removes the client from the current result", async () => {
@@ -513,7 +572,7 @@ describe("client directory page", () => {
       screen.getByRole("region", { name: "Клиенты" }).querySelector("[aria-busy='false']"),
     ).not.toBeNull();
     expect(screen.queryByText("Тестова Старый")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Клиенты" })).queryByRole("alert")).toBeNull();
   });
 
   it("keeps rows while a different search loads or fails and retries the request", async () => {

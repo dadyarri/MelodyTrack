@@ -83,6 +83,8 @@ function OfflineClientAccess() {
   const { staff } = useStaffSession();
   const storage = useOfflineStorage();
   const revoke = storage?.revokeClientAccess;
+  const configureWrite = storage?.configureClientWriteAccess;
+  const staffId = staff?.staffId;
   const canRead = staff?.permissions.some(
     (grant) =>
       grant.permission === "clientsRead" &&
@@ -98,8 +100,10 @@ function OfflineClientAccess() {
       ["any", "today", "currentMonth"].includes(grant.timeScope),
   );
   useEffect(() => {
-    if (staff && storage?.staffId === staff.staffId && (!canRead || !canWrite)) void revoke?.();
-  }, [staff, storage?.staffId, canRead, canWrite, revoke]);
+    if (!staffId || storage?.staffId !== staffId) return;
+    if (!canRead) void revoke?.();
+    else void configureWrite?.(canWrite === true);
+  }, [staffId, storage?.staffId, canRead, canWrite, revoke, configureWrite]);
   return null;
 }
 

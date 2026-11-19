@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   exists: vi.fn(),
   blocked: vi.fn(),
   mark: vi.fn(),
+  configureWrite: vi.fn(),
   markDeletion: vi.fn(),
   needsDeletion: vi.fn(),
   remove: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/shared/offline", () => ({
   hasOfflineVault: mocks.exists,
   isOfflineVaultBlocked: mocks.blocked,
   setOfflineVaultBlocked: mocks.mark,
+  setOfflineClientWriteAccess: mocks.configureWrite,
   markOfflineVaultForDeletion: mocks.markDeletion,
   needsOfflineVaultDeletion: mocks.needsDeletion,
   deleteOfflineVault: mocks.remove,
@@ -50,6 +52,63 @@ afterEach(() => {
 });
 
 describe("account offline storage", () => {
+  it("submits write changes to the shared ordering mechanism without delaying a revocation", async () => {
+    const hook = renderHook(useOfflineStorage, { wrapper });
+    act(() => hook.result.current?.authenticate(staffId, { source: "credential" }));
+    await waitFor(() => expect(hook.result.current?.status).toBe("unlocked"));
+    let completeGrant!: () => void;
+    mocks.configureWrite.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          completeGrant = resolve;
+        }),
+    );
+    const storage = hook.result.current;
+    if (!storage) throw new Error("Missing storage provider");
+    const grant = storage.configureClientWriteAccess(true);
+    await waitFor(() => expect(mocks.configureWrite).toHaveBeenCalledTimes(1));
+
+    const revoke = storage.configureClientWriteAccess(false);
+    expect(mocks.configureWrite).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      completeGrant();
+      await Promise.all([grant, revoke]);
+    });
+
+    expect(mocks.configureWrite.mock.calls).toEqual([
+      [staffId, true],
+      [staffId, false],
+    ]);
+  });
+
+  it("does not let a stale revocation callback delete another account's data", async () => {
+    const hook = renderHook(useOfflineStorage, { wrapper });
+    act(() => hook.result.current?.authenticate(staffId, { source: "credential" }));
+    await waitFor(() => expect(hook.result.current?.status).toBe("unlocked"));
+    const oldRevoke = hook.result.current?.revokeClientAccess;
+    if (!oldRevoke) throw new Error("Missing storage provider");
+    const otherStaffId = "019a2c63-8c00-7000-8000-000000000062";
+    act(() => hook.result.current?.authenticate(otherStaffId, { source: "credential" }));
+    await waitFor(() => expect(hook.result.current?.staffId).toBe(otherStaffId));
+
+    await act(() => oldRevoke());
+
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.markDeletion).not.toHaveBeenCalled();
+  });
+
+  it("blocks local access if applying a write revocation fails", async () => {
+    const hook = renderHook(useOfflineStorage, { wrapper });
+    act(() => hook.result.current?.authenticate(staffId, { source: "credential" }));
+    await waitFor(() => expect(hook.result.current?.status).toBe("unlocked"));
+    mocks.configureWrite.mockRejectedValue(new Error("storage unavailable"));
+
+    await act(async () => hook.result.current?.configureClientWriteAccess(false));
+
+    expect(hook.result.current?.status).toBe("blocked");
+    expect(mocks.configureWrite).toHaveBeenCalledWith(staffId, false);
+  });
+
   it("removes a persistently revoked vault before reopening after a restart", async () => {
     mocks.needsDeletion.mockResolvedValue(true);
     mocks.remove.mockRejectedValueOnce(new Error("storage unavailable"));

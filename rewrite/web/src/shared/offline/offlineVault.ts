@@ -65,6 +65,7 @@ interface AccessMarker {
   readonly ownerKey: string;
   readonly blocked: boolean;
   readonly purgeRequired?: boolean;
+  readonly workBlocked?: boolean;
 }
 
 export class OfflineVaultAlreadyExistsError extends Error {
@@ -111,7 +112,7 @@ async function ownerKeyFor(staffId: string): Promise<string> {
 function accessMarkerState(
   value: unknown,
   ownerKey: string,
-): { blocked: boolean; purgeRequired: boolean; malformed: boolean } {
+): { blocked: boolean; purgeRequired: boolean; malformed: boolean; workBlocked?: boolean } {
   if (value === undefined) return { blocked: false, purgeRequired: false, malformed: false };
   if (!value || typeof value !== "object")
     return { blocked: true, purgeRequired: false, malformed: true };
@@ -120,12 +121,19 @@ function accessMarkerState(
     marker.ownerKey !== ownerKey ||
     typeof marker.blocked !== "boolean" ||
     (marker.purgeRequired !== undefined && typeof marker.purgeRequired !== "boolean") ||
+    (marker.workBlocked !== undefined && typeof marker.workBlocked !== "boolean") ||
     Object.keys(value).some(
-      (key) => key !== "ownerKey" && key !== "blocked" && key !== "purgeRequired",
+      (key) =>
+        key !== "ownerKey" && key !== "blocked" && key !== "purgeRequired" && key !== "workBlocked",
     );
   if (malformed) return { blocked: true, purgeRequired: false, malformed: true };
   const purgeRequired = marker.purgeRequired === true;
-  return { blocked: marker.blocked === true || purgeRequired, purgeRequired, malformed: false };
+  return {
+    blocked: marker.blocked === true || purgeRequired,
+    purgeRequired,
+    malformed: false,
+    workBlocked: marker.workBlocked === true,
+  };
 }
 
 function accessMarkerBlocks(value: unknown, ownerKey: string): boolean {
@@ -515,6 +523,13 @@ class OfflineVaultImpl implements OfflineVault {
               complete("blocked");
               return;
             }
+            if (
+              accessMarkerState(accessRequest.result, this.ownerKey).workBlocked &&
+              !(record.id.startsWith("server-cache:") && record.kind === "cache")
+            ) {
+              complete("blocked");
+              return;
+            }
             transaction.objectStore(recordStoreName).put(envelope);
             complete("written");
           };
@@ -708,12 +723,87 @@ export async function setOfflineVaultBlocked(
           complete(false);
           return;
         }
-        store.put({ ownerKey, blocked, ...(current.purgeRequired ? { purgeRequired: true } : {}) });
+        store.put({
+          ownerKey,
+          blocked,
+          ...(current.purgeRequired ? { purgeRequired: true } : {}),
+          ...(current.workBlocked ? { workBlocked: true } : {}),
+        });
         complete(true);
       };
     },
   );
   if (!updated) throw new OfflineVaultCorruptError();
+}
+
+/** Revoke write-owned data atomically while retaining readable server snapshots. */
+export async function setOfflineClientWriteAccess(
+  staffId: string,
+  allowed: boolean,
+  databaseName = defaultDatabaseName,
+): Promise<void> {
+  assertStaffId(staffId);
+  if (typeof allowed !== "boolean") throw new TypeError("Invalid write access");
+  // Request the cross-tab lock before hashing/opening IndexedDB: an earlier
+  // permission grant must finish before a later revocation deletes local work.
+  const update = async (canRestoreWrite: boolean) => {
+    const ownerKey = await ownerKeyFor(staffId);
+    const updated = await withTransaction<boolean>(
+      databaseName,
+      [recordStoreName, accessStoreName],
+      "readwrite",
+      (transaction, complete) => {
+        const access = transaction.objectStore(accessStoreName);
+        const request = access.get(ownerKey);
+        request.onsuccess = () => {
+          const current = accessMarkerState(request.result, ownerKey);
+          if (current.malformed) {
+            complete(false);
+            return;
+          }
+          // Without cross-tab ordering, a grant cannot clear a known revocation.
+          // Readable snapshots remain available in browsers without Web Locks.
+          if (allowed && current.workBlocked && !canRestoreWrite) {
+            complete(true);
+            return;
+          }
+          access.put({
+            ownerKey,
+            blocked: current.blocked,
+            purgeRequired: current.purgeRequired,
+            workBlocked: !allowed,
+          });
+          if (!allowed) {
+            const records = transaction.objectStore(recordStoreName);
+            const cursor = records.index("byOwner").openCursor(IDBKeyRange.only(ownerKey));
+            cursor.onsuccess = () => {
+              const entry = cursor.result;
+              if (!entry) return;
+              const record = entry.value as Partial<RecordEnvelope>;
+              if (
+                !(
+                  typeof record.id === "string" &&
+                  record.id.startsWith("server-cache:") &&
+                  record.kind === "cache"
+                )
+              )
+                records.delete(entry.primaryKey);
+              entry.continue();
+            };
+          }
+          complete(true);
+        };
+      },
+    );
+    if (!updated) throw new OfflineVaultCorruptError();
+  };
+  if (navigator.locks) {
+    await navigator.locks.request(`melodytrack-offline-write-access:${databaseName}`, () =>
+      update(true),
+    );
+  } else {
+    await update(false);
+  }
 }
 
 export async function markOfflineVaultForDeletion(

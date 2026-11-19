@@ -2,6 +2,7 @@ export {
   createClientCard,
   getClientCard,
   getClientNotes,
+  readCard,
   restoreClientCard,
   updateClientCard,
   updateClientNotes,

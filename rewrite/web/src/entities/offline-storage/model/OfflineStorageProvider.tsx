@@ -16,6 +16,7 @@ import {
   needsOfflineVaultDeletion,
   type OfflineVault,
   OfflineVaultAlreadyExistsError,
+  setOfflineClientWriteAccess,
   setOfflineVaultBlocked,
   unlockOfflineVault,
 } from "@/shared/offline";
@@ -35,6 +36,7 @@ export type OfflineStorageContextValue = State & {
   ): Promise<void>;
   remove(id: string): Promise<void>;
   revokeClientAccess(): Promise<void>;
+  configureClientWriteAccess(allowed: boolean): Promise<void>;
 };
 const Context = createContext<OfflineStorageContextValue | null>(null);
 const blockedKey = (staffId: string) => `melodytrack.offline.blocked:${staffId}`;
@@ -171,6 +173,19 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
   );
 
   const accessEpoch = generation.current;
+  const configureClientWriteAccess = useCallback(
+    async (allowed: boolean) => {
+      const staffId = owner.current;
+      const epoch = generation.current;
+      if (!staffId) return;
+      try {
+        await setOfflineClientWriteAccess(staffId, allowed);
+      } catch {
+        if (epoch === generation.current && owner.current === staffId) block();
+      }
+    },
+    [block],
+  );
   const active = useCallback(
     (expectedOwner: string | null, expectedEpoch: number) => {
       if (
@@ -232,7 +247,7 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
         } catch {
           /* Still attempt the atomic deletion if marking fails. */
         }
-        // This first vault contains only new-client data, all covered by the revoked grant.
+        // The client vault contains both write work and readable server snapshots.
         await deleteOfflineVault(staffId);
         pendingPurges.current.delete(staffId);
       })
@@ -247,6 +262,11 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
     cleanupTask.current = task;
     return task;
   }, [block]);
+  const revokeCurrentClientAccess = useCallback(() => {
+    if (revoked.current || state.staffId !== owner.current || accessEpoch !== generation.current)
+      return Promise.resolve();
+    return revokeClientAccess();
+  }, [state.staffId, accessEpoch, revokeClientAccess]);
 
   useEffect(() => {
     const check = () => {
@@ -331,7 +351,8 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
         get,
         put,
         remove,
-        revokeClientAccess,
+        revokeClientAccess: revokeCurrentClientAccess,
+        configureClientWriteAccess,
       }}
     >
       {children}

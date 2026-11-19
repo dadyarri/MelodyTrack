@@ -1,0 +1,112 @@
+import { useCallback, useRef, useState } from "react";
+import {
+  type DirectoryQuery,
+  getClientDirectory,
+  getClientDirectoryOptions,
+  readDirectoryOptions,
+  readDirectoryPage,
+} from "@/entities/client-directory";
+import { useOfflineStorage } from "@/entities/offline-storage";
+import { useStaffSession } from "@/entities/session";
+import { getClientCard, readCard } from "@/features/edit-client";
+import { toApiError } from "@/shared/api";
+import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
+
+export function directoryCacheKey(query: DirectoryQuery): string {
+  return `server-cache:clients:page:${JSON.stringify([
+    query.q.trim(),
+    query.archive,
+    query.sourceId || "",
+    query.withoutSource,
+    query.sort,
+    query.page,
+    query.pageSize,
+  ])}`;
+}
+export const optionsCacheKey = "server-cache:clients:options";
+export const cardCacheKey = (id: string) => `server-cache:clients:card:${id}`;
+type ReadState = Omit<CacheRead<unknown>, "value">;
+
+export function useClientServerCache() {
+  const { request, staff } = useStaffSession();
+  const storage = useOfflineStorage();
+  const get = storage?.get;
+  const put = storage?.put;
+  const revoke = storage?.revokeClientAccess;
+  const ready = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
+  const [states, setStates] = useState<Record<string, ReadState>>({});
+  const versions = useRef(new Map<string, number>());
+  const cached = useCallback(
+    async <T>(
+      key: string,
+      load: () => Promise<T>,
+      read: (value: unknown) => T,
+      signal: AbortSignal,
+    ) => {
+      const version = (versions.current.get(key) ?? 0) + 1;
+      versions.current.set(key, version);
+      let result: CacheRead<T>;
+      try {
+        result = await readWithServerCache(
+          ready && get && put ? { get, put } : null,
+          key,
+          load,
+          read,
+          signal,
+        );
+      } catch (error) {
+        if (toApiError(error).status === 403) await revoke?.();
+        if (!signal.aborted && versions.current.get(key) === version) {
+          setStates((current) => {
+            const next = { ...current };
+            delete next[key];
+            return next;
+          });
+        }
+        throw error;
+      }
+      signal.throwIfAborted();
+      if (versions.current.get(key) === version) {
+        const state = {
+          source: result.source,
+          receivedAt: result.receivedAt,
+          cacheError: result.cacheError,
+        };
+        setStates((current) => ({ ...current, [key]: state }));
+      }
+      return result.value;
+    },
+    [ready, get, put, revoke],
+  );
+  const directory = useCallback(
+    (query: DirectoryQuery, signal: AbortSignal) =>
+      cached(
+        directoryCacheKey(query),
+        () => request((api, token) => getClientDirectory(api, token, query), signal),
+        readDirectoryPage,
+        signal,
+      ),
+    [cached, request],
+  );
+  const options = useCallback(
+    (signal: AbortSignal) =>
+      cached(
+        optionsCacheKey,
+        () => request(getClientDirectoryOptions, signal),
+        readDirectoryOptions,
+        signal,
+      ),
+    [cached, request],
+  );
+  const card = useCallback(
+    (id: string, signal: AbortSignal) =>
+      cached(
+        cardCacheKey(id),
+        () => request((api, token) => getClientCard(api, token, id), signal),
+        readCard,
+        signal,
+      ),
+    [cached, request],
+  );
+  return { directory, options, card, states };
+}
