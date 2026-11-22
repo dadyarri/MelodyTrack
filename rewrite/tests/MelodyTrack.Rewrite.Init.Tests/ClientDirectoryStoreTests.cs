@@ -17,193 +17,279 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     private static readonly Guid Second = Guid.Parse("019a2c63-8c00-7000-8000-000000000002");
 
     [Theory]
-    [InlineData("Иванов Иван Иванович", true)]
-    [InlineData("Иванов Иван Ивановичxxx", true)]
-    [InlineData("Иванов Иван Ивановичxxxx", false)]
-    [InlineData("  ИВАНОВ\tИВАН \n ИВАНОВИЧ  ", true)]
-    [InlineData("Иван", true)]
-    public async Task Read_UnifiedName_UsesDatabaseLevenshteinWithThreeEditBoundary(string query, bool matches)
+    [InlineData("alpha first")]
+    [InlineData("  FIRST   ALPHA  ")]
+    public async Task Read_ExactNameParts_MatchesAnyOrderAndNormalizesWhitespaceAndCase(string query)
     {
         await WithStore(async store =>
         {
             var page = await store.ReadAsync(new(Q: query), Token);
-
-            Assert.Equal(matches ? 1 : 0, page.TotalCount);
-            if (matches) Assert.Equal(First, Assert.Single(page.Items).Id);
-            else Assert.Empty(page.Items);
-        }, async database =>
-        {
-            await database.Query("UPDATE public.clients SET last_name='Иванов',first_name='Иван',middle_name='Иванович' WHERE id=@id")
-                .WithParameter("id", First).ExecuteAsync(Token);
-        });
-    }
-
-    [Fact]
-    public async Task Read_UnifiedNameWithoutPatronymic_MatchesWithoutInventedTrailingField()
-    {
-        await WithStore(async store =>
-        {
-            var page = await store.ReadAsync(new(Q: "Alpha First"), Token);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         });
     }
 
+    [Fact]
+    public async Task Read_ExactNameParts_TreatsEAndYoAsEquivalent()
+    {
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "сем ёг"), Token);
+
+            Assert.Equal(First, Assert.Single(page.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name='Егор',last_name='Семёнов' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_ExactNameWithMiddleName_MatchesBothOrders()
+    {
+        await WithStore(async store =>
+        {
+            var surnameFirst = await store.ReadAsync(new(Q: "Alpha First Middle"), Token);
+            var firstNameFirst = await store.ReadAsync(new(Q: "First Alpha Middle"), Token);
+
+            Assert.Equal(First, Assert.Single(surnameFirst.Items).Id);
+            Assert.Equal(First, Assert.Single(firstNameFirst.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET middle_name='Middle' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
+        });
+    }
+
     [Theory]
-    [InlineData("иванов", true)]
-    [InlineData("  ИВАН  ", true)]
-    [InlineData("НОВ\tИВ", true)]
-    [InlineData("нович", true)]
-    [InlineData("%%%%", false)]
-    [InlineData("____", false)]
-    [InlineData("Петрович Пётр", false)]
-    public async Task Read_NameFragment_MatchesNormalizedLiteralSubstring(string query, bool matches)
+    [InlineData("Alphx Firsx", true)]
+    [InlineData("Alxxa Firxx", false)]
+    public async Task Read_FuzzyName_UsesPerWordDistanceAndTotalErrorBudget(string query, bool matches)
     {
         await WithStore(async store =>
         {
             var page = await store.ReadAsync(new(Q: query), Token);
 
             Assert.Equal(matches ? 1 : 0, page.TotalCount);
-            if (matches) Assert.Equal(First, Assert.Single(page.Items).Id);
-            else Assert.Empty(page.Items);
-        }, async database =>
-        {
-            await database.Query("UPDATE public.clients SET last_name='Иванов',first_name='Иван',middle_name='Иванович' WHERE id=@id")
-                .WithParameter("id", First).ExecuteAsync(Token);
         });
     }
 
-    [Theory]
-    [InlineData("багд", true)]
-    [InlineData("бxxxанова", true)]
-    [InlineData("xxxxанова", false)]
-    [InlineData("гднава", true)]
-    [InlineData("богооданова", true)]
-    [InlineData("  НОВА\tПАЛ  ", true)]
-    [InlineData("%", true)]
-    [InlineData("_", true)]
-    [InlineData("%%%%", false)]
-    [InlineData("____", false)]
-    public async Task Read_MisspelledNameFragment_AppliesThreeEditsBeforePagination(string query, bool matches)
+    [Fact]
+    public async Task Read_FuzzyName_FindsShortTypoAtStartOfNamePart()
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query, SourceId: Source, PageSize: 1), Token);
+            var page = await store.ReadAsync(new(Q: "багд"), Token);
 
-            Assert.Equal(matches ? 1 : 0, page.TotalCount);
-            if (!matches) Assert.Empty(page.Items);
-            else Assert.Equal(First, Assert.Single(page.Items).Id);
+            Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
         {
-            await database.Query("UPDATE public.clients SET last_name='Богданова',first_name='Полина',middle_name=NULL WHERE id=@id")
-                .WithParameter("id", First).ExecuteAsync(Token);
-        });
-    }
-
-    [Theory]
-    [InlineData("abcdefg hijklmn", true)]
-    [InlineData("abcxefg hijklmn", true)]
-    [InlineData("abcdefg xhijklmn", true)]
-    [InlineData("abcdefghijk lmn", false)]
-    [InlineData("abcdefghijklmn", false)]
-    [InlineData("abcdefgxhijklmn", false)]
-    [InlineData("defghijk", false)]
-    public async Task Read_NameFragment_DoesNotEditWordBoundaries(string query, bool matches)
-    {
-        await WithStore(async store =>
-        {
-            var page = await store.ReadAsync(new(Q: query, SourceId: Source, PageSize: 1), Token);
-
-            Assert.Equal(matches ? 1 : 0, page.TotalCount);
-            if (matches) Assert.Equal(First, Assert.Single(page.Items).Id);
-            else Assert.Empty(page.Items);
-        }, async database =>
-        {
-            await database.Query("UPDATE public.clients SET last_name='Abcdefg',first_name='Hijklmn',middle_name=NULL WHERE id=@id")
+            await database.Query("UPDATE public.clients SET first_name='Богдан' WHERE id=@id")
                 .WithParameter("id", First).ExecuteAsync(Token);
         });
     }
 
     [Fact]
-    public async Task Read_ShortFragment_DoesNotReduceThreeEditTolerance()
+    public async Task Read_FuzzyName_PrefersOneEditMatchOverTwoEditMatch()
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "%", PageSize: 1), Token);
+            var oneEdit = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), Token);
 
-            Assert.Equal(2, page.TotalCount);
-            Assert.Equal(2, page.TotalPages);
-            Assert.Single(page.Items);
+            Assert.Equal(First, Assert.Single(oneEdit.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name=CASE WHEN id=@first THEN 'Bogdanox' ELSE 'Bogdanxx' END WHERE id IN (@first,@second)")
+                .WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
         });
     }
 
     [Fact]
-    public async Task Read_NameLongerThanExtensionLimit_DoesNotTruncateOrFailContactSearch()
+    public async Task Read_FuzzyName_ExpandsPastOneEditOnlyWhenNoOneEditMatchExists()
     {
         await WithStore(async store =>
         {
-            var byName = await store.ReadAsync(new(Q: new string('A', 200)), Token);
-            var missingName = await store.ReadAsync(new(Q: new string('B', 200)), Token);
-            var misspelledName = await store.ReadAsync(new(Q: new string('A', 257) + "BBB"), Token);
-            var fourEdits = await store.ReadAsync(new(Q: new string('A', 256) + "BBBB"), Token);
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), Token);
+
+            Assert.Equal(Second, Assert.Single(page.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name=CASE WHEN id=@first THEN 'Unrelated' ELSE 'Bogdanxx' END WHERE id IN (@first,@second)")
+                .WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_ExactNameParts_DoesNotMatchSeveralWordsAgainstOneNamePart()
+    {
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "Alpha Beta", Archive: "all"), Token);
+
+            Assert.Empty(page.Items);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name='AlphaBeta',last_name='Other' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_FuzzyName_EqualCandidatesRemainTogetherBeforePagination()
+    {
+        await WithStore(async store =>
+        {
+            var firstPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", PageSize: 1), Token);
+            var secondPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", Page: 2, PageSize: 1), Token);
+
+            Assert.Equal(2, firstPage.TotalCount);
+            Assert.Equal(2, firstPage.TotalPages);
+            Assert.Equal(2, secondPage.TotalCount);
+            Assert.Equal(First, Assert.Single(firstPage.Items).Id);
+            Assert.Equal(Second, Assert.Single(secondPage.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name='Bogdanox' WHERE id IN (@first,@second)")
+                .WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_SearchFiltersCandidatesBeforeExactPriorityAndFuzzyDistanceSelection()
+    {
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "active", WithoutSource: true), Token);
+
+            Assert.Equal(Second, Assert.Single(page.Items).Id);
+            Assert.Equal(1, page.TotalCount);
+        }, async database =>
+        {
+            await database.Query("""
+                UPDATE public.clients SET first_name='Bogdanov' WHERE id=@first;
+                UPDATE public.clients SET first_name='Bogdanox' WHERE id=@second;
+                UPDATE public.clients SET first_name='Bogdanxx' WHERE is_archived;
+                """).WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_FuzzyName_DoesNotMatchAnArbitraryNameFragment()
+    {
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "defghijk"), Token);
+
+            Assert.Empty(page.Items);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET last_name='Abcdefg',first_name='Hijklmn' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_ExactNameMatch_SuppressesFuzzyNameMatchesBeforePagination()
+    {
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "Alpha First", Archive: "all", PageSize: 1), Token);
+
+            Assert.Equal(1, page.TotalCount);
+            Assert.Equal(1, page.TotalPages);
+            Assert.Equal(First, Assert.Single(page.Items).Id);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name='Firs',last_name='Alpha' WHERE id=@id")
+                .WithParameter("id", Second).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_ContactMatch_IsNotAnIndependentSearchReason()
+    {
+        var contactId = Guid.Parse("019a2c63-8c00-7000-8000-000000000051");
+
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Q: "Alpha First", SourceId: Source), Token);
+
+            Assert.Empty(page.Items);
+            Assert.Equal(0, page.TotalCount);
+        }, async database =>
+        {
+            using var protector = new PersonalDataProtector("test", new Dictionary<string, string>
+            {
+                ["test"] = Convert.ToBase64String(Enumerable.Repeat((byte)29, 32).ToArray())
+            });
+            var protection = new ClientDataProtection(protector);
+            await database.Query("UPDATE public.clients SET first_name='Unrelated',last_name='Person' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
+            await database.Query("INSERT INTO public.client_contacts(id,client_id,kind_id,protected_value,is_primary) VALUES (@id,@owner,@kind,@value,false)")
+                .WithParameter("id", contactId).WithParameter("owner", First).WithParameter("kind", Kind)
+                .WithParameter("value", protection.ProtectValue(new(First), new(contactId), "Alpha First"))
+                .ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_NameSearchBeyondLegacyExtensionLimit_RemainsLiteralAndDoesNotSearchContacts()
+    {
+        await WithStore(async store =>
+        {
+            var byName = await store.ReadAsync(new(Q: new string('A', 300)), Token);
+            var missingName = await store.ReadAsync(new(Q: new string('B', 300)), Token);
             var byContact = await store.ReadAsync(new(Q: "79990000000"), Token);
 
             Assert.Equal(First, Assert.Single(byName.Items).Id);
             Assert.Empty(missingName.Items);
-            Assert.Equal(First, Assert.Single(misspelledName.Items).Id);
-            Assert.Empty(fourEdits.Items);
-            Assert.Equal(First, Assert.Single(byContact.Items).Id);
+            Assert.Empty(byContact.Items);
         }, async database =>
         {
             await database.Query("UPDATE public.clients SET last_name=@name WHERE id=@id")
-                .WithParameter("name", new string('A', 260)).WithParameter("id", First).ExecuteAsync(Token);
+                .WithParameter("name", new string('A', 300)).WithParameter("id", First).ExecuteAsync(Token);
         });
     }
 
-    [Theory]
-    [InlineData("😀😀😀😀", true)]
-    [InlineData("😀😀😀😀😀", false)]
-    public async Task Read_SupplementaryUnicodeFragment_CountsCharactersRatherThanUtf16Units(string query, bool matches)
+    [Fact]
+    public async Task Read_NameSearch_TreatsPercentAndUnderscoreAsLiteralCharacters()
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query, SourceId: Source), Token);
+            var page = await store.ReadAsync(new(Q: "50%_off"), Token);
 
-            Assert.Equal(matches ? 1 : 0, page.TotalCount);
+            Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
         {
-            await database.Query("UPDATE public.clients SET last_name='😀',first_name='Q',middle_name=NULL WHERE id=@id")
+            await database.Query("UPDATE public.clients SET last_name='50%_off',first_name='Item' WHERE id=@id")
                 .WithParameter("id", First).ExecuteAsync(Token);
         });
     }
 
     [Fact]
-    public async Task Read_ProtectedPhoneSearch_FiltersBeforeTotalAndPagination()
+    public async Task Read_PhoneSearch_DoesNotMatchContactValues()
     {
         await WithStore(async store =>
         {
             var page = await store.ReadAsync(new(Q: "+7 900 123 45 67", Archive: "all", PageSize: 1), Token);
-            var beyond = await store.ReadAsync(new(Q: "79001234567", Archive: "all", Page: 2, PageSize: 1), Token);
 
-            Assert.Equal(1, page.TotalCount);
-            Assert.Equal(1, page.TotalPages);
-            Assert.Equal(Second, Assert.Single(page.Items).Id);
-            Assert.Equal("+7 (900) 123-45-67", Assert.Single(page.Items[0].Contacts).Value);
-            Assert.Empty(beyond.Items);
-            Assert.Equal(1, beyond.TotalCount);
+            Assert.Empty(page.Items);
+            Assert.Equal(0, page.TotalCount);
         });
     }
 
     [Fact]
-    public async Task Read_PhoneSearch_RequiresThreeNormalizedDigits()
+    public async Task Read_ShortNameSearch_DoesNotUseTypoTolerance()
     {
         await WithStore(async store =>
         {
-            var twoDigits = await store.ReadAsync(new(Q: "+(7)-(9)", Archive: "all"), Token);
-            var threeDigits = await store.ReadAsync(new(Q: "+790", Archive: "all"), Token);
+            var page = await store.ReadAsync(new(Q: "Abx"), Token);
 
-            Assert.Empty(twoDigits.Items);
-            Assert.Equal(Second, Assert.Single(threeDigits.Items).Id);
+            Assert.Empty(page.Items);
+        }, async database =>
+        {
+            await database.Query("UPDATE public.clients SET first_name='Abcde' WHERE id=@id")
+                .WithParameter("id", First).ExecuteAsync(Token);
         });
     }
 
@@ -240,7 +326,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "+7 999 111 22 33", Archive: "all"), Token);
+            var page = await store.ReadAsync(new(Q: "First Alpha", Archive: "all"), Token);
 
             var entry = Assert.Single(page.Items);
             Assert.Equal(First, entry.Id);
@@ -284,7 +370,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
-    public async Task Read_EmailAndLinkSearch_MapsMatchingContactsToTheirDistinctOwners()
+    public async Task Read_NameSearch_StillReturnsDecryptedContactsForMatchingClients()
     {
         var firstEmailKind = Guid.Parse("019a2c63-8c00-7000-8000-000000000041");
         var secondEmailKind = Guid.Parse("019a2c63-8c00-7000-8000-000000000042");
@@ -295,14 +381,14 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var emailPage = await store.ReadAsync(new(Q: "@synthetic.test", Archive: "all"), Token);
-            var linkPage = await store.ReadAsync(new(Q: "profile.example.test", Archive: "all"), Token);
+            var emailPage = await store.ReadAsync(new(Q: "First", Archive: "all"), Token);
+            var linkPage = await store.ReadAsync(new(Q: "Second", Archive: "all"), Token);
 
-            Assert.Equal([First, Second], emailPage.Items.Select(item => item.Id));
+            Assert.Equal(First, Assert.Single(emailPage.Items).Id);
             var firstEntry = emailPage.Items.Single(item => item.Id == First);
             var firstContact = Assert.Single(firstEntry.Contacts, contact => contact.Id == firstEmail);
             Assert.Equal("first@synthetic.test", firstContact.Value);
-            var secondEntry = emailPage.Items.Single(item => item.Id == Second);
+            var secondEntry = linkPage.Items.Single(item => item.Id == Second);
             var secondContact = Assert.Single(secondEntry.Contacts, contact => contact.Id == secondEmail);
             Assert.Equal("second@synthetic.test", secondContact.Value);
             var linkEntry = Assert.Single(linkPage.Items);
