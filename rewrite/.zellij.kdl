@@ -13,13 +13,13 @@ layout {
 
     tab name="backend" focus=true {
         pane command="fish" {
-            args "-iC" "dotnet run --project src/MelodyTrack.Rewrite.Api"
+            args "-iC" "source scripts/dev-process.fish dotnet run --project src/MelodyTrack.Rewrite.Api"
         }
     }
 
     tab name="frontend" cwd="web" {
         pane command="fish" {
-            args "-iC" "npm run dev"
+            args "-iC" "source ../scripts/dev-process.fish npm run dev"
         }
     }
 }
