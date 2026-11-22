@@ -67,6 +67,46 @@ const phoneContacts: DirectoryClient["contacts"] = [
 ];
 
 describe("client editor", () => {
+  it("saves an edited client without waiting for new-client draft restoration", async () => {
+    const onSave = vi.fn();
+    const get = vi.fn();
+    offlineStorageMock.value = {
+      staffId: "staff",
+      status: "unlocked",
+      get,
+      put: vi.fn(),
+      remove: vi.fn(),
+    };
+    render(
+      <ClientEditorDrawer
+        open
+        client={client([])}
+        sourceOptions={sources}
+        contactKinds={kinds}
+        persistNewClientDraft
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Имя"), { target: { value: "Мария" } });
+    const save = screen.getByRole("button", { name: "Сохранить" });
+    expect(save).toHaveProperty("disabled", false);
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({
+        firstName: "Мария",
+        lastName: "Иванова",
+        middleName: "",
+        birthdate: null,
+        sourceId: "source",
+        contacts: [],
+      }),
+    );
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("restores an unconfirmed create and offers only its original payload for retry", async () => {
     const onSave = vi.fn();
     offlineStorageMock.value = {

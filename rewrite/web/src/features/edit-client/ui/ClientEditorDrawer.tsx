@@ -526,7 +526,10 @@ export function ClientEditorDrawer({
       stale ||
       !vaultAccessAllowed ||
       commandCheckPending ||
-      (persistNewClientDraft && offlineStorage?.status === "unlocked" && !draftReady) ||
+      (persistNewClientDraft &&
+        client === null &&
+        offlineStorage?.status === "unlocked" &&
+        !draftReady) ||
       (pendingDelivery && !pendingCommandRestored)
     )
       return;
@@ -664,7 +667,10 @@ export function ClientEditorDrawer({
     stale ||
     !vaultAccessAllowed ||
     commandCheckPending ||
-    (persistNewClientDraft && offlineStorage?.status === "unlocked" && !draftReady) ||
+    (persistNewClientDraft &&
+      client === null &&
+      offlineStorage?.status === "unlocked" &&
+      !draftReady) ||
     (pendingDelivery && !pendingCommandRestored);
 
   return (
