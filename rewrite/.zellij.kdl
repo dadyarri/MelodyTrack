@@ -12,14 +12,14 @@ layout {
     }
 
     tab name="backend" focus=true {
-        pane command="dotnet" {
-            args "run" "--project" "src/MelodyTrack.Rewrite.Api"
+        pane command="fish" {
+            args "-iC" "dotnet run --project src/MelodyTrack.Rewrite.Api"
         }
     }
 
     tab name="frontend" cwd="web" {
         pane command="fish" {
-            args "-ic" "npm run dev; exec fish"
+            args "-iC" "npm run dev"
         }
     }
 }
