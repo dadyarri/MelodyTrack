@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+import { offlineShell } from "./scripts/offline-shell.ts";
 
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, process.cwd(), "MELODYTRACK_");
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      offlineShell(),
       {
         name: "localhost-navigation",
         configureServer(server) {

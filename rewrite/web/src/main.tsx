@@ -9,6 +9,11 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Не найден корневой элемент приложения.");
 const invitation = takeInvitationFromAddress();
 
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Startup remains usable if the browser declines offline installation.
+  void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+}
+
 createRoot(root).render(
   <StrictMode>
     <AppErrorBoundary>
