@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import ReactPaginateImport from "react-paginate";
 import { Icon } from "../Icon";
 import styles from "./PaperPagination.module.css";
@@ -17,6 +18,7 @@ export function PaperPagination({
   onChange,
   ariaLabel = "Страницы",
   showPageSize = true,
+  itemRange,
 }: {
   page: number;
   pageSize: number;
@@ -26,10 +28,16 @@ export function PaperPagination({
   onChange: (page: number, pageSize: number) => void;
   ariaLabel?: string;
   showPageSize?: boolean;
+  itemRange?: ReactNode;
 }) {
   const pageCount = Math.ceil(total / pageSize);
   return (
     <div className={styles.root}>
+      {itemRange !== undefined && (
+        <span className={styles.range} aria-live="polite">
+          {itemRange}
+        </span>
+      )}
       {pageCount > 1 && (
         <nav aria-label={ariaLabel}>
           <ReactPaginate
@@ -63,16 +71,18 @@ export function PaperPagination({
         </nav>
       )}
       {showPageSize && (
-        <PaperSelect
-          aria-label="Строк на странице"
-          value={String(pageSize)}
-          disabled={disabled}
-          options={pageSizeOptions.map((size) => ({
-            value: String(size),
-            label: `${size} / страница`,
-          }))}
-          onValueChange={(value) => onChange(1, Number(value))}
-        />
+        <div>
+          <PaperSelect
+            aria-label="Строк на странице"
+            value={String(pageSize)}
+            disabled={disabled}
+            options={pageSizeOptions.map((size) => ({
+              value: String(size),
+              label: `${size} / страница`,
+            }))}
+            onValueChange={(value) => onChange(1, Number(value))}
+          />
+        </div>
       )}
     </div>
   );

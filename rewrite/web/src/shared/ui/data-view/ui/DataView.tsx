@@ -120,113 +120,117 @@ export function CollectionDataView<T>({
         </div>
       )}
       <div className={styles.results} aria-busy={loading}>
-        {loading && items.length === 0 ? (
-          <div className={styles.state} role="status">
-            <span className={styles.spinner} aria-hidden="true" />
-            <span>Загрузка…</span>
+        {loading && items.length > 0 && (
+          <div className={styles.updating} role="status">
+            <span className={styles.srOnly}>Обновление…</span>
           </div>
-        ) : items.length === 0 ? (
-          <div className={styles.state} role="status">
-            {error ?? emptyDescription}
-          </div>
-        ) : (
-          <>
-            {loading && (
-              <div className={styles.updating} role="status">
-                <span className={styles.srOnly}>Обновление…</span>
-              </div>
-            )}
-            <section className={styles.tableScroll} aria-label={`${ariaLabel}: таблица`}>
-              <table
-                ref={table}
-                className={`${styles.table}${onRowClick ? ` ${styles.tableInteractive}` : ""}`}
-              >
-                <caption className={styles.srOnly}>{ariaLabel}</caption>
-                <thead>
-                  <tr>
-                    {columns.map((column) => {
-                      const priority = sort.findIndex((entry) => entry.key === column.key);
-                      const selected = sort[priority];
-                      return (
-                        <th
-                          key={column.key}
-                          scope="col"
-                          aria-sort={
-                            column.sortable
-                              ? selected
-                                ? priority === 0
-                                  ? selected.direction === "asc"
-                                    ? "ascending"
-                                    : "descending"
-                                  : "other"
-                                : "none"
-                              : undefined
-                          }
-                        >
-                          <div className={styles.heading}>
-                            <span>{column.title}</span>
-                            {column.sortable && (
-                              <button
-                                type="button"
-                                className={`${styles.sort}${selected ? ` ${styles.sortActive}` : ""}`}
-                                aria-label={`Сортировка: ${column.title}`}
-                                aria-pressed={Boolean(selected)}
-                                disabled={Boolean(column.sortDisabledReason)}
-                                title={
-                                  column.sortDisabledReason ??
-                                  (selected
-                                    ? `${selected.direction === "asc" ? "По возрастанию" : "По убыванию"}, приоритет ${priority + 1}`
-                                    : "Сортировать по возрастанию")
-                                }
-                                onClick={() => toggleSort(column.key)}
-                              >
-                                <Icon
-                                  name={
-                                    selected
-                                      ? selected.direction === "asc"
-                                        ? "sortAscending"
-                                        : "sortDescending"
-                                      : "sort"
-                                  }
-                                  size={18}
-                                />
-                                {selected && <sup aria-hidden="true">{priority + 1}</sup>}
-                              </button>
-                            )}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={rowKey(item)} data-row-id={rowKey(item)}>
-                      {columns.map((column) => (
-                        <td key={column.key}>{column.render(item)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          </>
         )}
+        <section className={styles.tableScroll} aria-label={`${ariaLabel}: таблица`}>
+          <table
+            ref={table}
+            className={`${styles.table}${onRowClick ? ` ${styles.tableInteractive}` : ""}`}
+          >
+            <caption className={styles.srOnly}>{ariaLabel}</caption>
+            <thead>
+              <tr>
+                {columns.map((column) => {
+                  const priority = sort.findIndex((entry) => entry.key === column.key);
+                  const selected = sort[priority];
+                  return (
+                    <th
+                      key={column.key}
+                      data-column={column.key}
+                      scope="col"
+                      aria-sort={
+                        column.sortable
+                          ? selected
+                            ? priority === 0
+                              ? selected.direction === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "other"
+                            : "none"
+                          : undefined
+                      }
+                    >
+                      <div className={styles.heading}>
+                        <span>{column.title}</span>
+                        {column.sortable && (
+                          <button
+                            type="button"
+                            className={`${styles.sort}${selected ? ` ${styles.sortActive}` : ""}`}
+                            aria-label={`Сортировка: ${column.title}`}
+                            aria-pressed={Boolean(selected)}
+                            disabled={Boolean(column.sortDisabledReason)}
+                            title={
+                              column.sortDisabledReason ??
+                              (selected
+                                ? `${selected.direction === "asc" ? "По возрастанию" : "По убыванию"}, приоритет ${priority + 1}`
+                                : "Сортировать по возрастанию")
+                            }
+                            onClick={() => toggleSort(column.key)}
+                          >
+                            <Icon
+                              name={
+                                selected
+                                  ? selected.direction === "asc"
+                                    ? "sortAscending"
+                                    : "sortDescending"
+                                  : "sort"
+                              }
+                              size={18}
+                            />
+                            {selected && <sup aria-hidden="true">{priority + 1}</sup>}
+                          </button>
+                        )}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={columns.length}>
+                    <div className={styles.state} role="status">
+                      {loading ? (
+                        <>
+                          <span className={styles.spinner} aria-hidden="true" />
+                          <span>Загрузка…</span>
+                        </>
+                      ) : (
+                        (error ?? emptyDescription)
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {items.map((item) => (
+                <tr key={rowKey(item)} data-row-id={rowKey(item)}>
+                  {columns.map((column) => (
+                    <td key={column.key}>{column.render(item)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </div>
       <div className={styles.pagination}>
-        <span className={styles.count} aria-live="polite">
-          {loading && items.length === 0
-            ? ""
-            : items.length === 0
-              ? `Всего: ${total}`
-              : `${(page - 1) * pageSize + 1}–${Math.min((page - 1) * pageSize + items.length, total)} из ${total}`}
-        </span>
         <PaperPagination
           page={page}
           pageSize={pageSize}
           total={total}
           disabled={loading}
           onChange={onPageChange}
+          itemRange={
+            loading && items.length === 0
+              ? ""
+              : items.length === 0
+                ? `Всего: ${total}`
+                : `${(page - 1) * pageSize + 1}–${Math.min((page - 1) * pageSize + items.length, total)} из ${total}`
+          }
         />
       </div>
     </section>

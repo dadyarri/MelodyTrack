@@ -108,7 +108,7 @@ export async function saveTrainingProgress(
     request.onsuccess = () => {
       try {
         const previous = readProgress(request.result, progress.staffId);
-        // A stale tab must not erase completion, article reading or explicit deferral.
+        // A stale tab must not erase guide completion, deferral or saved position.
         store.put(mergeTrainingProgress(previous, progress));
       } catch {
         store.transaction.abort();

@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "../Icon";
 import styles from "./PaperDialog.module.css";
 
@@ -10,6 +10,8 @@ export function PaperDialog({
   children,
   footer,
   className = "",
+  transparentBackdrop = false,
+  popupStyle,
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,12 +19,16 @@ export function PaperDialog({
   children: ReactNode;
   footer?: ReactNode;
   className?: string | undefined;
+  transparentBackdrop?: boolean | undefined;
+  popupStyle?: CSSProperties | undefined;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
-        <Dialog.Popup className={`${styles.popup} ${className}`}>
+        <Dialog.Backdrop
+          className={`${styles.backdrop} ${transparentBackdrop ? styles.transparentBackdrop : ""}`}
+        />
+        <Dialog.Popup className={`${styles.popup} ${className}`} style={popupStyle}>
           <header className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
             <Dialog.Close aria-label="Закрыть окно" title="Закрыть окно" className={styles.close}>

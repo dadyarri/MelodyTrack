@@ -41,6 +41,7 @@ function ShellContent({
   onToggleAppearance: () => void;
 }) {
   const { staff, status, signOut, error } = useStaffSession();
+  const training = useEmployeeTraining();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,14 +66,6 @@ function ShellContent({
           <Icon name="users" /> <span className={styles.navigationLabel}>Клиенты</span>
         </NavLink>
       )}
-      <NavLink
-        to="/learning"
-        title={collapsed ? "Обучение" : undefined}
-        aria-label="Обучение"
-        onClick={() => setMenuOpen(false)}
-      >
-        <Icon name="book" /> <span className={styles.navigationLabel}>Обучение</span>
-      </NavLink>
     </>
   );
   const sessionError = error
@@ -170,6 +163,14 @@ function ShellContent({
                     >
                       <Icon name={appearance === "light" ? "moon" : "sun"} />
                       {appearance === "light" ? "Тёмная тема" : "Светлая тема"}
+                    </Menu.Item>
+                    <Menu.Item
+                      className={styles.menuItem}
+                      disabled={signingOut}
+                      onClick={training.openGuide}
+                    >
+                      <Icon name="book" />
+                      Гайд по приложению
                     </Menu.Item>
                     <Menu.Separator className={styles.menuSeparator} />
                     <Menu.Item

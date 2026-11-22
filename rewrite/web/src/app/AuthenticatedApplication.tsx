@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { useStaffSession } from "@/entities/session";
-import { EmployeeTrainingProvider, TrainingWorkspace } from "@/features/employee-training";
+import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/live-data";
 import type { Appearance } from "@/shared/lib/appearance";
 import { AppShell } from "@/widgets/app-shell";
@@ -61,7 +61,7 @@ export default function AuthenticatedApplication(props: {
           >
             <Route path="/workspace" element={<WorkspacePage />} />
             <Route path="/clients" element={<ClientsPage />} />
-            <Route path="/learning" element={<TrainingWorkspace />} />
+            <Route path="/learning" element={<Navigate to="/workspace" replace />} />
             <Route path="*" element={<Navigate to="/workspace" replace />} />
           </Route>
         </Routes>

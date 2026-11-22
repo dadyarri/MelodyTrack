@@ -1,22 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { createProgress, mergeTrainingProgress, readProgress } from "./progress";
 
-describe("employee training progress compatibility", () => {
-  it("keeps reading an article and deferring separate from completing an exercise", () => {
-    const progress = { ...createProgress("staff-a"), articleRead: true, deferred: true };
+describe("employee guide progress", () => {
+  it("starts a new account with an incomplete guide", () => {
+    expect(createProgress("staff-a").guide).toEqual({
+      version: 1,
+      completed: false,
+      deferred: false,
+      step: 0,
+    });
+  });
 
-    const restored = readProgress(progress, "staff-a");
+  it("does not treat the old demo exercise completion as completing the guide", () => {
+    const oldProgress = {
+      schemaVersion: 1,
+      materialVersion: 1,
+      staffId: "staff-a",
+      demoStep: "completed",
+      articleRead: true,
+      deferred: true,
+      clientDirectory: { version: 1, completed: true, deferred: true },
+    };
 
-    expect(restored.articleRead).toBe(true);
-    expect(restored.deferred).toBe(true);
-    expect(restored.demoStep).toBe("signed-out");
+    expect(readProgress(oldProgress, "staff-a").guide).toEqual({
+      version: 1,
+      completed: false,
+      deferred: false,
+      step: 0,
+    });
   });
 
   it("rejects progress belonging to another account", () => {
-    const anotherAccount = { ...createProgress("staff-a"), demoStep: "completed" as const };
-
-    expect(() => readProgress(anotherAccount, "staff-b")).toThrow();
-    expect(createProgress("staff-b").demoStep).toBe("signed-out");
+    expect(() => readProgress(createProgress("staff-a"), "staff-b")).toThrow();
   });
 
   it("rejects future material formats instead of replacing saved progress", () => {
@@ -25,47 +40,14 @@ describe("employee training progress compatibility", () => {
     expect(() => readProgress(future, "staff-a")).toThrow();
   });
 
-  it("adds the client exercise to older progress without resetting completed access training", () => {
-    const older = {
-      schemaVersion: 1,
-      materialVersion: 1,
-      staffId: "staff-a",
-      demoStep: "completed",
-      articleRead: true,
-      deferred: true,
-    };
-
-    const restored = readProgress(older, "staff-a");
-
-    expect(restored.demoStep).toBe("completed");
-    expect(restored.articleRead).toBe(true);
-    expect(restored.deferred).toBe(true);
-    expect(restored.clientDirectory).toEqual({ version: 1, completed: false, deferred: false });
-  });
-
-  it("rejects future client exercises instead of overwriting their progress", () => {
-    const future = {
+  it("keeps completion, deferral, and the furthest step across stale writes", () => {
+    const latest = {
       ...createProgress("staff-a"),
-      clientDirectory: { version: 2, completed: true, deferred: false },
+      guide: { version: 1 as const, completed: true, deferred: true, step: 4 },
     };
 
-    expect(() => readProgress(future, "staff-a")).toThrow();
-  });
+    const merged = mergeTrainingProgress(latest, createProgress("staff-a"));
 
-  it("preserves completed exercises and explicit deferrals when a stale tab saves", () => {
-    const completed = {
-      ...createProgress("staff-a"),
-      demoStep: "completed" as const,
-      articleRead: true,
-      clientDirectory: { version: 1 as const, completed: true, deferred: true },
-    };
-    const stale = { ...createProgress("staff-a"), deferred: true };
-
-    const merged = mergeTrainingProgress(completed, stale);
-
-    expect(merged.demoStep).toBe("completed");
-    expect(merged.articleRead).toBe(true);
-    expect(merged.deferred).toBe(true);
-    expect(merged.clientDirectory).toEqual({ version: 1, completed: true, deferred: true });
+    expect(merged.guide).toEqual({ version: 1, completed: true, deferred: true, step: 4 });
   });
 });

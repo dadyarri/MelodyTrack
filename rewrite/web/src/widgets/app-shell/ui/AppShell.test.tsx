@@ -17,7 +17,7 @@ vi.mock("@/entities/session", () => ({
   }),
 }));
 vi.mock("@/features/employee-training", () => ({
-  useEmployeeTraining: () => ({ ready: true, active: false }),
+  useEmployeeTraining: () => ({ ready: true, active: false, openGuide: vi.fn() }),
 }));
 vi.mock("@/features/view-release-notes", () => ({
   ReleaseNotesProvider: ({ children }: { children: ReactNode }) => children,
@@ -38,5 +38,7 @@ describe("app shell account menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Меню пользователя anna" }));
 
     expect(screen.queryByRole("menuitem", { name: "Локальные данные" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Обучение" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Гайд по приложению" })).toBeDefined();
   });
 });

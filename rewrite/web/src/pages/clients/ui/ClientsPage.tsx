@@ -246,7 +246,7 @@ function ClientDirectory() {
     operationScope.current = scope;
     return () => scope.abort();
   }, []);
-  const { openClientTraining } = useEmployeeTraining();
+  const { openClientGuide } = useEmployeeTraining();
   const [query, setQuery] = useState<DirectoryQuery>(initialDirectoryQuery);
   const [data, setData] = useState<DirectoryPage | null>(null);
   const [options, setOptions] = useState<DirectoryOptions | null>(null);
@@ -1025,6 +1025,7 @@ function ClientDirectory() {
         <button
           type="button"
           className={styles["directory-name"]}
+          data-guide-target="client-card"
           onClick={() => setSelected(client)}
         >
           {clientName(client)}
@@ -1088,7 +1089,10 @@ function ClientDirectory() {
   );
 
   return (
-    <div className={`${styles["workspace-page"]} ${styles["directory-page"]}`}>
+    <div
+      className={`${styles["workspace-page"]} ${styles["directory-page"]}`}
+      data-guide-target="client-directory"
+    >
       <div className={styles["page-heading"]}>
         <h1>Клиенты</h1>
         {canWrite ? (
@@ -1102,6 +1106,7 @@ function ClientDirectory() {
             <PaperButton
               variant="primary"
               icon={<Icon name="plus" />}
+              data-guide-target="client-create"
               onClick={beginCreate}
               disabled={!options?.sources.length}
               aria-describedby={!options?.sources.length ? "client-source-required" : undefined}
@@ -1170,7 +1175,7 @@ function ClientDirectory() {
               }))
             }
             search={query.q}
-            searchPlaceholder="ФИО или контакт"
+            searchPlaceholder="Поиск по ФИО"
             onSearchChange={(q) => change({ q })}
             sort={directorySort(query.sort)}
             onSortChange={(sort) =>
@@ -1188,7 +1193,7 @@ function ClientDirectory() {
                   <PaperButton
                     aria-label="Помощь"
                     icon={<Icon name="help" />}
-                    onClick={openClientTraining}
+                    onClick={openClientGuide}
                   />
                 </PaperTooltip>
                 <PaperTooltip title="Обновить">
@@ -1203,7 +1208,7 @@ function ClientDirectory() {
             }
             emptyDescription={filterCount ? "По этим условиям клиентов нет" : "Клиентов пока нет"}
             filters={
-              <div className={styles["directory-filters"]}>
+              <div className={styles["directory-filters"]} data-guide-target="client-filters">
                 <label htmlFor={`${filterId}-archive`}>
                   Статус
                   <PaperSelect

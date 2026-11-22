@@ -19,15 +19,6 @@
     transform: rotate(360deg);
   }
 }
-.workspace,
-.topic {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
-.workspace {
-  max-width: 900px;
-}
 .resume {
   position: fixed;
   right: max(20px, env(safe-area-inset-right));
@@ -35,21 +26,47 @@
   z-index: 900;
   max-width: calc(100vw - 40px);
 }
-.trainingDialog {
-  width: min(1040px, calc(100vw - 32px));
+.guideDialog {
+  position: fixed;
+  inset: auto;
+  transform: none;
+  z-index: 1102;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(55dvh, 520px);
+}
+.spotlight {
+  position: fixed;
+  z-index: 1101;
+  border: 1px solid var(--color-primary);
+  border-radius: 6px;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 24%);
+  pointer-events: none;
+}
+.targetNote,
+.stepCount {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.article {
+  display: grid;
+  gap: 20px;
+}
+.article h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.article p {
+  margin: 0;
+  line-height: 1.6;
 }
 @media (max-width: 600px) {
-  .trainingDialog {
-    inset: 0;
-    width: 100vw;
-    max-height: 100dvh;
+  .guideDialog {
+    width: calc(100vw - 32px);
+    max-height: min(55dvh, 520px);
     transform: none;
-    border-radius: 0;
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 12px;
   }
-  .workspace,
-  .topic {
-    gap: 16px;
+  .spotlight {
+    border-radius: 6px;
   }
 }

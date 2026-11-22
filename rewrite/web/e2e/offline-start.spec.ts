@@ -65,7 +65,7 @@ test("reopens the production shell and an unvisited route without network or tok
   await context.setOffline(true);
 
   // A new document has no in-memory credentials; this lazy route was never visited online.
-  await page.goto(`${origin}/learning`);
+  await page.goto(`${origin}/clients`);
 
   await expect(page.getByText("Без сети · сохранённые данные", { exact: true })).toBeVisible();
   await expect(page.getByText(/offline.synthetic/).first()).toBeVisible();

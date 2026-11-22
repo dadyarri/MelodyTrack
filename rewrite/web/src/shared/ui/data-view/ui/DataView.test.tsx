@@ -136,6 +136,7 @@ describe("data view", () => {
 
     view.rerender(<CollectionDataView {...initial} loading={false} />);
     expect(screen.getByText("Ничего не найдено")).toBeTruthy();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(columns.length);
 
     view.rerender(
       <CollectionDataView {...initial} loading={false} error="Список клиентов пока недоступен." />,

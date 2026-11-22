@@ -139,10 +139,6 @@
   justify-content: space-between;
   margin-top: 12px;
 }
-.count {
-  color: var(--color-muted);
-  font-size: 13px;
-}
 .srOnly {
   position: absolute;
   width: 1px;

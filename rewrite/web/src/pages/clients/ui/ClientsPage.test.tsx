@@ -54,7 +54,7 @@ vi.mock("@/entities/session", () => ({
   }),
 }));
 vi.mock("@/features/employee-training", () => ({
-  useEmployeeTraining: () => ({ openClientTraining: mocks.openTraining }),
+  useEmployeeTraining: () => ({ openClientGuide: mocks.openTraining }),
 }));
 
 const ids = {
@@ -327,7 +327,7 @@ describe("client directory page", () => {
     });
     render(<ClientsPage />);
     await screen.findByText("Тестова Анна");
-    const search = screen.getByRole("searchbox", { name: "ФИО или контакт" });
+    const search = screen.getByRole("searchbox", { name: "Поиск по ФИО" });
     fireEvent.change(search, { target: { value: "Тестова" } });
     await screen.findByText("Тестова Анна");
     await waitFor(() =>
@@ -430,7 +430,7 @@ describe("client directory page", () => {
     render(<ClientsPage />);
     await screen.findByText("Тестова Анна");
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "ФИО или контакт" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Поиск по ФИО" }), {
       target: { value: "anna@example.test" },
     });
     await waitFor(() => {
@@ -534,7 +534,7 @@ describe("client directory page", () => {
     );
     render(<ClientsPage />);
     await screen.findByText("Тестова Анна");
-    const search = screen.getByRole("searchbox", { name: "ФИО или контакт" });
+    const search = screen.getByRole("searchbox", { name: "Поиск по ФИО" });
 
     fireEvent.change(search, { target: { value: "старый запрос" } });
     await waitFor(() => expect(pending.some((call) => call.query === "старый запрос")).toBe(true));
@@ -595,7 +595,7 @@ describe("client directory page", () => {
       return jsonResponse(page());
     });
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "ФИО или контакт" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Поиск по ФИО" }), {
       target: { value: "ошибка" },
     });
     await waitFor(() => expect(failedOnce).toBe(true));

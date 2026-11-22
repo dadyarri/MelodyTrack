@@ -231,9 +231,8 @@ test("merges real IndexedDB transactions from stale tabs without mixing owners",
         const storage = await import("../src/features/employee-training/model/storage.ts");
         const model = await import("../src/features/employee-training/model/progress.ts");
         const progress = model.createProgress(owner);
-        progress.clientDirectory.completed = complete;
-        progress.articleRead = complete;
-        progress.demoStep = complete ? "completed" : "signed-out";
+        progress.guide.completed = complete;
+        progress.guide.step = complete ? 4 : 0;
         await storage.saveTrainingProgress(progress, new AbortController().signal);
       },
       { owner, complete },
@@ -251,15 +250,11 @@ test("merges real IndexedDB transactions from stale tabs without mixing owners",
   });
   expect(result[0]).toMatchObject({
     staffId: "owner-a",
-    articleRead: true,
-    demoStep: "completed",
-    clientDirectory: { completed: true },
+    guide: { completed: true, step: 4 },
   });
   expect(result[1]).toMatchObject({
     staffId: "owner-b",
-    articleRead: false,
-    demoStep: "signed-out",
-    clientDirectory: { completed: false },
+    guide: { completed: false, step: 0 },
   });
   expect(
     await page.evaluate(async () => {
@@ -312,7 +307,7 @@ test("reports real IndexedDB transaction abort and quota errors instead of succe
       const storage = await import("../src/features/employee-training/model/storage.ts");
       return storage.loadTrainingProgress("failed-owner", new AbortController().signal);
     }),
-  ).toMatchObject({ articleRead: false, clientDirectory: { completed: false } });
+  ).toMatchObject({ guide: { completed: false, step: 0 } });
 });
 
 test("aborts in-flight IndexedDB operations without persisting cancelled progress", async ({
@@ -335,7 +330,7 @@ test("aborts in-flight IndexedDB operations without persisting cancelled progres
       };
       try {
         const progress = model.createProgress("cancelled-owner");
-        progress.articleRead = true;
+        progress.guide.completed = true;
         if (operation === "load")
           await storage.loadTrainingProgress(progress.staffId, controller.signal);
         else await storage.saveTrainingProgress(progress, controller.signal);
@@ -350,9 +345,9 @@ test("aborts in-flight IndexedDB operations without persisting cancelled progres
       "cancelled-owner",
       new AbortController().signal,
     );
-    return { outcomes, articleRead: progress.articleRead };
+    return { outcomes, completed: progress.guide.completed };
   });
-  expect(outcomes).toEqual({ outcomes: ["AbortError", "AbortError"], articleRead: false });
+  expect(outcomes).toEqual({ outcomes: ["AbortError", "AbortError"], completed: false });
 });
 
 test("keeps the calendar within a narrow viewport and returns keyboard focus", async ({
@@ -411,7 +406,7 @@ test("keeps client editor popups keyboard-dismissable inside its mobile drawer",
     await storage.saveTrainingProgress(
       {
         ...model.createProgress(staffId),
-        clientDirectory: { version: 1, completed: false, deferred: true },
+        guide: { version: 1, completed: false, deferred: true, step: 0 },
       },
       new AbortController().signal,
     );
@@ -601,7 +596,7 @@ test("composes sign-in, protected routing, client details and sign-out on a mobi
     await storage.saveTrainingProgress(
       {
         ...model.createProgress(staffId),
-        clientDirectory: { version: 1, completed: false, deferred: true },
+        guide: { version: 1, completed: false, deferred: true, step: 0 },
       },
       new AbortController().signal,
     );
@@ -626,7 +621,7 @@ test("composes sign-in, protected routing, client details and sign-out on a mobi
   await expect(menu).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Открыть меню", exact: true })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Клиенты", exact: true })).toBeVisible();
-  const search = page.getByRole("searchbox", { name: "ФИО или контакт" });
+  const search = page.getByRole("searchbox", { name: "Поиск по ФИО" });
   await search.fill("Синтетический");
   await expect(page.getByRole("row", { name: /Синтетический Клиент/ })).toBeVisible();
   await page.getByRole("main").evaluate((element) => {

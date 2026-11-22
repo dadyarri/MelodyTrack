@@ -73,9 +73,8 @@
 .workspaceContent {
   flex: 1;
   width: 100%;
-  max-width: 1200px;
+  min-width: 0;
   padding: 32px;
-  margin: 0 auto;
 }
 
 .workspaceVersionFooter {

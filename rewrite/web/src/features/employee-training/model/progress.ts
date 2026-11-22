@@ -1,18 +1,17 @@
 export const trainingVersion = 1;
-export const articleId = "staff-access";
 
-export type DemoStep = "signed-out" | "signed-in" | "completed";
-
-export type ClientDirectoryProgress = { version: 1; completed: boolean; deferred: boolean };
+export interface GuideProgress {
+  version: 1;
+  completed: boolean;
+  deferred: boolean;
+  step: number;
+}
 
 export interface TrainingProgress {
   schemaVersion: 1;
   materialVersion: 1;
   staffId: string;
-  deferred: boolean;
-  articleRead: boolean;
-  demoStep: DemoStep;
-  clientDirectory: ClientDirectoryProgress;
+  guide: GuideProgress;
 }
 
 export function createProgress(staffId: string): TrainingProgress {
@@ -20,10 +19,7 @@ export function createProgress(staffId: string): TrainingProgress {
     schemaVersion: 1,
     materialVersion: trainingVersion,
     staffId,
-    deferred: false,
-    articleRead: false,
-    demoStep: "signed-out",
-    clientDirectory: { version: 1, completed: false, deferred: false },
+    guide: { version: 1, completed: false, deferred: false, step: 0 },
   };
 }
 
@@ -37,40 +33,40 @@ export function readProgress(value: unknown, staffId: string): TrainingProgress 
     !("materialVersion" in value) ||
     value.materialVersion !== trainingVersion ||
     !("staffId" in value) ||
-    value.staffId !== staffId ||
-    !("deferred" in value) ||
-    typeof value.deferred !== "boolean" ||
-    !("articleRead" in value) ||
-    typeof value.articleRead !== "boolean" ||
-    !("demoStep" in value) ||
-    !["signed-out", "signed-in", "completed"].includes(String(value.demoStep))
+    value.staffId !== staffId
   ) {
     throw new Error("Training progress format is unsupported.");
   }
-  const directory = "clientDirectory" in value ? value.clientDirectory : undefined;
+
+  // Older records contain demo completion and access-training fields. They do
+  // not complete or defer the new real-interface guide.
+  const guide = "guide" in value ? value.guide : undefined;
   if (
-    directory !== undefined &&
-    (typeof directory !== "object" ||
-      directory === null ||
-      !("version" in directory) ||
-      directory.version !== 1 ||
-      !("completed" in directory) ||
-      typeof directory.completed !== "boolean" ||
-      !("deferred" in directory) ||
-      typeof directory.deferred !== "boolean")
-  )
-    throw new Error("Client directory training format is unsupported.");
+    guide !== undefined &&
+    (typeof guide !== "object" ||
+      guide === null ||
+      !("version" in guide) ||
+      guide.version !== 1 ||
+      !("completed" in guide) ||
+      typeof guide.completed !== "boolean" ||
+      !("deferred" in guide) ||
+      typeof guide.deferred !== "boolean" ||
+      !("step" in guide) ||
+      typeof guide.step !== "number" ||
+      !Number.isInteger(guide.step) ||
+      guide.step < 0)
+  ) {
+    throw new Error("Training guide progress format is unsupported.");
+  }
   return {
     schemaVersion: 1,
     materialVersion: trainingVersion,
     staffId,
-    deferred: value.deferred,
-    articleRead: value.articleRead,
-    demoStep: value.demoStep as DemoStep,
-    clientDirectory: (directory as ClientDirectoryProgress | undefined) ?? {
+    guide: (guide as GuideProgress | undefined) ?? {
       version: 1,
       completed: false,
       deferred: false,
+      step: 0,
     },
   };
 }
@@ -82,13 +78,11 @@ export function mergeTrainingProgress(
   if (previous.staffId !== next.staffId) throw new Error("Training accounts do not match.");
   return {
     ...next,
-    demoStep: previous.demoStep === "completed" ? "completed" : next.demoStep,
-    articleRead: previous.articleRead || next.articleRead,
-    deferred: previous.deferred || next.deferred,
-    clientDirectory: {
+    guide: {
       version: 1,
-      completed: previous.clientDirectory.completed || next.clientDirectory.completed,
-      deferred: previous.clientDirectory.deferred || next.clientDirectory.deferred,
+      completed: previous.guide.completed || next.guide.completed,
+      deferred: previous.guide.deferred || next.guide.deferred,
+      step: Math.max(previous.guide.step, next.guide.step),
     },
   };
 }

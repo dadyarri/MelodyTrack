@@ -4,6 +4,12 @@
   justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
+  width: 100%;
+}
+.range {
+  color: var(--color-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .pages {
   display: flex;
@@ -42,10 +48,6 @@
   pointer-events: none;
 }
 @media (max-width: 600px) {
-  .root {
-    justify-content: space-between;
-    width: 100%;
-  }
   .link {
     min-width: 44px;
     min-height: 44px;
