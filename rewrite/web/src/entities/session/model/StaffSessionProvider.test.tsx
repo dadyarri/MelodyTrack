@@ -91,6 +91,7 @@ function installPasskeyChooser() {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -832,7 +833,6 @@ describe("staff session", () => {
 
 describe("browser session restoration", () => {
   it("restores a fresh provider through the browser cookie without storing credentials in JavaScript storage", async () => {
-    const storageRead = vi.spyOn(Storage.prototype, "getItem");
     const storageWrite = vi.spyOn(Storage.prototype, "setItem");
     const fetch = vi
       .fn()
@@ -871,8 +871,11 @@ describe("browser session restoration", () => {
       expect(init.body).toBeUndefined();
       expect(new Headers(init.headers).has("Authorization")).toBe(false);
     }
-    expect(storageRead).not.toHaveBeenCalled();
-    expect(storageWrite).not.toHaveBeenCalled();
+    expect(storageWrite).toHaveBeenCalled();
+    for (const [key, value] of storageWrite.mock.calls) {
+      expect(key).toBe("melodytrack.offline.identity.v1");
+      expect(JSON.parse(value)).toEqual({ version: 1, staff: identity });
+    }
   });
 
   it("shows ordinary signed-out state when the restoration cookie is absent or expired", async () => {

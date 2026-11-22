@@ -348,3 +348,8 @@
     display: none;
   }
 }
+.offlineStatus {
+  max-width: 180px;
+  color: var(--color-muted);
+  font-size: 12px;
+}

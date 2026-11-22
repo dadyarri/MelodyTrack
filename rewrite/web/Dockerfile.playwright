@@ -10,5 +10,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund \
     && mkdir -p node_modules/.vite node_modules/.vite-temp \
     && chmod 1777 node_modules/.vite node_modules/.vite-temp
+RUN mkdir -p dist && chmod 1777 dist
 COPY . .
 CMD ["node", "node_modules/@playwright/test/cli.js", "test"]

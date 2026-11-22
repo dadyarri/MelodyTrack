@@ -19,8 +19,9 @@ export default function AuthenticatedApplication(props: {
   appearance: Appearance;
   onToggleAppearance: () => void;
 }) {
-  const { staff, request, synchronizeIdentity } = useStaffSession();
+  const { staff, status, request, synchronizeIdentity } = useStaffSession();
   useEffect(() => {
+    if (status !== "authenticated") return;
     const controller = new AbortController();
     const synchronize = async () => {
       await synchronizeIdentity(controller.signal);
@@ -31,7 +32,7 @@ export default function AuthenticatedApplication(props: {
       controller.abort();
       stop();
     };
-  }, [request, synchronizeIdentity]);
+  }, [status, request, synchronizeIdentity]);
   return (
     <EmployeeTrainingProvider
       key={props.staffId}

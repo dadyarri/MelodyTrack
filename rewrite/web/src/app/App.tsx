@@ -80,7 +80,7 @@ function SessionWithOfflineStorage({ children }: { children: ReactNode }) {
 }
 
 function OfflineClientAccess() {
-  const { staff } = useStaffSession();
+  const { staff, status } = useStaffSession();
   const storage = useOfflineStorage();
   const revoke = storage?.revokeClientAccess;
   const configureWrite = storage?.configureClientWriteAccess;
@@ -100,10 +100,10 @@ function OfflineClientAccess() {
       ["any", "today", "currentMonth"].includes(grant.timeScope),
   );
   useEffect(() => {
-    if (!staffId || storage?.staffId !== staffId) return;
+    if (status !== "authenticated" || !staffId || storage?.staffId !== staffId) return;
     if (!canRead) void revoke?.();
     else void configureWrite?.(canWrite === true);
-  }, [staffId, storage?.staffId, canRead, canWrite, revoke, configureWrite]);
+  }, [status, staffId, storage?.staffId, canRead, canWrite, revoke, configureWrite]);
   return null;
 }
 

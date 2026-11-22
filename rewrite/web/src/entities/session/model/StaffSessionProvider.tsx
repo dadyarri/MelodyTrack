@@ -25,8 +25,16 @@ import {
   toApiError,
 } from "@/shared/api";
 import { getPasskeyAssertion } from "@/shared/lib/passkeys";
+import {
+  forgetOfflineIdentity,
+  isOfflineIdentityCurrent,
+  offlineIdentityKey,
+  rememberOfflineIdentity,
+  restoreOfflineIdentity,
+  retainOfflineIdentity,
+} from "./offlineIdentity";
 
-type SessionStatus = "restoring" | "anonymous" | "authenticating" | "authenticated";
+type SessionStatus = "restoring" | "anonymous" | "authenticating" | "authenticated" | "offline";
 type FactorPresentation = { method: StaffFactor["method"]; canUsePasskey: boolean };
 type RefreshOutcome =
   | { kind: "refreshed"; accessToken: string }
@@ -111,6 +119,7 @@ function restoreFromCookie(): Promise<RestoredSession> {
       await staffApi().staff.restore.post(apiOptions(controller.signal)),
     );
     if (outcome.kind !== "tokens") throw invalidResponse();
+    retainOfflineIdentity(outcome.staffId);
     const identity = readStaffIdentity(
       await staffApi(outcome.accessToken).me.get(apiOptions(controller.signal)),
     );
@@ -211,7 +220,8 @@ export function StaffSessionProvider({
   }, []);
 
   const clearLocal = useCallback(
-    (error: ApiError | null = null) => {
+    (error: ApiError | null = null, preserveSnapshot = false) => {
+      if (!preserveSnapshot && staff.current) forgetOfflineIdentity(staff.current.staffId);
       generation.current += 1;
       for (const request of resourceRequests.current) request.abort();
       resourceRequests.current.clear();
@@ -265,6 +275,7 @@ export function StaffSessionProvider({
         if (id !== generation.current || controller.signal.aborted) return;
         tokens.current = restored.tokens;
         staff.current = restored.staff;
+        rememberOfflineIdentity(restored.staff);
         notifyAuthenticated(restored.staff, { source: "restore" });
         restoring.current = false;
         setState({ ...initialState, staff: restored.staff, status: "authenticated" });
@@ -272,6 +283,19 @@ export function StaffSessionProvider({
       } catch (error) {
         if (id !== generation.current || isAbortError(error)) return;
         const apiError = toApiError(error);
+        if (apiError.status === 0) {
+          const identity = await restoreOfflineIdentity();
+          if (id !== generation.current || controller.signal.aborted) return;
+          if (identity) {
+            staff.current = identity;
+            restoring.current = false;
+            notifyAuthenticated(identity, { source: "restore" });
+            setState({ ...initialState, staff: identity, status: "offline" });
+            return;
+          }
+        } else if (!apiError.transient) {
+          forgetOfflineIdentity();
+        }
         if (apiError.status === 401) {
           clearLocal();
         } else if (apiError.transient) {
@@ -295,6 +319,7 @@ export function StaffSessionProvider({
 
   const beginSignIn = useCallback(
     (presentation: FactorPresentation | null = null) => {
+      forgetOfflineIdentity();
       clearLocal();
       const controller = new AbortController();
       activeRequest.current = controller;
@@ -325,6 +350,7 @@ export function StaffSessionProvider({
       if (id !== generation.current) return;
       tokens.current = outcome;
       staff.current = identity;
+      rememberOfflineIdentity(identity);
       factor.current = null;
       primaryPasskey.current = null;
       setState({ ...initialState, staff: identity, status: "authenticated" });
@@ -531,8 +557,9 @@ export function StaffSessionProvider({
 
   const refreshSession = useCallback((): Promise<RefreshOutcome> => {
     if (refreshTask.current) return refreshTask.current;
-    const previousTokens = tokens.current;
-    if (!previousTokens || !staff.current) return Promise.resolve({ kind: "ended" });
+    const previousStaffId = staff.current?.staffId;
+    const wasOffline = !tokens.current;
+    if (!previousStaffId) return Promise.resolve({ kind: "ended" });
     const id = generation.current;
     const controller = new AbortController();
     activeRequest.current = controller;
@@ -544,10 +571,12 @@ export function StaffSessionProvider({
         if (id !== generation.current) return { kind: "ended" };
         const outcome = restored.tokens;
         const identity = restored.staff;
-        if (identity.staffId !== previousTokens.staffId || identity.staffId !== outcome.staffId)
+        if (identity.staffId !== previousStaffId || identity.staffId !== outcome.staffId)
           throw invalidResponse();
         tokens.current = outcome;
         staff.current = identity;
+        rememberOfflineIdentity(identity);
+        if (wasOffline) notifyAuthenticated(identity, { source: "restore" });
         setState({ ...initialState, staff: identity, status: "authenticated" });
         scheduleRefresh(outcome.expiresIn);
         const refreshed: RefreshOutcome = { kind: "refreshed", accessToken: outcome.accessToken };
@@ -574,7 +603,7 @@ export function StaffSessionProvider({
     const task = run();
     refreshTask.current = task;
     return task;
-  }, [clearLocal, scheduleRefresh, stopTimer]);
+  }, [clearLocal, notifyAuthenticated, scheduleRefresh, stopTimer]);
 
   useEffect(() => {
     refreshAction.current = refreshSession;
@@ -589,8 +618,10 @@ export function StaffSessionProvider({
       throw error;
     }
     const current = tokens.current;
+    forgetOfflineIdentity();
     if (!current) {
       clearLocal();
+      channel.current?.postMessage("changed");
       return;
     }
     generation.current += 1;
@@ -635,6 +666,15 @@ export function StaffSessionProvider({
       if (restoring.current) void restoreAction.current();
       else void refreshAction.current();
     };
+    const accountStorageChanged = (event: StorageEvent) => {
+      if (
+        (event.key === offlineIdentityKey || event.key === null) &&
+        staff.current &&
+        !isOfflineIdentityCurrent(staff.current.staffId)
+      ) {
+        clearLocal(new ApiError("Активный аккаунт изменился. Войдите снова.", 401), true);
+      }
+    };
     let updates: BroadcastChannel | null = null;
     try {
       if (typeof BroadcastChannel !== "undefined") {
@@ -644,6 +684,7 @@ export function StaffSessionProvider({
           if (event.data === "changed")
             clearLocal(
               new ApiError("Активный аккаунт изменился в другой вкладке. Войдите снова.", 401),
+              true,
             );
         };
       }
@@ -651,6 +692,7 @@ export function StaffSessionProvider({
       /* Focus revalidation is also available when a browser disallows channels. */
     }
     window.addEventListener("focus", revalidate);
+    window.addEventListener("storage", accountStorageChanged);
     window.addEventListener("online", revalidate);
     document.addEventListener("visibilitychange", revalidate);
     return () => {
@@ -666,6 +708,7 @@ export function StaffSessionProvider({
       updates?.close();
       channel.current = null;
       window.removeEventListener("focus", revalidate);
+      window.removeEventListener("storage", accountStorageChanged);
       window.removeEventListener("online", revalidate);
       document.removeEventListener("visibilitychange", revalidate);
     };
@@ -682,6 +725,8 @@ export function StaffSessionProvider({
     ): Promise<T> => {
       signal.throwIfAborted();
       const accountId = staff.current?.staffId;
+      if (accountId && !tokens.current)
+        throw new ApiError("Нет связи. Доступны сохранённые данные.", 0);
       if (!tokens.current || !accountId)
         throw new ApiError("Сессия завершена. Войдите снова.", 401);
       const id = generation.current;
@@ -769,6 +814,7 @@ export function StaffSessionProvider({
         return;
       }
       staff.current = identity;
+      rememberOfflineIdentity(identity);
       setState((current) => ({ ...current, staff: identity }));
     },
     [request, clearLocal],

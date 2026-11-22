@@ -40,7 +40,7 @@ function ShellContent({
   appearance: Appearance;
   onToggleAppearance: () => void;
 }) {
-  const { staff, signOut, error } = useStaffSession();
+  const { staff, status, signOut, error } = useStaffSession();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -139,6 +139,11 @@ function ShellContent({
             <Brand />
           </div>
           <div className={styles.headerActions}>
+            {status === "offline" && (
+              <span className={styles.offlineStatus} role="status">
+                Без сети · сохранённые данные
+              </span>
+            )}
             <Menu.Root>
               <Menu.Trigger
                 type="button"
