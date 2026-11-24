@@ -112,6 +112,15 @@ function ShellContent({
               <Icon name="contactKinds" />{" "}
               <span className={styles.navigationLabel}>Виды контактов</span>
             </NavLink>
+            <NavLink
+              to="/catalogues/expense-categories"
+              title={collapsed ? "Категории расходов" : undefined}
+              aria-label="Категории расходов"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="expenseCategories" />{" "}
+              <span className={styles.navigationLabel}>Категории расходов</span>
+            </NavLink>
           </Collapsible.Panel>
         </Collapsible.Root>
       )}

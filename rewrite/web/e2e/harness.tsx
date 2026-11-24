@@ -5,6 +5,7 @@ import { createPasskeyRegistration } from "../src/shared/lib/passkeys";
 import { DateInput } from "../src/shared/ui/date-time";
 import { PaperAccordion } from "../src/shared/ui/paper/PaperAccordion";
 import { PaperButton } from "../src/shared/ui/paper/PaperButton";
+import { PaperConfirm } from "../src/shared/ui/paper/PaperConfirm";
 import { PaperDialog } from "../src/shared/ui/paper/PaperDialog";
 import { PaperPagination } from "../src/shared/ui/paper/PaperPagination";
 import { PaperSelect } from "../src/shared/ui/paper/PaperSelect";
@@ -71,6 +72,17 @@ function Probe() {
         Create passkey
       </button>
       <output aria-label="result">{result}</output>
+      <PaperConfirm
+        trigger={<PaperButton>Confirm action</PaperButton>}
+        title="Confirm action?"
+        confirmLabel="Confirm"
+        onConfirm={(close) => {
+          setResult("confirmed");
+          close();
+        }}
+      >
+        This action requires confirmation.
+      </PaperConfirm>
       <PaperSelect
         aria-label="Scroll options"
         value={scrollOption}

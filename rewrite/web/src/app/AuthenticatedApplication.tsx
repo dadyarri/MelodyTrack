@@ -69,6 +69,7 @@ export default function AuthenticatedApplication(props: {
               <Route path="/clients" element={<ClientsPage />} />
               <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
               <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
+              <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
               <Route path="/learning" element={<Navigate to="/workspace" replace />} />
               <Route path="*" element={<Navigate to="/workspace" replace />} />
             </Route>

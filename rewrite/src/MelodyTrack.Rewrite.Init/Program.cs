@@ -32,36 +32,48 @@ internal static class Program
         {
             await host.StartAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            var migrations = GeneratedMigrations.All;
-            logger.LogInformation("Загружено миграций: {MigrationCount}.", migrations.Length);
-            var connectionString = builder.Configuration.GetConnectionString("Database");
-            if (string.IsNullOrWhiteSpace(connectionString))
+            var importEnabled = builder.Configuration.GetValue<bool>("Import:Enabled");
+            if (builder.Configuration.GetValue<bool>("Import:Clients")
+                || builder.Configuration.GetValue<bool>("Import:ExpenseCategories"))
             {
-                logger.LogError("Не задана строка подключения ConnectionStrings:Database.");
+                logger.LogError("Для импорта всех реализованных сущностей используйте Import:Enabled вместо отдельных флагов.");
+            }
+            else if (importEnabled && builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
+            {
+                logger.LogError("Import:Enabled нельзя сочетать с Auth:Bootstrap.");
             }
             else
             {
-                var settings = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Multiplexing = false };
-                await using var dataSource = NpgsqlDataSource.Create(settings.ConnectionString);
-                await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-                await Database.CheckConnectionAsync(connection, cancellationToken);
-                await MigrationRunner.PrepareAsync(connection, cancellationToken);
-                var pending = await MigrationHistory.GetPendingAsync(connection, migrations, cancellationToken);
-                logger.LogInformation("История миграций проверена. Ожидают применения: {MigrationCount}.", pending.Length);
-                foreach (var migration in pending)
+                var migrations = GeneratedMigrations.All;
+                logger.LogInformation("Загружено миграций: {MigrationCount}.", migrations.Length);
+                var connectionString = builder.Configuration.GetConnectionString("Database");
+                if (string.IsNullOrWhiteSpace(connectionString))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    logger.LogInformation("Применяется миграция {MigrationName}.", migration.Name);
-                    await MigrationRunner.ApplyAsync(connection, migration, logger, cancellationToken);
-                    logger.LogInformation("Миграция {MigrationName} применена.", migration.Name);
+                    logger.LogError("Не задана строка подключения ConnectionStrings:Database.");
                 }
-                logger.LogInformation("Инициализация завершена. Применено миграций: {MigrationCount}.", pending.Length);
-                if (builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
-                    exitCode = await AuthBootstrapCommand.RunAsync(builder.Configuration, new Database(dataSource), cancellationToken);
                 else
-                    exitCode = builder.Configuration.GetValue<bool>("Import:Clients")
-                        ? await ClientImportCommand.RunAsync(builder.Configuration, connection, logger, cancellationToken)
-                        : 0;
+                {
+                    var settings = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Multiplexing = false };
+                    await using var dataSource = NpgsqlDataSource.Create(settings.ConnectionString);
+                    await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+                    await Database.CheckConnectionAsync(connection, cancellationToken);
+                    await MigrationRunner.PrepareAsync(connection, cancellationToken);
+                    var pending = await MigrationHistory.GetPendingAsync(connection, migrations, cancellationToken);
+                    logger.LogInformation("История миграций проверена. Ожидают применения: {MigrationCount}.", pending.Length);
+                    foreach (var migration in pending)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        logger.LogInformation("Применяется миграция {MigrationName}.", migration.Name);
+                        await MigrationRunner.ApplyAsync(connection, migration, logger, cancellationToken);
+                        logger.LogInformation("Миграция {MigrationName} применена.", migration.Name);
+                    }
+                    logger.LogInformation("Инициализация завершена. Применено миграций: {MigrationCount}.", pending.Length);
+                    if (builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
+                        exitCode = await AuthBootstrapCommand.RunAsync(builder.Configuration, new Database(dataSource), cancellationToken);
+                    else if (importEnabled)
+                        exitCode = await ImportCommand.RunAsync(builder.Configuration, connection, logger, cancellationToken);
+                    else exitCode = 0;
+                }
             }
         }
         catch (MigrationLockUnavailableException) { logger.LogError("Другой Init уже выполняет инициализацию этой базы данных."); }

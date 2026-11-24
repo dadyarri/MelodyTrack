@@ -6,6 +6,12 @@ export interface ClientSource {
   isUsed: boolean;
 }
 
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+  isUsed: boolean;
+}
+
 export interface ContactKind {
   id: string;
   name: string;

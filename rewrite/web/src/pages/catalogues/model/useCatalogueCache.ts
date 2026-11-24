@@ -2,11 +2,17 @@ import { useCallback, useState } from "react";
 import {
   getClientSources,
   getContactKinds,
+  getExpenseCategories,
   readContactKinds,
+  readExpenseCategories,
   readSources,
 } from "@/entities/catalogues/api/cataloguesApi";
 import type { CatalogueType } from "@/entities/catalogues/model/catalogueOffline";
-import type { ClientSource, ContactKind } from "@/entities/catalogues/model/catalogues";
+import type {
+  ClientSource,
+  ContactKind,
+  ExpenseCategory,
+} from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
@@ -21,16 +27,23 @@ export function useCatalogueCache(type: CatalogueType) {
   const [state, setState] = useState<Omit<CacheRead<unknown>, "value"> | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const read = type === "contact-kinds" ? readContactKinds : readSources;
+      const read =
+        type === "contact-kinds"
+          ? readContactKinds
+          : type === "expense-categories"
+            ? readExpenseCategories
+            : readSources;
       const readSnapshot = () =>
-        readWithServerCache<(ClientSource | ContactKind)[]>(
+        readWithServerCache<(ClientSource | ContactKind | ExpenseCategory)[]>(
           ready && get && put ? { get, put } : null,
           `server-cache:catalogues:${type}`,
           () => {
             const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
             return type === "contact-kinds"
               ? request(getContactKinds, requestSignal)
-              : request(getClientSources, requestSignal);
+              : type === "expense-categories"
+                ? request(getExpenseCategories, requestSignal)
+                : request(getClientSources, requestSignal);
           },
           read,
           signal,

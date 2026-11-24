@@ -126,4 +126,21 @@ describe("Catalogue drafts", () => {
       ),
     ).toThrow();
   });
+
+  it("reads an expense category draft without a contact format", () => {
+    const draft = {
+      schemaVersion: 1,
+      ownerStaffId: "staff-a",
+      type: "expense-categories",
+      commandId: "019a0000-0000-7000-8000-000000000001",
+      id: "10000000-0000-4000-8000-000000000001",
+      base: null,
+      name: "Материалы",
+    };
+
+    expect(readCatalogueDraft(draft, "expense-categories", "staff-a")).toEqual(draft);
+    expect(() =>
+      readCatalogueDraft({ ...draft, format: "phone" }, "expense-categories", "staff-a"),
+    ).toThrow();
+  });
 });

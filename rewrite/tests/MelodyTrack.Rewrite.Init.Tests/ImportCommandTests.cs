@@ -1,0 +1,99 @@
+using System.Security.Cryptography;
+using MelodyTrack.Rewrite.Init.Import;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using Xunit;
+
+namespace MelodyTrack.Rewrite.Init.Tests;
+
+public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public Task Run_AllImplementedBlocks_ReplaysWithoutDuplicateEntities() => WithDatabases(async (configuration, target) =>
+    {
+        var first = await ImportCommand.RunAsync(configuration, target, NullLogger.Instance, Token);
+        var ids = await Scalar<Guid[]>(target, "SELECT ARRAY(SELECT target_id FROM public.import_id_map ORDER BY source_table,source_id,part)");
+
+        var replay = await ImportCommand.RunAsync(configuration, target, NullLogger.Instance, Token);
+
+        Assert.Equal(0, first);
+        Assert.Equal(0, replay);
+        Assert.Equal(4, ids.Length);
+        Assert.Equal(ids, await Scalar<Guid[]>(target, "SELECT ARRAY(SELECT target_id FROM public.import_id_map ORDER BY source_table,source_id,part)"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.client_sources"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.clients"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.client_contacts"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.expense_categories WHERE name='Office' AND has_been_used"));
+    });
+
+    [Fact]
+    public Task Run_ClientBlockRequiresManualResolution_ImportsIndependentCategoriesAndReturnsPartial() =>
+        WithDatabases(async (configuration, target) =>
+        {
+            await using var source = new NpgsqlConnection(configuration.GetConnectionString("OldDatabase"));
+            await source.OpenAsync(Token);
+            await Execute(source, "UPDATE public.\"ClientSources\" SET \"Name\"=' '");
+
+            var result = await ImportCommand.RunAsync(configuration, target, NullLogger.Instance, Token);
+
+            Assert.Equal(2, result);
+            Assert.Equal(0L, await Scalar<long>(target, "SELECT count(*) FROM public.clients"));
+            Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.expense_categories"));
+            Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map WHERE source_table='ExpenseCategories'"));
+        });
+
+    private async Task WithDatabases(Func<IConfiguration, NpgsqlConnection, Task> scenario)
+    {
+        var sourceConnectionString = await fixture.CreateDatabaseAsync(Token);
+        await using var source = new NpgsqlConnection(sourceConnectionString);
+        await source.OpenAsync(Token);
+        await Execute(source, """
+            CREATE TABLE public."ClientSources" ("Id" bytea PRIMARY KEY, "Name" text NOT NULL);
+            CREATE TABLE public."ClientContacts" ("Id" bytea PRIMARY KEY, "Phone" text, "Email" text, "Telegram" text, "Vk" text);
+            CREATE TABLE public."Clients" ("Id" bytea PRIMARY KEY, "FirstName" text NOT NULL, "LastName" text NOT NULL,
+                "Patronymic" text, "ContactsId" bytea NOT NULL, "SourceId" bytea, "DateOfBirth" date,
+                "CreatedAtUtc" timestamptz NOT NULL, "IsLeadClosed" boolean NOT NULL);
+            CREATE TABLE public."ExpenseCategories" ("Id" bytea PRIMARY KEY, "Name" text NOT NULL);
+            CREATE TABLE public."Expenses" ("Id" bytea PRIMARY KEY, "CategoryId" bytea);
+            INSERT INTO public."ClientSources" VALUES (decode(repeat('11',16),'hex'),'Referral');
+            INSERT INTO public."ClientContacts" ("Id","Email") VALUES (decode(repeat('21',16),'hex'),'person@example.test');
+            INSERT INTO public."Clients" VALUES
+                (decode(repeat('31',16),'hex'),'First','Last',null,decode(repeat('21',16),'hex'),
+                 decode(repeat('11',16),'hex'),null,'2026-01-01T12:00:00Z',false);
+            INSERT INTO public."ExpenseCategories" VALUES (decode(repeat('41',16),'hex'),'Office');
+            INSERT INTO public."Expenses" VALUES (decode(repeat('51',16),'hex'),decode(repeat('41',16),'hex'));
+            """);
+        await using var target = new NpgsqlConnection(await fixture.CreateDatabaseAsync(Token));
+        await target.OpenAsync(Token);
+        foreach (var migration in new[]
+        {
+            "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0006_CreateExpenses.sql",
+            "0014_UnifyClientWorkState.sql", "0021_EnableExpenseCategoryImport.sql"
+        })
+            await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:OldDatabase"] = sourceConnectionString,
+            ["Import:LegacyKeys:test"] = "synthetic-legacy-key-at-least-32-characters",
+            ["PersonalData:CurrentKeyVersion"] = "test",
+            ["PersonalData:Keys:test"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        }).Build();
+
+        await scenario(configuration, target);
+    }
+
+    private static async Task Execute(NpgsqlConnection connection, string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(Token);
+    }
+
+    private static async Task<T> Scalar<T>(NpgsqlConnection connection, string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (T)(await command.ExecuteScalarAsync(Token))!;
+    }
+}

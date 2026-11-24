@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readContactKinds, readSources } from "@/entities/catalogues/api/cataloguesApi";
+import {
+  readContactKinds,
+  readExpenseCategories,
+  readSources,
+} from "@/entities/catalogues/api/cataloguesApi";
 import {
   type CatalogueType,
   catalogueOfflineKey,
@@ -9,6 +13,7 @@ import type {
   ClientSource,
   ContactFormat,
   ContactKind,
+  ExpenseCategory,
 } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
@@ -21,9 +26,9 @@ type Draft = {
   type: CatalogueType;
   commandId: string;
   id: string;
-  base: ClientSource | ContactKind | null;
+  base: ClientSource | ContactKind | ExpenseCategory | null;
   name: string;
-  format: ContactFormat;
+  format?: ContactFormat;
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -43,13 +48,21 @@ export function readCatalogueDraft(
     typeof value.id !== "string" ||
     !uuid.test(value.id) ||
     typeof value.name !== "string" ||
-    !["phone", "email", "link"].includes(String(value.format))
+    (type === "contact-kinds" && !["phone", "email", "link"].includes(String(value.format))) ||
+    (type === "client-sources" &&
+      value.format !== undefined &&
+      !["phone", "email", "link"].includes(String(value.format))) ||
+    (type === "expense-categories" && value.format !== undefined)
   ) {
     throw new Error("Не удалось прочитать черновик справочника. Данные сохранены без изменений.");
   }
   if (value.base !== null) {
     const base =
-      type === "contact-kinds" ? readContactKinds([value.base])[0] : readSources([value.base])[0];
+      type === "contact-kinds"
+        ? readContactKinds([value.base])[0]
+        : type === "expense-categories"
+          ? readExpenseCategories([value.base])[0]
+          : readSources([value.base])[0];
     if (!base || base.id !== value.id) throw new Error("Некорректный черновик справочника.");
   }
   return value as Draft;
@@ -147,7 +160,7 @@ export function useCatalogueDraft(type: CatalogueType) {
     [put, get, ready, loaded, key],
   );
 
-  function begin(base: ClientSource | ContactKind | null) {
+  function begin(base: ClientSource | ContactKind | ExpenseCategory | null) {
     if (!loaded || !ready || !owner) return;
     if (draft) {
       setOpen(true);
@@ -161,7 +174,9 @@ export function useCatalogueDraft(type: CatalogueType) {
       id: base?.id ?? uuidv7(),
       base,
       name: base?.name ?? "",
-      format: base && "format" in base ? base.format : "phone",
+      ...(type === "expense-categories"
+        ? {}
+        : { format: base && "format" in base ? base.format : "phone" }),
     };
     setDraft(next);
     setOpen(true);

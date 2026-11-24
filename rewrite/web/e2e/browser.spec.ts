@@ -4,6 +4,46 @@ import { startCookieServer } from "./cookie-server";
 const staffId = "019a2c63-8c00-7000-8000-000000000001";
 const servers = new WeakMap<BrowserContext, Awaited<ReturnType<typeof startCookieServer>>>();
 
+test("keeps confirmation beside its trigger at each viewport corner", async ({ page, context }) => {
+  await installApi(context);
+  await page.goto("/e2e/harness.html");
+  const trigger = page.getByRole("button", { name: "Confirm action", exact: true });
+  for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"]) {
+    await trigger.evaluate((button, placement) => {
+      Object.assign(button.style, {
+        position: "fixed",
+        top: placement.startsWith("top") ? "16px" : "auto",
+        bottom: placement.startsWith("bottom") ? "16px" : "auto",
+        left: placement.endsWith("left") ? "16px" : "auto",
+        right: placement.endsWith("right") ? "16px" : "auto",
+      });
+    }, corner);
+    await trigger.click();
+    const popup = page.getByRole("dialog", { name: "Confirm action?" });
+    await expect(popup).toBeVisible();
+    await expect(async () => {
+      const anchor = await trigger.boundingBox();
+      const box = await popup.boundingBox();
+      const viewport = page.viewportSize();
+      if (!anchor || !box || !viewport) throw new Error("Missing confirmation geometry");
+      expect(box.x).toBeGreaterThanOrEqual(7);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 7);
+      expect(box.y).toBeGreaterThanOrEqual(7);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 7);
+      const gap = corner.startsWith("top")
+        ? box.y - (anchor.y + anchor.height)
+        : anchor.y - (box.y + box.height);
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(12);
+    }).toPass();
+    await popup.getByRole("button", { name: "Отмена" }).click();
+    await expect(popup).not.toBeVisible();
+  }
+  await trigger.click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByLabel("result")).toHaveText("confirmed");
+});
+
 test("applies the stored dark theme before the application module runs", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.addInitScript(() => {

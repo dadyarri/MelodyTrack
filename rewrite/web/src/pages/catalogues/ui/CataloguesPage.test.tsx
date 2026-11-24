@@ -15,12 +15,16 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   getClientSources: vi.fn(),
   getContactKinds: vi.fn(),
+  getExpenseCategories: vi.fn(),
   createClientSource: vi.fn(),
   createContactKind: vi.fn(),
+  createExpenseCategory: vi.fn(),
   updateClientSource: vi.fn(),
   updateContactKind: vi.fn(),
+  updateExpenseCategory: vi.fn(),
   deleteClientSource: vi.fn(),
   deleteContactKind: vi.fn(),
+  deleteExpenseCategory: vi.fn(),
   setContactKindArchived: vi.fn(),
   openCatalogueGuide: vi.fn(),
   repeatRequest: false,
@@ -54,12 +58,16 @@ vi.mock("@/entities/catalogues/api/cataloguesApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/entities/catalogues/api/cataloguesApi")>()),
   getClientSources: mocks.getClientSources,
   getContactKinds: mocks.getContactKinds,
+  getExpenseCategories: mocks.getExpenseCategories,
   createClientSource: mocks.createClientSource,
   createContactKind: mocks.createContactKind,
+  createExpenseCategory: mocks.createExpenseCategory,
   updateClientSource: mocks.updateClientSource,
   updateContactKind: mocks.updateContactKind,
+  updateExpenseCategory: mocks.updateExpenseCategory,
   deleteClientSource: mocks.deleteClientSource,
   deleteContactKind: mocks.deleteContactKind,
+  deleteExpenseCategory: mocks.deleteExpenseCategory,
   setContactKindArchived: mocks.setContactKindArchived,
 }));
 
@@ -86,6 +94,9 @@ const kinds = [
     isArchived: false,
     hasBeenUsed: true,
   },
+];
+const expenseCategories = [
+  { id: "30000000-0000-4000-8000-000000000001", name: "Аренда", isUsed: true },
 ];
 const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
 
@@ -128,6 +139,7 @@ describe("CataloguesPage", () => {
     mocks.dataListeners.clear();
     mocks.getClientSources.mockResolvedValue(sources);
     mocks.getContactKinds.mockResolvedValue([]);
+    mocks.getExpenseCategories.mockResolvedValue(expenseCategories);
     mocks.createClientSource.mockResolvedValue(undefined);
     mocks.request.mockImplementation(
       async (callback: (api: object, signal: AbortSignal) => unknown, signal?: AbortSignal) => {
@@ -214,6 +226,56 @@ describe("CataloguesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Помощь" }));
 
     expect(mocks.openCatalogueGuide).toHaveBeenCalledOnce();
+  });
+
+  it("requires explicit confirmation before deleting a catalogue row", async () => {
+    renderPage();
+    const remove = await screen.findByRole("button", { name: "Удалить Рекомендация" });
+    await waitFor(() => expect(remove).toHaveProperty("disabled", false));
+
+    fireEvent.click(remove);
+    const popup = await screen.findByRole("dialog", { name: "Удалить «Рекомендация»?" });
+    expect(mocks.deleteClientSource).not.toHaveBeenCalled();
+    fireEvent.click(within(popup).getByRole("button", { name: "Отмена" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.deleteClientSource).not.toHaveBeenCalled();
+
+    fireEvent.click(remove);
+    const confirmation = await screen.findByRole("dialog", { name: "Удалить «Рекомендация»?" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Удалить" }));
+
+    await waitFor(() => expect(mocks.deleteClientSource).toHaveBeenCalledOnce());
+  });
+
+  it("disables deletion for an expense category with historical usage", async () => {
+    renderPage("/catalogues/expense-categories");
+
+    expect(await screen.findByRole("heading", { name: "Категории расходов" })).toBeTruthy();
+    const remove = await screen.findByRole("button", {
+      name: "Удаление недоступно: категория уже использовалась",
+    });
+    expect(remove).toHaveProperty("disabled", true);
+    expect(remove.getAttribute("title")).toBe("Категория уже использовалась");
+    expect(mocks.deleteExpenseCategory).not.toHaveBeenCalled();
+  });
+
+  it("queues a new expense category and sends it through the catalogue API", async () => {
+    renderPage("/catalogues/expense-categories");
+
+    const create = await screen.findByRole("button", { name: "Добавить категорию" });
+    await waitFor(() => expect(create).toHaveProperty("disabled", false));
+    fireEvent.click(create);
+    fireEvent.change(await screen.findByLabelText("Название"), {
+      target: { value: "Материалы" },
+    });
+    fireEvent.submit(required(screen.getByRole("dialog").querySelector("form")));
+
+    await waitFor(() => expect(mocks.createExpenseCategory).toHaveBeenCalledOnce());
+    expect(required(mocks.createExpenseCategory.mock.calls[0])[2]).toMatchObject({
+      name: "Материалы",
+      id: expect.any(String),
+      commandId: expect.any(String),
+    });
   });
 
   it("archives a contact kind with its expected current state", async () => {

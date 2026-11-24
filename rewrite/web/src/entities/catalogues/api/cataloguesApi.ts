@@ -1,5 +1,10 @@
 import { apiOptions, type applicationApi, invalidResponse, isObject } from "@/shared/api";
-import type { ClientSource, ContactFormat, ContactKind } from "../model/catalogues";
+import type {
+  ClientSource,
+  ContactFormat,
+  ContactKind,
+  ExpenseCategory,
+} from "../model/catalogues";
 
 type Api = ReturnType<typeof applicationApi>;
 
@@ -40,8 +45,53 @@ export function readContactKinds(value: unknown): ContactKind[] {
   });
 }
 
+export function readExpenseCategories(value: unknown): ExpenseCategory[] {
+  if (!Array.isArray(value)) throw invalidResponse();
+  return value.map((item: unknown) => {
+    if (!isObject(item)) throw invalidResponse();
+    return { id: text(item.id), name: text(item.name), isUsed: boolean(item.isUsed) };
+  });
+}
+
 export async function getClientSources(api: Api, signal: AbortSignal) {
   return readSources(await api.catalogues.clientSources.get(apiOptions(signal)));
+}
+
+export async function getExpenseCategories(api: Api, signal: AbortSignal) {
+  return readExpenseCategories(await api.catalogues.expenseCategories.get(apiOptions(signal)));
+}
+
+export async function createExpenseCategory(
+  api: Api,
+  signal: AbortSignal,
+  category: { id: string; name: string; commandId: string },
+) {
+  await api.catalogues.expenseCategories.post(category, apiOptions(signal));
+}
+
+export async function updateExpenseCategory(
+  api: Api,
+  signal: AbortSignal,
+  category: { id: string; name: string; expectedName: string; commandId: string },
+) {
+  await api.catalogues.expenseCategories
+    .byId(category.id)
+    .put(
+      { commandId: category.commandId, expectedName: category.expectedName, name: category.name },
+      apiOptions(signal),
+    );
+}
+
+export async function deleteExpenseCategory(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedName: string,
+) {
+  await api.catalogues.expenseCategories
+    .byId(id)
+    .delete({ commandId, expectedName }, apiOptions(signal));
 }
 
 export async function createClientSource(

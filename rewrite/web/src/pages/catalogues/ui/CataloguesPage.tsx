@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import {
-  type CatalogueCommand,
   type CatalogueEntry,
   type CatalogueType,
   projectCatalogueEntries,
@@ -20,7 +19,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
-  PaperDialog,
+  PaperConfirm,
   PaperDrawer,
   PaperInput,
   PaperSelect,
@@ -39,7 +38,11 @@ const formats: { value: ContactFormat; label: string }[] = [
 
 export function CataloguesPage() {
   const { pathname } = useLocation();
-  const type = pathname.endsWith("contact-kinds") ? "contact-kinds" : "client-sources";
+  const type = pathname.endsWith("contact-kinds")
+    ? "contact-kinds"
+    : pathname.endsWith("expense-categories")
+      ? "expense-categories"
+      : "client-sources";
   return <CatalogueWorkspace key={type} type={type} />;
 }
 
@@ -54,15 +57,18 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<CatalogueEntry | null>(null);
-  const [confirmDiscard, setConfirmDiscard] = useState<CatalogueCommand | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "name", direction: "asc" }]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const version = useRef(0);
   const isContactKinds = type === "contact-kinds";
-  const title = isContactKinds ? "Виды контактов" : "Источники клиентов";
+  const isExpenseCategories = type === "expense-categories";
+  const title = isContactKinds
+    ? "Виды контактов"
+    : isExpenseCategories
+      ? "Категории расходов"
+      : "Источники клиентов";
   const commands = offline.commands.filter((command) => command.type === type);
   const acceptedDraft =
     editor.draft !== null && offline.acceptedCommandIds.includes(editor.draft.commandId);
@@ -161,7 +167,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         ? {
             id: draft.id,
             name: draft.name.trim(),
-            format: draft.format,
+            format: draft.format ?? "phone",
             isArchived: draft.base && "isArchived" in draft.base ? draft.base.isArchived : false,
             hasBeenUsed: draft.base && "hasBeenUsed" in draft.base ? draft.base.hasBeenUsed : false,
           }
@@ -235,6 +241,11 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       render: (entry) => {
         const kind = "format" in entry ? entry : null;
         const isUsed = kind ? kind.hasBeenUsed : "isUsed" in entry && entry.isUsed;
+        const usedReason = kind
+          ? "вид контакта уже использовался"
+          : isExpenseCategories
+            ? "категория уже использовалась"
+            : "источник связан с клиентами";
         const blocked = commands.some(
           (command) => command.entry.id === entry.id && command.status !== "pending",
         );
@@ -276,27 +287,39 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                 <Icon name={kind.isArchived ? "restore" : "archive"} size={18} />
               </button>
             ) : null}
-            <button
-              type="button"
-              aria-label={
-                isUsed
-                  ? `Удаление недоступно: ${kind ? "вид контакта уже использовался" : "источник связан с клиентами"}`
-                  : `Удалить ${entry.name}`
+            <PaperConfirm
+              title={`Удалить «${entry.name}»?`}
+              confirmLabel="Удалить"
+              loading={saving}
+              disabled={isUsed || !canMutate || blocked}
+              onConfirm={(close) =>
+                void act(async () => {
+                  await offline.enqueue({ type, operation: "delete", entry, base: entry });
+                  close();
+                })
               }
-              title={
-                isUsed
-                  ? kind
-                    ? "Вид контакта уже использовался"
-                    : "Источник связан с клиентами"
-                  : "Удалить"
+              trigger={
+                <button
+                  type="button"
+                  aria-label={
+                    isUsed ? `Удаление недоступно: ${usedReason}` : `Удалить ${entry.name}`
+                  }
+                  title={
+                    isUsed
+                      ? kind
+                        ? "Вид контакта уже использовался"
+                        : isExpenseCategories
+                          ? "Категория уже использовалась"
+                          : "Источник связан с клиентами"
+                      : "Удалить"
+                  }
+                  data-guide-action="delete"
+                  className={recordStyles.danger}
+                >
+                  <Icon name="trash" size={18} />
+                </button>
               }
-              data-guide-action="delete"
-              className={recordStyles.danger}
-              disabled={saving || isUsed || !canMutate || blocked}
-              onClick={() => setConfirmDelete(entry)}
-            >
-              <Icon name="trash" size={18} />
-            </button>
+            />
           </div>
         );
       },
@@ -319,7 +342,11 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             disabled={!canMutate || saving}
             onClick={() => editor.begin(null)}
           >
-            {isContactKinds ? "Добавить вид контакта" : "Добавить источник"}
+            {isContactKinds
+              ? "Добавить вид контакта"
+              : isExpenseCategories
+                ? "Добавить категорию"
+                : "Добавить источник"}
           </PaperButton>
         )}
       </header>
@@ -421,13 +448,18 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                       Повторить
                     </PaperButton>
                   ) : null}
-                  <PaperButton
-                    variant="danger"
-                    disabled={saving}
-                    onClick={() => setConfirmDiscard(command)}
-                  >
-                    Отказаться от изменения
-                  </PaperButton>
+                  <PaperConfirm
+                    title={`Отказаться от изменения «${command.entry.name}»?`}
+                    confirmLabel="Отказаться"
+                    loading={saving}
+                    onConfirm={(close) =>
+                      void act(async () => {
+                        await offline.discard(command.commandId);
+                        close();
+                      })
+                    }
+                    trigger={<PaperButton variant="danger">Отказаться от изменения</PaperButton>}
+                  />
                 </div>
               ) : null}
             </div>
@@ -440,10 +472,14 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           editor.draft?.base
             ? isContactKinds
               ? "Изменить вид контакта"
-              : "Изменить источник"
+              : isExpenseCategories
+                ? "Изменить категорию расхода"
+                : "Изменить источник"
             : isContactKinds
               ? "Новый вид контакта"
-              : "Новый источник"
+              : isExpenseCategories
+                ? "Новая категория расхода"
+                : "Новый источник"
         }
         open={editor.open && editor.draft !== null}
         onClose={() => {
@@ -547,78 +583,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           </fieldset>
         </form>
       </PaperDrawer>
-
-      <PaperDialog
-        title="Удалить запись?"
-        open={confirmDelete !== null}
-        onClose={() => {
-          if (!saving) setConfirmDelete(null);
-        }}
-        footer={
-          <div className={recordStyles.footer}>
-            <PaperButton disabled={saving} onClick={() => setConfirmDelete(null)}>
-              Отмена
-            </PaperButton>
-            <PaperButton
-              variant="danger"
-              loading={saving}
-              disabled={!canMutate || saving}
-              onClick={() =>
-                void act(async () => {
-                  if (!confirmDelete) return;
-                  await offline.enqueue({
-                    type,
-                    operation: "delete",
-                    entry: confirmDelete,
-                    base: confirmDelete,
-                  });
-                  setConfirmDelete(null);
-                })
-              }
-            >
-              Удалить
-            </PaperButton>
-          </div>
-        }
-      >
-        <p>
-          Удалить «{confirmDelete?.name}»? При отправке сервер проверит использование записи. До
-          подключения изменение остаётся в очереди.
-        </p>
-      </PaperDialog>
-      <PaperDialog
-        title="Отказаться от изменения?"
-        open={confirmDiscard !== null}
-        onClose={() => {
-          if (!saving) setConfirmDiscard(null);
-        }}
-        footer={
-          <div className={recordStyles.footer}>
-            <PaperButton disabled={saving} onClick={() => setConfirmDiscard(null)}>
-              Отмена
-            </PaperButton>
-            <PaperButton
-              variant="danger"
-              loading={saving}
-              onClick={() =>
-                void act(async () => {
-                  if (!confirmDiscard) return;
-                  await offline.discard(confirmDiscard.commandId);
-                  setConfirmDiscard(null);
-                })
-              }
-            >
-              Отказаться
-            </PaperButton>
-          </div>
-        }
-      >
-        <p>
-          Изменение «{confirmDiscard?.entry.name}» и следующие зависимые изменения этой записи будут
-          удалены из очереди. После этого можно загрузить актуальные данные и повторить
-          редактирование.
-        </p>
-      </PaperDialog>
     </div>
   );
 }

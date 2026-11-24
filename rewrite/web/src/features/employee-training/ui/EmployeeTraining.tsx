@@ -10,7 +10,7 @@ interface TourStep {
   title: string;
   text: string;
   selector: string;
-  page?: "clients" | "client-sources" | "contact-kinds";
+  page?: "clients" | "client-sources" | "contact-kinds" | "expense-categories";
 }
 
 const shellSteps: TourStep[] = [
@@ -126,6 +126,51 @@ const clientSteps: TourStep[] = [
     page: "clients",
   },
 ];
+
+const expenseCategorySteps: TourStep[] = [
+  {
+    title: "Категории расходов",
+    text: "Категория помогает группировать расходы. Список можно искать по названию, сортировать и просматривать по страницам.",
+    selector: '[data-guide-target="catalogue-page"] h1',
+    page: "expense-categories",
+  },
+  {
+    title: "Добавить категорию",
+    text: "Открывает боковую форму с названием категории. Незавершённый ввод сохраняется в черновике.",
+    selector: '[data-guide-target="catalogue-create"]',
+    page: "expense-categories",
+  },
+  {
+    title: "Изменить категорию",
+    text: "Карандаш открывает редактирование названия. Сохранённое изменение попадает в очередь и отправляется при подключении.",
+    selector: '[data-guide-action="edit"]',
+    page: "expense-categories",
+  },
+  {
+    title: "Удалить категорию",
+    text: "Удалить можно только категорию, которая никогда не использовалась в расходах. Для удаления нужно подтверждение.",
+    selector: '[data-guide-action="delete"]',
+    page: "expense-categories",
+  },
+  {
+    title: "Обновить категории",
+    text: "Загружает актуальный список. При отсутствии связи доступны ранее загруженные данные.",
+    selector: '[data-guide-target="catalogue-refresh"]',
+    page: "expense-categories",
+  },
+  {
+    title: "Помощь по категориям",
+    text: "Открывает инструкцию по действиям, черновикам и очереди изменений.",
+    selector: '[data-guide-target="catalogue-help"]',
+    page: "expense-categories",
+  },
+];
+
+const catalogueTitles = {
+  "client-sources": "Источники клиентов",
+  "contact-kinds": "Виды контактов",
+  "expense-categories": "Категории расходов",
+};
 
 const catalogueSteps: TourStep[] = [
   {
@@ -248,6 +293,7 @@ const catalogueSteps: TourStep[] = [
     selector: '[data-guide-target="catalogue-help"]',
     page: "contact-kinds",
   },
+  ...expenseCategorySteps,
 ];
 
 interface TrainingContextValue {
@@ -257,7 +303,7 @@ interface TrainingContextValue {
   storageAvailable: boolean;
   openGuide: () => void;
   openClientGuide: () => void;
-  openCatalogueGuide: (page: "client-sources" | "contact-kinds") => void;
+  openCatalogueGuide: (page: "client-sources" | "contact-kinds" | "expense-categories") => void;
 }
 
 const TrainingContext = createContext<TrainingContextValue | null>(null);
@@ -313,7 +359,7 @@ function AccountTraining({
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<"clients" | "catalogues">("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
-    "client-sources" | "contact-kinds"
+    "client-sources" | "contact-kinds" | "expense-categories"
   >("client-sources");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -456,7 +502,11 @@ function AccountTraining({
   }, [visibleGuide, canUseClientDirectory, location.pathname]);
 
   useEffect(() => {
-    const page = location.pathname.endsWith("/contact-kinds") ? "contact-kinds" : "client-sources";
+    const page = location.pathname.endsWith("/expense-categories")
+      ? "expense-categories"
+      : location.pathname.endsWith("/contact-kinds")
+        ? "contact-kinds"
+        : "client-sources";
     if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
       setResolvedCatalogueSteps(null);
       return;
@@ -699,7 +749,7 @@ function AccountTraining({
         title={
           articlePage === "clients"
             ? "Список клиентов · инструкция"
-            : `${catalogueArticlePage === "client-sources" ? "Источники клиентов" : "Виды контактов"} · инструкция`
+            : `${catalogueTitles[catalogueArticlePage]} · инструкция`
         }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
@@ -776,7 +826,30 @@ function AccountTraining({
           </div>
         ) : (
           <div className={styles.article}>
-            {catalogueArticlePage === "client-sources" ? (
+            {catalogueArticlePage === "expense-categories" ? (
+              <>
+                <section>
+                  <h3>Категории расходов</h3>
+                  <p>
+                    Поиск находит категории по названию. Нажатие на заголовок меняет сортировку;
+                    внизу списка можно выбрать страницу и количество записей. «Добавить категорию»
+                    открывает форму создания, карандаш — изменение названия. Удаление требует
+                    подтверждения и доступно только для категории, которая никогда не
+                    использовалась. Изменение или удаление расхода не снимает этот запрет.
+                  </p>
+                </section>
+                <section>
+                  <h3>Черновики и работа без сети</h3>
+                  <p>
+                    Незавершённый ввод сохраняется в черновике. «Сохранить» добавляет изменение в
+                    очередь; при подключении и открытом приложении оно отправляется автоматически.
+                    Без связи доступен ранее загруженный список. При конфликте откажитесь от спорной
+                    команды и зависимых изменений, затем отредактируйте актуальную запись.
+                    Отклонённую команду можно повторить в исходном виде.
+                  </p>
+                </section>
+              </>
+            ) : catalogueArticlePage === "client-sources" ? (
               <>
                 <section>
                   <h3>Источники клиентов</h3>

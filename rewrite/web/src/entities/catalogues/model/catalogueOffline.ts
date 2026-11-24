@@ -1,7 +1,7 @@
-import type { ClientSource, ContactFormat, ContactKind } from "./catalogues";
+import type { ClientSource, ContactFormat, ContactKind, ExpenseCategory } from "./catalogues";
 
-export type CatalogueType = "client-sources" | "contact-kinds";
-export type CatalogueEntry = ClientSource | ContactKind;
+export type CatalogueType = "client-sources" | "contact-kinds" | "expense-categories";
+export type CatalogueEntry = ClientSource | ContactKind | ExpenseCategory;
 export type CatalogueOperation = "create" | "update" | "delete" | "archive" | "restore";
 export type CatalogueCommandInput = {
   type: CatalogueType;
@@ -35,7 +35,7 @@ const ownKeys = (value: object, allowed: string[]) =>
 export function isCatalogueEntry(value: unknown, type: CatalogueType): value is CatalogueEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
-  if (type === "client-sources")
+  if (type === "client-sources" || type === "expense-categories")
     return (
       ownKeys(entry, ["id", "name", "isUsed"]) &&
       UUID.test(String(entry.id)) &&
@@ -111,7 +111,9 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       !UUID_V7.test(command.commandId) ||
       ids.has(command.commandId) ||
       !accepted.has(command.commandId) ||
-      (command.type !== "client-sources" && command.type !== "contact-kinds") ||
+      (command.type !== "client-sources" &&
+        command.type !== "contact-kinds" &&
+        command.type !== "expense-categories") ||
       !["create", "update", "delete", "archive", "restore"].includes(String(command.operation)) ||
       !isCatalogueEntry(command.entry, command.type) ||
       !(command.base === null || isCatalogueEntry(command.base, command.type)) ||
@@ -128,7 +130,7 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       return false;
     if (command.base && command.base.id !== command.entry.id) return false;
     if (
-      command.type === "client-sources" &&
+      command.type !== "contact-kinds" &&
       (command.operation === "archive" || command.operation === "restore")
     )
       return false;
@@ -184,14 +186,19 @@ export function catalogueCommandPayload(input: CatalogueCommandInput): string {
 export function validateCatalogueCommandInput(input: CatalogueCommandInput): void {
   if (
     !input ||
-    (input.type !== "client-sources" && input.type !== "contact-kinds") ||
+    (input.type !== "client-sources" &&
+      input.type !== "contact-kinds" &&
+      input.type !== "expense-categories") ||
     !["create", "update", "delete", "archive", "restore"].includes(input.operation) ||
     !isCatalogueEntry(input.entry, input.type) ||
     !(input.base === null || isCatalogueEntry(input.base, input.type)) ||
     (input.base === null) !== (input.operation === "create") ||
     (input.base !== null && input.base.id !== input.entry.id) ||
-    (input.type === "client-sources" &&
+    (input.type !== "contact-kinds" &&
       (input.operation === "archive" || input.operation === "restore")) ||
+    (input.type === "expense-categories" &&
+      input.operation === "delete" &&
+      (input.base as ExpenseCategory | null)?.isUsed === true) ||
     (input.type === "contact-kinds" &&
       input.operation === "archive" &&
       !(input.entry as ContactKind).isArchived) ||
@@ -207,6 +214,7 @@ export const catalogueOfflineKey = "catalogue-work:queue";
 export const catalogueDraftKeys = [
   "catalogue-work:draft:client-sources",
   "catalogue-work:draft:contact-kinds",
+  "catalogue-work:draft:expense-categories",
 ] as const;
 export const catalogueOfflineError =
   "Не удалось прочитать локальную очередь справочников. Она сохранена без изменений.";

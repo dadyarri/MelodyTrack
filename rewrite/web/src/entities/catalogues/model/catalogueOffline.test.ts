@@ -89,4 +89,41 @@ describe("Catalogue offline commands", () => {
   it("rejects archive commands for client sources", () => {
     expect(() => validateCatalogueCommandInput(change({ operation: "archive" }))).toThrow();
   });
+
+  it("projects expense category deletes and rejects deletion of a used category", () => {
+    const category = { ...original, isUsed: false };
+    const deletion = change({
+      type: "expense-categories",
+      operation: "delete",
+      base: category,
+      entry: category,
+    });
+
+    expect(projectCatalogueEntries("expense-categories", [category], [deletion])).toEqual([]);
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...deletion,
+        base: { ...category, isUsed: true },
+        entry: { ...category, isUsed: true },
+      }),
+    ).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...deletion,
+        operation: "archive",
+      }),
+    ).toThrow();
+  });
+
+  it("rejects unknown fields in an expense category queue entry", () => {
+    const category = { ...original, isUsed: false };
+    const command = change({
+      type: "expense-categories",
+      base: category,
+      entry: { ...category, name: "Другое" },
+    });
+    command.entry = { ...category, name: "Другое", extra: true } as typeof command.entry;
+    const saved = queue(command);
+    expect(isCatalogueQueue(saved, "staff-a")).toBe(false);
+  });
 });

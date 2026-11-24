@@ -759,6 +759,15 @@ export function createCreateContactKindRequestFromDiscriminatorValue(parseNode: 
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateExpenseCategoryRequest}
+ */
+// @ts-ignore
+export function createCreateExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateExpenseCategoryRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CurrentReleaseResponse}
  */
 // @ts-ignore
@@ -791,6 +800,38 @@ export function createDeleteClientSourceRequestFromDiscriminatorValue(parseNode:
 // @ts-ignore
 export function createDeleteContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoDeleteContactKindRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {DeleteExpenseCategoryRequest}
+ */
+// @ts-ignore
+export function createDeleteExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoDeleteExpenseCategoryRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ExpenseCategoryEntry}
+ */
+// @ts-ignore
+export function createExpenseCategoryEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoExpenseCategoryEntry;
+}
+export interface CreateExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -972,6 +1013,15 @@ export function createUpdateClientSourceRequestFromDiscriminatorValue(parseNode:
 export function createUpdateContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoUpdateContactKindRequest;
 }
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {UpdateExpenseCategoryRequest}
+ */
+// @ts-ignore
+export function createUpdateExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoUpdateExpenseCategoryRequest;
+}
 export interface CurrentReleaseResponse extends AdditionalDataHolder, Parsable {
     /**
      * The codename property
@@ -1023,6 +1073,16 @@ export interface DeleteContactKindRequest extends AdditionalDataHolder, Parsable
      * The expectedState property
      */
     expectedState?: ContactKindExpectedState | null | undefined;
+}
+export interface DeleteExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
 }
 /**
  * The deserialization information for the current model
@@ -1417,6 +1477,19 @@ export function deserializeIntoCreateContactKindRequest(createContactKindRequest
 }
 /**
  * The deserialization information for the current model
+ * @param CreateExpenseCategoryRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateExpenseCategoryRequest(createExpenseCategoryRequest: Partial<CreateExpenseCategoryRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createExpenseCategoryRequest.commandId = n.getGuidValue(); },
+        "id": n => { createExpenseCategoryRequest.id = n.getGuidValue(); },
+        "name": n => { createExpenseCategoryRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CurrentReleaseResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1464,6 +1537,31 @@ export function deserializeIntoDeleteContactKindRequest(deleteContactKindRequest
     return {
         "commandId": n => { deleteContactKindRequest.commandId = n.getGuidValue(); },
         "expectedState": n => { deleteContactKindRequest.expectedState = n.getObjectValue<ContactKindExpectedState>(createContactKindExpectedStateFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param DeleteExpenseCategoryRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoDeleteExpenseCategoryRequest(deleteExpenseCategoryRequest: Partial<DeleteExpenseCategoryRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { deleteExpenseCategoryRequest.commandId = n.getGuidValue(); },
+        "expectedName": n => { deleteExpenseCategoryRequest.expectedName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ExpenseCategoryEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoExpenseCategoryEntry(expenseCategoryEntry: Partial<ExpenseCategoryEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "id": n => { expenseCategoryEntry.id = n.getGuidValue(); },
+        "isUsed": n => { expenseCategoryEntry.isUsed = n.getBooleanValue(); },
+        "name": n => { expenseCategoryEntry.name = n.getStringValue(); },
     }
 }
 /**
@@ -1727,6 +1825,33 @@ export function deserializeIntoUpdateContactKindRequest(updateContactKindRequest
         "format": n => { updateContactKindRequest.format = n.getStringValue(); },
         "name": n => { updateContactKindRequest.name = n.getStringValue(); },
     }
+}
+/**
+ * The deserialization information for the current model
+ * @param UpdateExpenseCategoryRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoUpdateExpenseCategoryRequest(updateExpenseCategoryRequest: Partial<UpdateExpenseCategoryRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { updateExpenseCategoryRequest.commandId = n.getGuidValue(); },
+        "expectedName": n => { updateExpenseCategoryRequest.expectedName = n.getStringValue(); },
+        "name": n => { updateExpenseCategoryRequest.name = n.getStringValue(); },
+    }
+}
+export interface ExpenseCategoryEntry extends AdditionalDataHolder, Parsable {
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isUsed property
+     */
+    isUsed?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
 }
 export interface JsonElement extends AdditionalDataHolder, Parsable {
 }
@@ -2247,6 +2372,20 @@ export function serializeCreateContactKindRequest(writer: SerializationWriter, c
 }
 /**
  * Serializes information the current object
+ * @param CreateExpenseCategoryRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateExpenseCategoryRequest(writer: SerializationWriter, createExpenseCategoryRequest: Partial<CreateExpenseCategoryRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createExpenseCategoryRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createExpenseCategoryRequest.commandId);
+    writer.writeGuidValue("id", createExpenseCategoryRequest.id);
+    writer.writeStringValue("name", createExpenseCategoryRequest.name);
+    writer.writeAdditionalData(createExpenseCategoryRequest.additionalData);
+}
+/**
+ * Serializes information the current object
  * @param CurrentReleaseResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -2299,6 +2438,33 @@ export function serializeDeleteContactKindRequest(writer: SerializationWriter, d
     writer.writeGuidValue("commandId", deleteContactKindRequest.commandId);
     writer.writeObjectValue<ContactKindExpectedState>("expectedState", deleteContactKindRequest.expectedState, serializeContactKindExpectedState);
     writer.writeAdditionalData(deleteContactKindRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param DeleteExpenseCategoryRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeDeleteExpenseCategoryRequest(writer: SerializationWriter, deleteExpenseCategoryRequest: Partial<DeleteExpenseCategoryRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!deleteExpenseCategoryRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", deleteExpenseCategoryRequest.commandId);
+    writer.writeStringValue("expectedName", deleteExpenseCategoryRequest.expectedName);
+    writer.writeAdditionalData(deleteExpenseCategoryRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ExpenseCategoryEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeExpenseCategoryEntry(writer: SerializationWriter, expenseCategoryEntry: Partial<ExpenseCategoryEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!expenseCategoryEntry || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("id", expenseCategoryEntry.id);
+    writer.writeBooleanValue("isUsed", expenseCategoryEntry.isUsed);
+    writer.writeStringValue("name", expenseCategoryEntry.name);
+    writer.writeAdditionalData(expenseCategoryEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2582,6 +2748,20 @@ export function serializeUpdateContactKindRequest(writer: SerializationWriter, u
     writer.writeStringValue("name", updateContactKindRequest.name);
     writer.writeAdditionalData(updateContactKindRequest.additionalData);
 }
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param UpdateExpenseCategoryRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeUpdateExpenseCategoryRequest(writer: SerializationWriter, updateExpenseCategoryRequest: Partial<UpdateExpenseCategoryRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!updateExpenseCategoryRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", updateExpenseCategoryRequest.commandId);
+    writer.writeStringValue("expectedName", updateExpenseCategoryRequest.expectedName);
+    writer.writeStringValue("name", updateExpenseCategoryRequest.name);
+    writer.writeAdditionalData(updateExpenseCategoryRequest.additionalData);
+}
 export interface StaffCredentialResponse extends AdditionalDataHolder, Parsable {
     /**
      * The accessToken property
@@ -2767,6 +2947,20 @@ export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface UpdateExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
     /**
      * The name property
      */

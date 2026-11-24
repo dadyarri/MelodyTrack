@@ -11,19 +11,24 @@ import {
 import {
   createClientSource,
   createContactKind,
+  createExpenseCategory,
   deleteClientSource,
   deleteContactKind,
+  deleteExpenseCategory,
   readContactKinds,
+  readExpenseCategories,
   readSources,
   setContactKindArchived,
   updateClientSource,
   updateContactKind,
+  updateExpenseCategory,
 } from "@/entities/catalogues/api/cataloguesApi";
 import {
   type CatalogueCommand,
   type CatalogueCommandInput,
   type CatalogueEntry,
   type CatalogueQueue,
+  type CatalogueType,
   catalogueCommandPayload,
   catalogueDraftKeys,
   catalogueNoLockError,
@@ -80,11 +85,12 @@ const catalogueRecords = [
   ...catalogueDraftKeys,
   "server-cache:catalogues:client-sources",
   "server-cache:catalogues:contact-kinds",
+  "server-cache:catalogues:expense-categories",
 ];
 
 function isKnownDraft(
   value: unknown,
-  type: "client-sources" | "contact-kinds",
+  type: CatalogueType,
   ownerStaffId: string,
 ): value is {
   schemaVersion: 1;
@@ -94,20 +100,13 @@ function isKnownDraft(
 } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const draft = value as Record<string, unknown>;
+  const expectedKeys =
+    type === "expense-categories"
+      ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
+      : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
   return (
-    Object.keys(draft).every((key) =>
-      [
-        "schemaVersion",
-        "ownerStaffId",
-        "type",
-        "commandId",
-        "id",
-        "base",
-        "name",
-        "format",
-      ].includes(key),
-    ) &&
-    Object.keys(draft).length === 8 &&
+    Object.keys(draft).every((key) => expectedKeys.includes(key)) &&
+    Object.keys(draft).length === expectedKeys.length &&
     draft.schemaVersion === 1 &&
     draft.ownerStaffId === ownerStaffId &&
     draft.type === type &&
@@ -116,7 +115,11 @@ function isKnownDraft(
     typeof draft.id === "string" &&
     uuid.test(draft.id) &&
     typeof draft.name === "string" &&
-    (draft.format === "phone" || draft.format === "email" || draft.format === "link") &&
+    (type === "expense-categories" ||
+      draft.format === "phone" ||
+      draft.format === "email" ||
+      draft.format === "link") &&
+    (type !== "expense-categories" || draft.format === undefined) &&
     (draft.base === null || (isCatalogueEntry(draft.base, type) && draft.base.id === draft.id))
   );
 }
@@ -202,7 +205,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       if (!storagePut || storageStatus !== "unlocked" || storageStaffId !== queue.ownerStaffId)
         throw new DOMException("Local vault changed", "AbortError");
       const draftIds = new Set<string>();
-      for (const type of ["client-sources", "contact-kinds"] as const) {
+      for (const type of ["client-sources", "contact-kinds", "expense-categories"] as const) {
         const draft = await storageGet?.(`catalogue-work:draft:${type}`);
         if (draft === undefined) continue;
         if (!isKnownDraft(draft, type, queue.ownerStaffId)) {
@@ -252,7 +255,11 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       )
         throw new Error(cacheConfirmError);
       const entries =
-        command.type === "contact-kinds" ? readContactKinds(saved.value) : readSources(saved.value);
+        command.type === "contact-kinds"
+          ? readContactKinds(saved.value)
+          : command.type === "expense-categories"
+            ? readExpenseCategories(saved.value)
+            : readSources(saved.value);
       const value = projectCatalogueEntries<CatalogueEntry>(command.type, entries, [command]);
       await storagePut(key, { schemaVersion: 1, receivedAt: saved.receivedAt, value }, "cache");
     },
@@ -392,6 +399,25 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     async (command: CatalogueCommand, signal: AbortSignal) => {
       await session.request(async (api, requestSignal) => {
         const id = command.entry.id;
+        if (command.type === "expense-categories") {
+          const entry = command.entry as Extract<CatalogueEntry, { isUsed: boolean }>;
+          const base = command.base as Extract<CatalogueEntry, { isUsed: boolean }> | null;
+          if (command.operation === "create")
+            return createExpenseCategory(api, requestSignal, {
+              id,
+              name: entry.name,
+              commandId: command.commandId,
+            });
+          if (!base) throw new Error("Отсутствует исходное состояние записи справочника.");
+          if (command.operation === "update")
+            return updateExpenseCategory(api, requestSignal, {
+              id,
+              name: entry.name,
+              expectedName: base.name,
+              commandId: command.commandId,
+            });
+          return deleteExpenseCategory(api, requestSignal, id, command.commandId, base.name);
+        }
         if (command.type === "client-sources") {
           const entry = command.entry as Extract<CatalogueEntry, { isUsed: boolean }>;
           const base = command.base as Extract<CatalogueEntry, { isUsed: boolean }> | null;
