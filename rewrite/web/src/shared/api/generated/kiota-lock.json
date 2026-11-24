@@ -1,5 +1,5 @@
 {
-  "descriptionHash": "104D7BE247ECCAD09C691B4B5A450C28F3F0BCA127E4FCCC7B866DC39FC77927364D5FE600D42F9ADEF5830765E942B52006F16D0B8D2BAD63517D43B76CD9F4",
+  "descriptionHash": "709983051038D7C1218414B5D34B4DE7025E470CEE91EDC49F80C41CC7D2D9D709F300430F678E8E8842090384031A199292750274C409EB331341D468447003",
   "descriptionLocation": "../../../../../src/MelodyTrack.Rewrite.Api/obj/openapi/MelodyTrack.Rewrite.Api.json",
   "lockFileVersion": "1.0.0",
   "kiotaVersion": "1.38.0",
@@ -35,6 +35,8 @@
     "/api/auth/staff/refresh",
     "/api/auth/staff/restore",
     "/api/auth/staff/register/**",
+    "/api/auth/staff/invitations",
+    "/api/auth/staff/{staffId}/access",
     "/api/auth/me",
     "/api/auth/logout",
     "/api/releases",

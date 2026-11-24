@@ -8,7 +8,8 @@ Solution: [MelodyTrack.Rewrite.slnx](MelodyTrack.Rewrite.slnx). SDK зафикс
 
 Управление источниками клиентов и видами контактов описано в
 [контракте справочников](docs/client-catalogues.md), категории расходов — в
-[отдельном контракте](docs/expense-categories.md). Проверки текущих изменений
+[отдельном контракте](docs/expense-categories.md), пользователи — в
+[описании управления аккаунтами](docs/users.md). Проверки текущих изменений
 и ограничения перечислены в [снимке задачи](docs/development/current-task.md).
 
 | Проект | Назначение |

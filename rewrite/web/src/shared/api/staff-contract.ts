@@ -13,6 +13,7 @@ export type StaffPermission = PresentFields<
 >;
 
 export type StaffIdentity = PresentFields<CurrentStaffResponse, "staffId" | "login"> & {
+  firstName?: string | null;
   role: "superuser" | "administrator" | "teacher";
   permissions: StaffPermission[];
 };
@@ -84,6 +85,9 @@ export function readStaffIdentity(value: unknown): StaffIdentity {
     !isObject(value) ||
     !nonempty(value.staffId) ||
     !nonempty(value.login) ||
+    (value.firstName !== undefined &&
+      value.firstName !== null &&
+      typeof value.firstName !== "string") ||
     !["superuser", "administrator", "teacher"].includes(String(value.role)) ||
     !Array.isArray(value.permissions)
   )
@@ -107,6 +111,7 @@ export function readStaffIdentity(value: unknown): StaffIdentity {
   return {
     staffId: value.staffId,
     login: value.login,
+    ...(value.firstName === undefined ? {} : { firstName: value.firstName as string | null }),
     role: value.role as StaffIdentity["role"],
     permissions,
   };

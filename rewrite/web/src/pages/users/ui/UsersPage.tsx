@@ -1,0 +1,559 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
+import { toast } from "sonner";
+import { getContactKinds } from "@/entities/catalogues/api/cataloguesApi";
+import type { ContactKind } from "@/entities/catalogues/model/catalogues";
+import { useOfflineStorage } from "@/entities/offline-storage";
+import { useStaffSession } from "@/entities/session";
+import {
+  projectStaffEntries,
+  readStaffDirectory,
+  roleLabel,
+  type StaffContact,
+  type StaffDirectoryEntry,
+  type StaffRole,
+  staffDisplayName,
+  staffRoles,
+} from "@/entities/users";
+import {
+  getStaffDirectory,
+  inviteStaff,
+  setStaffAccess,
+  updateStaffProfile,
+} from "@/entities/users/api/usersApi";
+import { useEmployeeTraining } from "@/features/employee-training";
+import { ApiError, isAbortError, subscribeDataChanges } from "@/shared/api";
+import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
+import {
+  type DataViewColumn,
+  type DataViewSort,
+  DataView as StaffDataView,
+} from "@/shared/ui/data-view";
+import { Icon } from "@/shared/ui/Icon";
+import { useErrorNotification } from "@/shared/ui/notifications";
+import {
+  PaperButton,
+  PaperConfirm,
+  PaperDrawer,
+  PaperSelect,
+  PaperTooltip,
+} from "@/shared/ui/paper";
+import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
+import { type StaffProfileDraft, StaffProfileDrawer } from "./StaffProfileDrawer";
+import styles from "./users.module.css";
+
+function contactHref(contact: StaffContact): string | undefined {
+  if (contact.format === "phone") {
+    const number = contact.value.replace(/[^+\d]/g, "");
+    return /\d/.test(number) ? `tel:${number}` : undefined;
+  }
+  if (contact.format === "email") return `mailto:${encodeURIComponent(contact.value)}`;
+  try {
+    const url = new URL(contact.value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {
+    // Ignore malformed historical values and unsafe schemes.
+  }
+  return undefined;
+}
+
+function ContactActions({ entry }: { entry: StaffDirectoryEntry }) {
+  const contacts = entry.contacts
+    .filter((contact) => contact.isPrimary)
+    .flatMap((contact) => {
+      const href = contactHref(contact);
+      return href ? [{ contact, href }] : [];
+    });
+  return (
+    <>
+      {contacts.map(({ contact, href }) => (
+        <PaperTooltip
+          key={contact.id}
+          title={`${contact.kindName}${contact.comment ? ` · ${contact.comment}` : ""}`}
+        >
+          <a
+            className={styles.contactAction}
+            href={href}
+            aria-label={`${contact.kindName}: ${contact.value}`}
+            {...(contact.format === "link" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          >
+            <Icon
+              name={
+                contact.format === "phone"
+                  ? "phone"
+                  : contact.format === "email"
+                    ? "email"
+                    : "contactKinds"
+              }
+              size={18}
+            />
+          </a>
+        </PaperTooltip>
+      ))}
+    </>
+  );
+}
+
+export function UsersPage() {
+  const { staff, status, request, synchronizeIdentity } = useStaffSession();
+  const training = useEmployeeTraining();
+  const storage = useOfflineStorage();
+  const location = useLocation();
+  const [entries, setEntries] = useState<StaffDirectoryEntry[]>([]);
+  const [cacheState, setCacheState] = useState<Omit<CacheRead<unknown>, "value"> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<DataViewSort[]>([{ key: "login", direction: "asc" }]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteRole, setInviteRole] = useState<StaffRole>("teacher");
+  const [inviteChallenge, setInviteChallenge] = useState<string | null>(null);
+  const [profileEditing, setProfileEditing] = useState<StaffDirectoryEntry | null>(null);
+  const [contactKinds, setContactKinds] = useState<ContactKind[]>([]);
+  const sequence = useRef(0);
+  const mutation = useRef<AbortController | null>(null);
+  const ownership = `${staff?.staffId ?? ""}:${staff?.role ?? ""}:${status}:${location.pathname}`;
+  const ownershipRef = useRef(ownership);
+  useLayoutEffect(() => {
+    ownershipRef.current = ownership;
+  }, [ownership]);
+  const storageGet = storage?.get;
+  const storagePut = storage?.put;
+  const storageReady = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
+
+  const load = useCallback(
+    async (signal: AbortSignal, quiet = false) => {
+      const current = ++sequence.current;
+      if (!quiet) setLoading(true);
+      try {
+        const read = await readWithServerCache(
+          storageReady && storageGet && storagePut ? { get: storageGet, put: storagePut } : null,
+          "server-cache:catalogues:users",
+          () =>
+            request(
+              (api, requestSignal) => getStaffDirectory(api, requestSignal),
+              AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+            ),
+          readStaffDirectory,
+          signal,
+        );
+        if (!signal.aborted && current === sequence.current) {
+          setEntries(read.value);
+          setCacheState({
+            source: read.source,
+            receivedAt: read.receivedAt,
+            cacheError: read.cacheError,
+          });
+          setError(null);
+        }
+      } catch (failure) {
+        if (!signal.aborted && current === sequence.current && !isAbortError(failure))
+          setError(
+            failure instanceof Error ? failure.message : "Не удалось загрузить сотрудников.",
+          );
+      } finally {
+        if (!signal.aborted && current === sequence.current) setLoading(false);
+      }
+    },
+    [request, storageReady, storageGet, storagePut],
+  );
+
+  // Reload after access changes and session transitions; never queue security actions offline.
+  useEffect(() => {
+    const effectOwnership = ownership;
+    const controller = new AbortController();
+    void load(controller.signal);
+    const unsubscribe = subscribeDataChanges(() => {
+      if (ownershipRef.current === effectOwnership) void load(controller.signal, true);
+    });
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
+  }, [load, ownership]);
+
+  useEffect(() => {
+    const effectOwnership = ownership;
+    return () => {
+      mutation.current?.abort();
+      mutation.current = null;
+      if (ownershipRef.current !== effectOwnership) {
+        setSaving(false);
+        setInviteOpen(false);
+        setInviteChallenge(null);
+        setProfileEditing(null);
+        setContactKinds([]);
+      }
+    };
+  }, [ownership]);
+
+  const filtered = useMemo(
+    () => projectStaffEntries(entries, search, sort),
+    [entries, search, sort],
+  );
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const canManage =
+    staff?.role === "superuser" && status === "authenticated" && !loading && !saving;
+  useErrorNotification(error, { title: "Ошибка справочника пользователей" });
+
+  async function perform(action: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+    if (saving || status !== "authenticated") return false;
+    const owner = ownershipRef.current;
+    mutation.current?.abort();
+    const controller = new AbortController();
+    mutation.current = controller;
+    setSaving(true);
+    setError(null);
+    try {
+      await action(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
+      if (ownershipRef.current !== owner) return false;
+      return true;
+    } catch (failure) {
+      if (ownershipRef.current === owner && !controller.signal.aborted && !isAbortError(failure))
+        setError(failure instanceof Error ? failure.message : "Не удалось изменить доступ.");
+      return false;
+    } finally {
+      if (mutation.current === controller) {
+        mutation.current = null;
+        setSaving(false);
+      }
+    }
+  }
+
+  async function createInvitation() {
+    const owner = ownershipRef.current;
+    await perform(async (signal) => {
+      const challenge = await request(
+        (api, requestSignal) => inviteStaff(api, inviteRole, requestSignal),
+        signal,
+      );
+      if (!signal.aborted && ownershipRef.current === owner) setInviteChallenge(challenge);
+    });
+  }
+
+  const columns: DataViewColumn<StaffDirectoryEntry>[] = [
+    {
+      key: "login",
+      title: "Пользователь",
+      sortable: true,
+      render: (entry) => staffDisplayName(entry),
+    },
+    {
+      key: "role",
+      title: "Роль",
+      sortable: true,
+      render: (entry) => roleLabel(entry.role),
+    },
+    {
+      key: "state",
+      title: "Состояние",
+      sortable: true,
+      render: (entry) =>
+        entry.isArchived ? (
+          <span className={styles.archived}>Архив</span>
+        ) : entry.isBlocked ? (
+          <span className={styles.blocked}>Заблокирован</span>
+        ) : (
+          "Активен"
+        ),
+    },
+    {
+      key: "actions",
+      title: "Действия",
+      render: (entry) => {
+        const isSelf = entry.id === staff?.staffId;
+        const displayName = staffDisplayName(entry);
+        return (
+          <div className={recordStyles.rowActions}>
+            <ContactActions entry={entry} />
+            <PaperTooltip title="Редактировать профиль">
+              <span>
+                <button
+                  type="button"
+                  aria-label={`Редактировать профиль ${displayName}`}
+                  data-guide-action="edit-profile"
+                  disabled={!canManage}
+                  onClick={() => {
+                    const owner = ownershipRef.current;
+                    setProfileEditing(entry);
+                    void request(
+                      (api, signal) => getContactKinds(api, signal),
+                      AbortSignal.timeout(15_000),
+                    )
+                      .then((kinds) => {
+                        if (ownershipRef.current === owner) setContactKinds(kinds);
+                      })
+                      .catch((failure) => {
+                        if (ownershipRef.current === owner && !isAbortError(failure))
+                          setError(
+                            failure instanceof Error
+                              ? failure.message
+                              : "Не удалось загрузить виды контактов.",
+                          );
+                      });
+                  }}
+                >
+                  <Icon name="edit" size={18} />
+                </button>
+              </span>
+            </PaperTooltip>
+            <PaperTooltip
+              title={
+                isSelf
+                  ? "Нельзя заблокировать себя"
+                  : entry.isBlocked
+                    ? "Разблокировать"
+                    : "Заблокировать"
+              }
+            >
+              <span>
+                <PaperConfirm
+                  title={`${entry.isBlocked ? "Разблокировать" : "Заблокировать"} «${displayName}»?`}
+                  confirmLabel={entry.isBlocked ? "Разблокировать" : "Заблокировать"}
+                  loading={saving}
+                  disabled={!canManage || isSelf}
+                  onConfirm={(close) => {
+                    void perform(async (signal) => {
+                      await request(
+                        (api, requestSignal) =>
+                          setStaffAccess(
+                            api,
+                            entry.id,
+                            { blocked: !entry.isBlocked },
+                            requestSignal,
+                          ),
+                        signal,
+                      );
+                      if (signal.aborted) return;
+                      close();
+                      if (!entry.isBlocked)
+                        toast.success(
+                          "Доступ заблокирован. Проверьте будущие занятия и назначения курсов: они сохранены.",
+                        );
+                      if (isSelf) {
+                        setInviteOpen(false);
+                        setInviteChallenge(null);
+                        try {
+                          await synchronizeIdentity(signal);
+                        } catch (failure) {
+                          if (
+                            !signal.aborted &&
+                            !(failure instanceof ApiError && failure.status === 401)
+                          )
+                            toast.error("Доступ заблокирован, но сеанс не удалось обновить.");
+                        }
+                        return;
+                      }
+                      await load(signal, true);
+                    });
+                  }}
+                  trigger={
+                    <button
+                      type="button"
+                      className={entry.isBlocked ? undefined : recordStyles.danger}
+                      aria-label={`${entry.isBlocked ? "Разблокировать" : "Заблокировать"} ${displayName}`}
+                      data-guide-action={entry.isBlocked ? "unblock" : "block"}
+                    >
+                      <Icon name={entry.isBlocked ? "restore" : "lock"} size={18} />
+                    </button>
+                  }
+                />
+              </span>
+            </PaperTooltip>
+          </div>
+        );
+      },
+    },
+  ];
+
+  if (staff?.role !== "superuser") return null;
+
+  const invitationUrl = inviteChallenge
+    ? `${window.location.origin}/auth/register#invitation=${inviteChallenge}`
+    : null;
+
+  return (
+    <div className={recordStyles.page} data-guide-target="users-page">
+      <header className={recordStyles.heading}>
+        <h1>Пользователи</h1>
+        <PaperButton
+          variant="primary"
+          icon={<Icon name="plus" />}
+          data-guide-target="users-invite"
+          disabled={status !== "authenticated" || saving}
+          onClick={() => {
+            setInviteChallenge(null);
+            setInviteOpen(true);
+          }}
+        >
+          Пригласить сотрудника
+        </PaperButton>
+      </header>
+      {status === "offline" || cacheState?.source === "cache" ? (
+        <p className={styles.offline} role="status">
+          Нет связи. Показан сохранённый список
+          {cacheState ? ` от ${new Date(cacheState.receivedAt).toLocaleString("ru")}` : ""}.
+        </p>
+      ) : null}
+      {cacheState?.cacheError ? (
+        <p role="alert">Список загружен, но не сохранён для работы без связи.</p>
+      ) : null}
+      <div data-guide-target="users-table">
+        <StaffDataView
+          ariaLabel="Пользователи"
+          columns={columns}
+          items={filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)}
+          rowKey={(entry) => entry.id}
+          total={filtered.length}
+          page={currentPage}
+          pageSize={pageSize}
+          onPageChange={(next, size) => {
+            setPage(size === pageSize ? next : 1);
+            setPageSize(size);
+          }}
+          search={search}
+          searchPlaceholder="Поиск по имени или логину"
+          onSearchChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          sort={sort}
+          onSortChange={(value) => {
+            setSort(value);
+            setPage(1);
+          }}
+          loading={loading}
+          error={error}
+          emptyDescription={search.trim() ? "Ничего не найдено" : "Сотрудников пока нет"}
+          actions={
+            <>
+              <PaperTooltip title="Помощь">
+                <PaperButton
+                  aria-label="Помощь"
+                  icon={<Icon name="help" />}
+                  data-guide-target="users-help"
+                  onClick={() => training.openCatalogueGuide("users")}
+                />
+              </PaperTooltip>
+              <PaperTooltip title="Обновить">
+                <PaperButton
+                  aria-label="Обновить"
+                  icon={<Icon name="refresh" />}
+                  disabled={loading}
+                  onClick={() => void load(new AbortController().signal)}
+                />
+              </PaperTooltip>
+            </>
+          }
+        />
+      </div>
+
+      <StaffProfileDrawer
+        staff={profileEditing}
+        contactKinds={contactKinds}
+        open={profileEditing !== null}
+        saving={saving}
+        roleDisabled={profileEditing?.id === staff?.staffId}
+        onClose={() => {
+          if (!saving) setProfileEditing(null);
+        }}
+        onSave={(draft: StaffProfileDraft) => {
+          if (!profileEditing) return;
+          const target = profileEditing;
+          void perform(async (signal) => {
+            const { role, ...profile } = draft;
+            await request(
+              (api, requestSignal) =>
+                updateStaffProfile(
+                  api,
+                  target.id,
+                  {
+                    ...profile,
+                    ...(target.id !== staff?.staffId && role !== target.role ? { role } : {}),
+                  },
+                  requestSignal,
+                ),
+              signal,
+            );
+            if (!signal.aborted) {
+              setProfileEditing(null);
+              if (target.id === staff?.staffId) await synchronizeIdentity(signal);
+              await load(signal, true);
+            }
+          });
+        }}
+      />
+
+      <PaperDrawer
+        title="Пригласить сотрудника"
+        open={inviteOpen}
+        onClose={() => {
+          mutation.current?.abort();
+          mutation.current = null;
+          setSaving(false);
+          setInviteOpen(false);
+          setInviteChallenge(null);
+        }}
+        footer={
+          <div className={recordStyles.footer}>
+            <PaperButton
+              onClick={() => {
+                mutation.current?.abort();
+                mutation.current = null;
+                setSaving(false);
+                setInviteOpen(false);
+                setInviteChallenge(null);
+              }}
+            >
+              Закрыть
+            </PaperButton>
+            {!inviteChallenge ? (
+              <PaperButton
+                variant="primary"
+                loading={saving}
+                onClick={() => void createInvitation()}
+              >
+                Создать приглашение
+              </PaperButton>
+            ) : null}
+          </div>
+        }
+      >
+        {inviteChallenge ? (
+          <div className={styles.invitation}>
+            <p>Передайте ссылку сотруднику через доверенный канал. Она действует 24 часа.</p>
+            <PaperButton
+              variant="primary"
+              onClick={() => {
+                if (!invitationUrl) return;
+                void navigator.clipboard.writeText(invitationUrl).then(
+                  () => toast.success("Ссылка скопирована."),
+                  () =>
+                    setError("Не удалось скопировать ссылку. Выделите её и скопируйте вручную."),
+                );
+              }}
+            >
+              Скопировать ссылку
+            </PaperButton>
+            <code>{invitationUrl}</code>
+          </div>
+        ) : (
+          <label className={recordStyles.field} htmlFor="invite-staff-role">
+            <span>Роль</span>
+            <PaperSelect
+              id="invite-staff-role"
+              aria-label="Роль приглашённого сотрудника"
+              value={inviteRole}
+              options={staffRoles}
+              disabled={saving}
+              onValueChange={(value) => setInviteRole(value as StaffRole)}
+            />
+          </label>
+        )}
+      </PaperDrawer>
+    </div>
+  );
+}

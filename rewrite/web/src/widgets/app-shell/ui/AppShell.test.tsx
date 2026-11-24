@@ -1,14 +1,17 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
+
+const profile = vi.hoisted(() => ({ firstName: null as string | null }));
 
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({
     staff: {
       staffId: "staff-1",
       login: "anna",
+      firstName: profile.firstName,
       role: "employee",
       permissions: [],
     },
@@ -28,6 +31,32 @@ vi.mock("@/shared/ui/notifications", () => ({
 }));
 
 describe("app shell account menu", () => {
+  afterEach(() => {
+    cleanup();
+    profile.firstName = null;
+  });
+
+  it("greets the user by first name and falls back to login when it is blank", () => {
+    profile.firstName = "Анна";
+    const view = render(
+      <MemoryRouter>
+        <AppShell appearance="light" onToggleAppearance={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Привет, Анна")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Меню пользователя Анна" })).toBeTruthy();
+
+    profile.firstName = " ";
+    view.rerender(
+      <MemoryRouter>
+        <AppShell appearance="light" onToggleAppearance={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Привет, anna")).toBeTruthy();
+  });
+
   it("does not expose a local storage settings action", () => {
     render(
       <MemoryRouter>

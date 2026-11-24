@@ -121,6 +121,14 @@ function ShellContent({
               <Icon name="expenseCategories" />{" "}
               <span className={styles.navigationLabel}>Категории расходов</span>
             </NavLink>
+            <NavLink
+              to="/catalogues/users"
+              title={collapsed ? "Пользователи" : undefined}
+              aria-label="Пользователи"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="staff" /> <span className={styles.navigationLabel}>Пользователи</span>
+            </NavLink>
           </Collapsible.Panel>
         </Collapsible.Root>
       )}
@@ -199,10 +207,12 @@ function ShellContent({
               <Menu.Trigger
                 type="button"
                 disabled={signingOut}
-                aria-label={`Меню пользователя ${staff?.login ?? ""}`}
+                aria-label={`Меню пользователя ${staff?.firstName?.trim() || staff?.login || ""}`}
                 className={styles.accountMenuTrigger}
               >
-                <span className={styles.accountGreeting}>Привет, {staff?.login}</span>
+                <span className={styles.accountGreeting}>
+                  Привет, {staff?.firstName?.trim() || staff?.login}
+                </span>
                 {signingOut ? <span className={styles.signOutLoading} aria-hidden="true" /> : null}
                 <Icon name="chevronDown" size={16} />
               </Menu.Trigger>

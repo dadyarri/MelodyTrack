@@ -42,12 +42,17 @@ public sealed class StaffSessionEndpointsTests
     public async Task GetMe_AnotherStaffIdInQuery_ReturnsOnlyAuthenticatedStaffLogin()
     {
         await using var host = await StaffApiHost.StartAsync(Administrator, Token);
+        host.Logins.FirstNames[StaffApiHost.Staff] = "Анна";
+        host.Logins.FirstNames[StaffApiHost.OtherStaff] = "Мария";
 
         using var response = await SendAsync(host, HttpMethod.Get, $"/api/auth/me?staffId={StaffApiHost.OtherStaff.Value}", StaffApiHost.BearerToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         Assert.Equal("fixture-staff", document.RootElement.GetProperty("login").GetString());
+        Assert.Equal("Анна", document.RootElement.GetProperty("firstName").GetString());
+        Assert.False(document.RootElement.TryGetProperty("lastName", out _));
+        Assert.False(document.RootElement.TryGetProperty("contacts", out _));
         Assert.Equal(StaffApiHost.Staff, Assert.Single(host.Logins.Reads));
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using MelodyTrack.Rewrite.Init;
@@ -28,6 +29,22 @@ public sealed class MigrationRunnerTests(PostgreSqlFixture fixture) : IClassFixt
     {
         await using var command = new NpgsqlCommand(sql, connection);
         return (T)(await command.ExecuteScalarAsync(Token))!;
+    }
+
+    private static async Task WaitForBackendExit(NpgsqlConnection observer, int backendPid)
+    {
+        var timeout = TimeSpan.FromSeconds(10);
+        var startedAt = Stopwatch.GetTimestamp();
+        do
+        {
+            await using var command = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = $1)", observer);
+            command.Parameters.AddWithValue(backendPid);
+            if (await command.ExecuteScalarAsync(Token) is false) return;
+            await Task.Delay(TimeSpan.FromMilliseconds(10), Token);
+        }
+        while (Stopwatch.GetElapsedTime(startedAt) < timeout);
+
+        throw new TimeoutException("The closed PostgreSQL backend remained visible in pg_stat_activity.");
     }
 
     [Fact]
@@ -130,9 +147,11 @@ public sealed class MigrationRunnerTests(PostgreSqlFixture fixture) : IClassFixt
     [Fact]
     public Task Prepare_PreviousSessionClosed_ReleasesLock() => WithDatabase(async connection =>
     {
+        var previousBackendPid = await Scalar<int>(connection, "SELECT pg_backend_pid()");
         await using var competing = new NpgsqlConnection(fixture.ConnectionString(connection.Database));
         await competing.OpenAsync(Token);
         await connection.CloseAsync();
+        await WaitForBackendExit(competing, previousBackendPid);
         await MigrationRunner.PrepareAsync(competing, Token);
     });
 

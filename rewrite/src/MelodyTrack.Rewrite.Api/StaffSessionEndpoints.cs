@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace MelodyTrack.Rewrite.Api;
 
 public sealed record StaffPermissionResponse(string Permission, bool Allowed, string DataScope, string TimeScope);
-public sealed record CurrentStaffResponse(Guid StaffId, string Login, string Role, IReadOnlyList<StaffPermissionResponse> Permissions)
+public sealed record CurrentStaffResponse(Guid StaffId, string Login, string Role, IReadOnlyList<StaffPermissionResponse> Permissions,
+    string? FirstName = null)
 {
     public override string ToString() => nameof(CurrentStaffResponse);
 }
@@ -28,7 +29,8 @@ public static class StaffSessionEndpoints
     }
 
     private static async Task<Results<Ok<CurrentStaffResponse>, ProblemHttpResult>> GetCurrentStaffAsync(
-        HttpContext http, CurrentStaff current, ICurrentStaffLogin logins, CancellationToken cancellationToken)
+        HttpContext http, CurrentStaff current, ICurrentStaffLogin logins,
+        ICurrentStaffProfileName names, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
         var actor = current.Actor;
@@ -38,12 +40,13 @@ public static class StaffSessionEndpoints
             http.Response.Headers.WWWAuthenticate = "Bearer";
             return TypedResults.Problem(statusCode: 401, title: "Требуется вход");
         }
+        var firstName = await names.GetFirstNameAsync(actor.Id, cancellationToken);
         var permissions = Enum.GetValues<StaffPermission>().Select(permission =>
         {
             var grant = actor.Permissions!.For(permission);
             return new StaffPermissionResponse(Label(permission), grant.Allowed, Label(grant.DataScope), Label(grant.TimeScope));
         }).ToArray();
-        return TypedResults.Ok(new CurrentStaffResponse(actor.Id.Value, login.Value, Label(actor.Role), permissions));
+        return TypedResults.Ok(new CurrentStaffResponse(actor.Id.Value, login.Value, Label(actor.Role), permissions, firstName));
     }
 
     internal static string Label<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());

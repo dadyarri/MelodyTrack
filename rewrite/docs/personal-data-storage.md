@@ -21,6 +21,12 @@ mtpii:1:<key-version>:<nonce-base64>:<ciphertext-base64>:<tag-base64>
 | `clients.protected_notes` | `clients/<client-id>/notes` |
 | `client_contacts.protected_value` | `clients/<client-id>/contacts/<contact-id>/value` |
 | `client_contacts.protected_comment` | `clients/<client-id>/contacts/<contact-id>/comment` |
+| `staff_contacts.protected_value` | `staff/<staff-id>/contacts/<contact-id>/value` |
+| `staff_contacts.protected_comment` | `staff/<staff-id>/contacts/<contact-id>/comment` |
+
+Контексты контактов сотрудников формирует `StaffProfileProtection`; они отделены
+от клиентских контактов. Имя и фамилия сотрудника хранятся в полях профиля,
+значения контактов и комментарии — только в защищённом виде.
 
 Копирование шифротекста между владельцами, контактами и полями не даёт читаемого значения. Разрешённый перенос контакта к другому владельцу потребует расшифровки в прежнем контексте и повторной защиты в новом. Названия контекстов — часть формата хранения; их изменение требует преобразования данных.
 

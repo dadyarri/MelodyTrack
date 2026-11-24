@@ -42,17 +42,25 @@ describe("staff credential contract", () => {
     const staff = readStaffIdentity({
       staffId: "staff",
       login: "staff.demo",
+      firstName: "Анна",
       role: "teacher",
       permissions: [grant],
     });
 
     expect(staff.permissions).toEqual([grant]);
     expect(staff.login).toBe("staff.demo");
+    expect(staff.firstName).toBe("Анна");
   });
 
   it("rejects an identity without a server account name", () => {
     expect(() => readStaffIdentity({ staffId: "staff", role: "teacher", permissions: [] })).toThrow(
       ApiError,
     );
+  });
+
+  it("reads a saved identity without a profile name", () => {
+    const identity = { staffId: "staff", login: "staff.demo", role: "teacher", permissions: [] };
+
+    expect(readStaffIdentity(identity)).toEqual(identity);
   });
 });

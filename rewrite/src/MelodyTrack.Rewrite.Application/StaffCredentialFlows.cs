@@ -398,6 +398,7 @@ public sealed class StaffCredentialFlows(IStaffCredentialStore store, ICredentia
     {
         if (!await IsSuperAsync(tx, author.Id.Value, ct)) return Denied<StaffCredentialResult>();
         if (role is { } value && !Enum.IsDefined(value) || role is null && blocked is null) return Invalid<StaffCredentialResult>();
+        if (author.Id == target && (role is not null || blocked == true)) return Denied<StaffCredentialResult>();
         if (await tx.AccountAsync(target.Value, null, ct) is null) return Missing<StaffCredentialResult>();
         await tx.SetAccessAsync(target.Value, role, blocked, ct);
         if (blocked == true) await tx.RevokeAsync(target.Value, null, ct);

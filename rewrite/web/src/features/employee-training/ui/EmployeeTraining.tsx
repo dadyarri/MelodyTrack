@@ -10,7 +10,7 @@ interface TourStep {
   title: string;
   text: string;
   selector: string;
-  page?: "clients" | "client-sources" | "contact-kinds" | "expense-categories";
+  page?: "clients" | "client-sources" | "contact-kinds" | "expense-categories" | "users";
 }
 
 const shellSteps: TourStep[] = [
@@ -166,10 +166,50 @@ const expenseCategorySteps: TourStep[] = [
   },
 ];
 
+const usersSteps: TourStep[] = [
+  {
+    title: "Пользователи",
+    text: "Здесь показаны зарегистрированные сотрудники. Список можно искать, сортировать и просматривать по страницам.",
+    selector: '[data-guide-target="users-page"] h1',
+    page: "users",
+  },
+  {
+    title: "Поиск сотрудников",
+    text: "Введите часть имени, фамилии или логина, чтобы найти сотрудника.",
+    selector: '[data-guide-target="users-table"] input[type="search"]',
+    page: "users",
+  },
+  {
+    title: "Роль и доступ",
+    text: "В таблице показаны роль и состояние доступа. Изменения применяются сразу.",
+    selector: '[data-guide-target="users-table"] [data-column="role"]',
+    page: "users",
+  },
+  {
+    title: "Действия сотрудника",
+    text: "Здесь можно изменить роль или заблокировать и восстановить доступ.",
+    selector: '[data-guide-target="users-table"] [data-column="actions"]',
+    page: "users",
+  },
+  {
+    title: "Приглашение",
+    text: "Приглашение задаёт роль. Сотрудник сам выберет логин при регистрации по полученной ссылке.",
+    selector: '[data-guide-target="users-invite"]',
+    page: "users",
+  },
+  {
+    title: "Помощь и обновление",
+    text: "Кнопка помощи открывает инструкцию, а круговая стрелка загружает свежий список.",
+    selector: '[data-guide-target="users-help"]',
+    page: "users",
+  },
+];
+
 const catalogueTitles = {
   "client-sources": "Источники клиентов",
   "contact-kinds": "Виды контактов",
   "expense-categories": "Категории расходов",
+  users: "Пользователи",
 };
 
 const catalogueSteps: TourStep[] = [
@@ -294,6 +334,7 @@ const catalogueSteps: TourStep[] = [
     page: "contact-kinds",
   },
   ...expenseCategorySteps,
+  ...usersSteps,
 ];
 
 interface TrainingContextValue {
@@ -303,7 +344,9 @@ interface TrainingContextValue {
   storageAvailable: boolean;
   openGuide: () => void;
   openClientGuide: () => void;
-  openCatalogueGuide: (page: "client-sources" | "contact-kinds" | "expense-categories") => void;
+  openCatalogueGuide: (
+    page: "client-sources" | "contact-kinds" | "expense-categories" | "users",
+  ) => void;
 }
 
 const TrainingContext = createContext<TrainingContextValue | null>(null);
@@ -359,7 +402,7 @@ function AccountTraining({
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<"clients" | "catalogues">("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
-    "client-sources" | "contact-kinds" | "expense-categories"
+    "client-sources" | "contact-kinds" | "expense-categories" | "users"
   >("client-sources");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -506,7 +549,9 @@ function AccountTraining({
       ? "expense-categories"
       : location.pathname.endsWith("/contact-kinds")
         ? "contact-kinds"
-        : "client-sources";
+        : location.pathname.endsWith("/users")
+          ? "users"
+          : "client-sources";
     if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
       setResolvedCatalogueSteps(null);
       return;
@@ -826,7 +871,35 @@ function AccountTraining({
           </div>
         ) : (
           <div className={styles.article}>
-            {catalogueArticlePage === "expense-categories" ? (
+            {catalogueArticlePage === "users" ? (
+              <>
+                <section>
+                  <h3>Список сотрудников</h3>
+                  <p>
+                    В списке отображаются зарегистрированные сотрудники и их логины. Поиск работает
+                    по имени, фамилии и логину; заголовки таблицы меняют сортировку, а внизу можно
+                    выбрать страницу и её размер. Приглашённый сотрудник появится после регистрации.
+                  </p>
+                </section>
+                <section>
+                  <h3>Приглашения и роли</h3>
+                  <p>
+                    Приглашение задаёт роль, а логин сотрудник выбирает сам при регистрации. Ссылка
+                    действует 24 часа; передайте её сотруднику через доверенный канал. Роль можно
+                    изменить в любое время, изменение применяется сразу.
+                  </p>
+                </section>
+                <section>
+                  <h3>Блокировка доступа</h3>
+                  <p>
+                    Блокировка немедленно прекращает доступ сотрудника. Она не отменяет будущие
+                    занятия и не снимает назначения курсов: проверьте их и разберите замены
+                    отдельно. Разблокировка снова разрешает вход. Архивирование преподавателя
+                    требует сначала заменить его в будущих занятиях и незавершённых курсах.
+                  </p>
+                </section>
+              </>
+            ) : catalogueArticlePage === "expense-categories" ? (
               <>
                 <section>
                   <h3>Категории расходов</h3>

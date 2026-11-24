@@ -42,7 +42,8 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
 
     internal static async Task<StaffApiHost> StartAsync(Actor.Staff actor, CancellationToken cancellationToken,
         NotesState? notes = null, ExpenseState? expenses = null, DateTimeOffset? now = null,
-        IClientDirectoryStore? directory = null, IClientCardsStore? cards = null)
+        IClientDirectoryStore? directory = null, IClientCardsStore? cards = null,
+        IStaffDirectoryStore? staffDirectory = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -56,6 +57,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         builder.Services.AddSingleton<StaffPolicies>();
         builder.Services.AddSingleton<IStaffAccessTokenStore>(tokens);
         builder.Services.AddSingleton<ICurrentStaffLogin>(logins);
+        builder.Services.AddSingleton<ICurrentStaffProfileName>(logins);
         builder.Services.AddSingleton<TimeProvider>(clock);
         builder.Services.AddSingleton<IClientNotesStore>(notes ?? new NotesState(null));
         builder.Services.AddSingleton<ClientNotesService>();
@@ -67,6 +69,11 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         {
             builder.Services.AddSingleton(directory);
             builder.Services.AddSingleton<ClientDirectoryService>();
+        }
+        if (staffDirectory is not null)
+        {
+            builder.Services.AddSingleton(staffDirectory);
+            builder.Services.AddSingleton<StaffDirectoryService>();
         }
         builder.Services.AddBrowserAccess();
         builder.Services.AddSingleton<IBrowserAccessStore, BrowserState>();
@@ -84,6 +91,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         app.MapExpensesEndpoints();
         app.MapStaffSessionEndpoints();
         app.MapStaffPoliciesEndpoints();
+        if (staffDirectory is not null) app.MapStaffDirectoryEndpoints();
         app.MapDataChangeEvents();
         app.MapPost("/api/_test/mutation", () => Results.NoContent()).RequireAuthorization();
         if (directory is not null) app.MapClientDirectoryEndpoints();
@@ -120,8 +128,16 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
     internal sealed record ClaimProbe(string Type, string Value);
     internal sealed record IdentityProbe(Guid StaffId, ClaimProbe[] Claims);
 
-    internal sealed class LoginState : ICurrentStaffLogin
+    internal sealed class LoginState : ICurrentStaffLogin, ICurrentStaffProfileName
     {
+        internal Dictionary<StaffId, string> FirstNames { get; } = [];
+
+        public Task<string?> GetFirstNameAsync(StaffId staffId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(FirstNames.GetValueOrDefault(staffId));
+        }
+
         internal Dictionary<StaffId, string> Values { get; } = new()
         {
             [Staff] = "fixture-staff",

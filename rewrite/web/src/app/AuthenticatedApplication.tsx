@@ -17,6 +17,9 @@ const WorkspacePage = lazy(() =>
 const CataloguesPage = lazy(() =>
   import("@/pages/catalogues").then((module) => ({ default: module.CataloguesPage })),
 );
+const UsersPage = lazy(() =>
+  import("@/pages/users").then((module) => ({ default: module.UsersPage })),
+);
 
 export default function AuthenticatedApplication(props: {
   staffId: string;
@@ -70,6 +73,7 @@ export default function AuthenticatedApplication(props: {
               <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
               <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
               <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
+              <Route path="/catalogues/users" element={<UsersPage />} />
               <Route path="/learning" element={<Navigate to="/workspace" replace />} />
               <Route path="*" element={<Navigate to="/workspace" replace />} />
             </Route>

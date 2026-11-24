@@ -4,6 +4,10 @@
 // @ts-ignore
 import { FactorRequestBuilderRequestsMetadata, type FactorRequestBuilder } from './factor/index.js';
 // @ts-ignore
+import { InvitationsRequestBuilderRequestsMetadata, type InvitationsRequestBuilder } from './invitations/index.js';
+// @ts-ignore
+import { type WithStaffItemRequestBuilder, WithStaffItemRequestBuilderNavigationMetadata } from './item/index.js';
+// @ts-ignore
 import { PasskeyRequestBuilderNavigationMetadata, type PasskeyRequestBuilder } from './passkey/index.js';
 // @ts-ignore
 import { PasswordRequestBuilderRequestsMetadata, type PasswordRequestBuilder } from './password/index.js';
@@ -14,7 +18,7 @@ import { RegisterRequestBuilderNavigationMetadata, type RegisterRequestBuilder }
 // @ts-ignore
 import { RestoreRequestBuilderRequestsMetadata, type RestoreRequestBuilder } from './restore/index.js';
 // @ts-ignore
-import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
+import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
 
 /**
  * Builds and executes requests for operations under /api/auth/staff
@@ -24,6 +28,10 @@ export interface StaffRequestBuilder extends BaseRequestBuilder<StaffRequestBuil
      * The factor property
      */
     get factor(): FactorRequestBuilder;
+    /**
+     * The invitations property
+     */
+    get invitations(): InvitationsRequestBuilder;
     /**
      * The passkey property
      */
@@ -44,6 +52,12 @@ export interface StaffRequestBuilder extends BaseRequestBuilder<StaffRequestBuil
      * The restore property
      */
     get restore(): RestoreRequestBuilder;
+    /**
+     * Gets an item from the ApiSdk.api.auth.staff.item collection
+     * @param staffId Unique identifier of the item
+     * @returns {WithStaffItemRequestBuilder}
+     */
+     byStaffId(staffId: Guid) : WithStaffItemRequestBuilder;
 }
 /**
  * Uri template for the request builder.
@@ -53,8 +67,15 @@ export const StaffRequestBuilderUriTemplate = "{+baseurl}/api/auth/staff";
  * Metadata for all the navigation properties in the request builder.
  */
 export const StaffRequestBuilderNavigationMetadata: Record<Exclude<keyof StaffRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    byStaffId: {
+        navigationMetadata: WithStaffItemRequestBuilderNavigationMetadata,
+        pathParametersMappings: ["staffId"],
+    },
     factor: {
         requestsMetadata: FactorRequestBuilderRequestsMetadata,
+    },
+    invitations: {
+        requestsMetadata: InvitationsRequestBuilderRequestsMetadata,
     },
     passkey: {
         navigationMetadata: PasskeyRequestBuilderNavigationMetadata,

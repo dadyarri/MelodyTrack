@@ -1,0 +1,89 @@
+.offline {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.archived,
+.blocked {
+  color: var(--color-muted);
+}
+
+.blocked {
+  color: var(--color-error);
+}
+
+.invitation {
+  display: grid;
+  gap: 16px;
+}
+
+.invitation p {
+  margin: 0;
+}
+
+.invitation code {
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.contactAction {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: inherit;
+  border-radius: var(--control-radius, 6px);
+}
+
+.contactAction:hover,
+.contactAction:focus-visible {
+  background: var(--color-elevated);
+}
+
+.profileForm {
+  display: grid;
+  gap: 18px;
+}
+
+.profileContacts {
+  display: grid;
+  gap: 14px;
+}
+
+.profileSectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profileSectionHeading h3,
+.profileHint {
+  margin: 0;
+}
+
+.profileHint {
+  color: var(--color-muted);
+}
+
+.profileContact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.profileContactActions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@media (max-width: 600px) {
+  .profileContact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

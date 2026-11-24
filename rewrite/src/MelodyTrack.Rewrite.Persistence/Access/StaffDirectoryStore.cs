@@ -1,0 +1,147 @@
+using MelodyTrack.Rewrite.Application;
+using MelodyTrack.Rewrite.Domain;
+using MelodyTrack.Rewrite.Domain.Rules;
+
+namespace MelodyTrack.Rewrite.Persistence.Access;
+
+/// <summary>Reads and atomically updates staff directory profiles.</summary>
+/// <param name="database">The rewrite database connection provider.</param>
+/// <param name="protection">The staff contact data protector.</param>
+public sealed class StaffDirectoryStore(Database database, StaffProfileProtection protection) : IStaffDirectoryStore, ICurrentStaffProfileName
+{
+    /// <inheritdoc />
+    public Task<string?> GetFirstNameAsync(StaffId staffId, CancellationToken cancellationToken) =>
+        database.Query("SELECT first_name FROM public.staff_access_state WHERE staff_id=@id")
+            .WithParameter("id", staffId.Value).GetSingleOrDefaultAsync<string>(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<StaffDirectoryEntry>> ReadAsync(CancellationToken cancellationToken)
+    {
+        var accounts = await database.Query("""
+            SELECT state.staff_id AS "Id", credential.login AS "Login", state.role::text AS "Role",
+                   state.is_blocked AS "IsBlocked", state.is_archived AS "IsArchived",
+                   state.first_name AS "FirstName", state.last_name AS "LastName"
+            FROM public.staff_access_state state
+            JOIN public.staff_credentials credential ON credential.staff_id = state.staff_id
+            ORDER BY credential.normalized_login, state.staff_id
+            """).GetAllAsync<AccountRow>(cancellationToken);
+        var contacts = await database.Query("""
+            SELECT contact.staff_id AS "StaffId", contact.id AS "Id", contact.kind_id AS "KindId",
+                   kind.name AS "KindName", kind.format::text AS "Format",
+                   contact.protected_value AS "Value", contact.protected_comment AS "Comment",
+                   contact.is_primary AS "IsPrimary"
+            FROM public.staff_contacts contact
+            JOIN public.contact_kinds kind ON kind.id = contact.kind_id
+            JOIN public.staff_access_state state ON state.staff_id = contact.staff_id
+            ORDER BY contact.staff_id, kind.name, contact.id
+            """).GetAllAsync<ContactRow>(cancellationToken);
+        var byStaff = contacts.GroupBy(contact => contact.StaffId).ToDictionary(group => group.Key,
+            group => (IReadOnlyList<StaffDirectoryContact>)group.Select(contact => new StaffDirectoryContact(
+                contact.Id, contact.KindId, contact.KindName, contact.Format,
+                protection.UnprotectValue(contact.StaffId, contact.Id, contact.Value),
+                protection.UnprotectComment(contact.StaffId, contact.Id, contact.Comment), contact.IsPrimary)).ToArray());
+        return accounts.Select(account => new StaffDirectoryEntry(account.Id, account.Login, account.Role,
+            account.IsBlocked, account.IsArchived, account.FirstName, account.LastName,
+            byStaff.GetValueOrDefault(account.Id) ?? Array.Empty<StaffDirectoryContact>())).ToArray();
+    }
+
+    /// <inheritdoc />
+    public async Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateProfileAsync(
+        StaffId authorId, StaffId staffId, StaffProfileValues values, CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.BeginTransactionAsync(cancellationToken);
+        var currentRole = await transaction.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id FOR UPDATE")
+            .WithParameter("id", staffId.Value).GetSingleOrDefaultAsync<string>(cancellationToken);
+        if (currentRole is null) return ErrorList.Single(new ModelError.NotFound(), "staffId");
+
+        var ids = values.Contacts.Select(contact => contact.Id).ToArray();
+        if (ids.Any(id => id == Guid.Empty) || ids.Distinct().Count() != ids.Length)
+            return ErrorList.Single(new ClientError.DuplicateContact(), "contacts");
+        foreach (var id in ids.Order())
+            await LockAsync(transaction, "staff-contact:" + id.ToString("N"), cancellationToken);
+        var current = await transaction.Query("""
+            SELECT id AS "Id", kind_id AS "KindId", protected_value AS "ProtectedValue"
+            FROM public.staff_contacts WHERE staff_id=@id FOR UPDATE
+            """).WithParameter("id", staffId.Value).GetAllAsync<ExistingContactRow>(cancellationToken);
+        var currentById = current.ToDictionary(contact => contact.Id);
+        var kindIds = values.Contacts.Select(contact => contact.KindId).Distinct().Order().ToArray();
+        if (kindIds.Length > 0)
+            await transaction.Query("SELECT id FROM public.contact_kinds WHERE id=ANY(@ids) ORDER BY id FOR UPDATE")
+                .WithParameter("ids", kindIds).GetAllAsync<Guid>(cancellationToken);
+
+        foreach (var contact in values.Contacts)
+        {
+            var claimed = await transaction.Query("SELECT EXISTS(SELECT 1 FROM public.staff_contacts WHERE id=@id AND staff_id<>@staff)")
+                .WithParameter("id", contact.Id).WithParameter("staff", staffId.Value).GetSingleAsync<bool>(cancellationToken);
+            if (claimed) return ErrorList.Single(new ModelError.InvalidState(), "contacts.id");
+
+            var kind = await transaction.Query("""
+                SELECT id AS "Id", name AS "Name", format::text AS "Format", is_archived AS "IsArchived", has_been_used AS "HasBeenUsed"
+                FROM public.contact_kinds WHERE id=@id
+                """).WithParameter("id", contact.KindId).GetSingleOrDefaultAsync<KindRow>(cancellationToken);
+            if (kind is null) return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
+            var format = kind.Format switch
+            {
+                "phone" => ContactFormat.Phone, "email" => ContactFormat.Email, "link" => ContactFormat.Link,
+                _ => (ContactFormat)(-1)
+            };
+            var contactKind = ContactKindRules.Create(new ContactKindId(kind.Id), kind.Name, format,
+                kind.IsArchived, kind.HasBeenUsed);
+            if (contactKind.IsFailure) return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
+
+            var prior = currentById.GetValueOrDefault(contact.Id);
+            var priorValue = prior is null ? null : protection.UnprotectValue(staffId.Value, contact.Id, prior.ProtectedValue);
+            var normalizedValue = contact.Value?.Trim() ?? "";
+            var isPreservedArchived = kind.IsArchived && prior is not null && prior.KindId == contact.KindId && priorValue == normalizedValue;
+            var valid = isPreservedArchived
+                ? ClientContactRules.Restore(new ClientContactId(contact.Id), contactKind.Value, normalizedValue, contact.Comment, contact.IsPrimary)
+                : ClientContactRules.Create(new ClientContactId(contact.Id), contactKind.Value, normalizedValue, contact.Comment, contact.IsPrimary);
+            if (valid.IsFailure) return valid.Error;
+        }
+        foreach (var group in values.Contacts.GroupBy(contact => contact.KindId))
+            if (group.Count(contact => contact.IsPrimary) != 1)
+                return ErrorList.Single(new ClientError.PrimaryContactRequired(new ContactKindId(group.Key)), "contacts");
+
+        await transaction.Query("""
+            UPDATE public.staff_access_state
+            SET first_name=@first,last_name=@last,role=COALESCE(CAST(@role AS public.staff_access_role),role)
+            WHERE staff_id=@id
+            """)
+            .WithParameter("first", values.FirstName?.Trim()).WithParameter("last", values.LastName?.Trim())
+            .WithParameter("role", values.Role?.ToString().ToLowerInvariant(), System.Data.DbType.String)
+            .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
+        if (values.Role is { } newRole && !string.Equals(currentRole, newRole.ToString(), StringComparison.OrdinalIgnoreCase))
+            await transaction.Query("""
+                INSERT INTO public.staff_security_events(id,author_staff_id,target_staff_id,operation,session_id,occurred_at)
+                VALUES (@id,@author,@target,'AccountAccessChanged',NULL,CURRENT_TIMESTAMP)
+                """).WithParameter("id", Guid.CreateVersion7()).WithParameter("author", authorId.Value)
+                .WithParameter("target", staffId.Value).ExecuteAsync(cancellationToken);
+        await transaction.Query("DELETE FROM public.staff_contacts WHERE staff_id=@id")
+            .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
+        foreach (var contact in values.Contacts)
+            await transaction.Query("""
+                INSERT INTO public.staff_contacts(id,staff_id,kind_id,protected_value,protected_comment,is_primary)
+                VALUES (@id,@staff,@kind,@value,@comment,@primary)
+                """).WithParameter("id", contact.Id).WithParameter("staff", staffId.Value)
+                .WithParameter("kind", contact.KindId)
+                .WithParameter("value", protection.ProtectValue(staffId.Value, contact.Id, contact.Value!.Trim()))
+                .WithParameter("comment", protection.ProtectComment(staffId.Value, contact.Id, string.IsNullOrWhiteSpace(contact.Comment) ? null : contact.Comment.Trim()))
+                .WithParameter("primary", contact.IsPrimary).ExecuteAsync(cancellationToken);
+        await transaction.Query("""
+            INSERT INTO public.staff_profile_changes(command_id,author_staff_id,target_staff_id)
+            VALUES (@command,@author,@target)
+            """).WithParameter("command", Guid.NewGuid()).WithParameter("author", authorId.Value)
+            .WithParameter("target", staffId.Value).ExecuteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return CSharpFunctionalExtensions.UnitResult.Success<ErrorList>();
+    }
+
+    private sealed record AccountRow(Guid Id, string Login, string Role, bool IsBlocked, bool IsArchived, string? FirstName, string? LastName);
+    private sealed record ContactRow(Guid StaffId, Guid Id, Guid KindId, string KindName, string Format, string Value, string? Comment, bool IsPrimary);
+    private sealed record ExistingContactRow(Guid Id, Guid KindId, string ProtectedValue);
+    private sealed record KindRow(Guid Id, string Name, string Format, bool IsArchived, bool HasBeenUsed);
+
+    private static async Task LockAsync(DatabaseTransaction transaction, string key, CancellationToken cancellationToken) =>
+        await transaction.Query("SELECT pg_advisory_xact_lock(hashtextextended(@key,0))")
+            .WithParameter("key", key).ExecuteAsync(cancellationToken);
+}

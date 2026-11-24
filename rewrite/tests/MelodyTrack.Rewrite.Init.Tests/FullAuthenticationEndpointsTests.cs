@@ -696,6 +696,11 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         using var otherBrowser = host.CreateBrowser();
         var own = await RegisterTeacherAsync(host, "  MiXeD.Login  ");
         var other = await RegisterTeacherAsync(host, "other-login", otherBrowser);
+        await host.Database.Query("UPDATE public.staff_access_state SET first_name=@name,last_name=@last WHERE staff_id=@id")
+            .WithParameter("name", "Анна").WithParameter("last", "Иванова")
+            .WithParameter("id", own.StaffId).ExecuteAsync(Token);
+        await host.Database.Query("UPDATE public.staff_access_state SET first_name=@name WHERE staff_id=@id")
+            .WithParameter("name", "Мария").WithParameter("id", other.StaffId).ExecuteAsync(Token);
 
         using var response = await host.SendAsync(HttpMethod.Get, $"/api/auth/me?staffId={other.StaffId}", null, own.AccessToken);
 
@@ -704,6 +709,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         var identity = (await response.Content.ReadFromJsonAsync<CurrentStaffResponse>(Token))!;
         Assert.Equal(own.StaffId, identity.StaffId);
         Assert.Equal("MiXeD.Login", identity.Login);
+        Assert.Equal("Анна", identity.FirstName);
     }
 
     [Fact]
@@ -737,6 +743,27 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
 
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, refresh.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AccessChange_CurrentSuperuserCannotChangeOwnRoleOrBlockSelf_Forbidden(bool blockSelf)
+    {
+        await using var host = await HostAsync();
+        var staffId = await host.Database.Query("SELECT staff_id FROM public.staff_credentials WHERE login='fixture-super'")
+            .GetSingleAsync<Guid>(Token);
+        var request = blockSelf ? new { Role = (string?)null, Blocked = (bool?)true } : new { Role = (string?)"administrator", Blocked = (bool?)null };
+
+        using var response = await host.SendAsync(HttpMethod.Put, $"/api/auth/staff/{staffId}/access", request, host.SuperToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("superuser", await host.Database.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id")
+            .WithParameter("id", staffId).GetSingleAsync<string>(Token));
+        Assert.False(await host.Database.Query("SELECT is_blocked FROM public.staff_access_state WHERE staff_id=@id")
+            .WithParameter("id", staffId).GetSingleAsync<bool>(Token));
+        using var stillAuthenticated = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, host.SuperToken);
+        Assert.Equal(HttpStatusCode.OK, stillAuthenticated.StatusCode);
     }
 
     [Fact]
@@ -1169,7 +1196,8 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
         foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
-            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0013_CreateBrowserAccessContexts.sql" })
+            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0013_CreateBrowserAccessContexts.sql",
+            "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql" })
             await database.Query(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token)).ExecuteAsync(Token);
         await database.Query("""
             INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES (@client,'Synthetic','Client',CURRENT_TIMESTAMP);
@@ -1195,6 +1223,8 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         builder.Services.AddStaffAuthentication();
         builder.Services.AddCredentialSecurity();
         builder.Services.AddStaffCredentialFlows();
+        builder.Services.AddSingleton<StaffProfileProtection>();
+        builder.Services.AddSingleton<ICurrentStaffProfileName, StaffDirectoryStore>();
         builder.Services.AddScoped<IClientAuthenticationStore, ClientAuthenticationStore>();
         builder.Services.AddClientAuthentication();
         var app = builder.Build();
