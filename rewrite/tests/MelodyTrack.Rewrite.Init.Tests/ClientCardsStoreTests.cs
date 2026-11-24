@@ -126,11 +126,36 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
         Assert.Equal("Current", saved.Value.FirstName);
     });
 
+    [Fact]
+    public Task CreateAsync_KindFormatChangesBeforeValidation_UsesLockedLatestFormat() => WithStore(async (store, database, _) =>
+    {
+        await using var changeKind = await database.BeginTransactionAsync(Token);
+        await changeKind.Query("SELECT id FROM public.contact_kinds WHERE id=@id FOR UPDATE")
+            .WithParameter("id", FirstPhoneKind).GetSingleAsync<Guid>(Token);
+        await changeKind.Query("UPDATE public.contact_kinds SET format='email' WHERE id=@id")
+            .WithParameter("id", FirstPhoneKind).ExecuteAsync(Token);
+        var lockerPid = await changeKind.Query("SELECT pg_backend_pid()").GetSingleAsync<int>(Token);
+        var clientId = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009050"));
+        var values = new ClientCardValues("New", "Client", null, null, Source,
+            [new(Guid.Parse("019a2c63-8c00-7000-8000-000000009051"), FirstPhoneKind, "+1 555 0100", null, true)]);
+        var pending = store.CreateAsync(Guid.NewGuid(), Author, clientId, values, SHA256.HashData("locked-format"u8), Now, Token);
+        var writerPid = await WaitForBlockedAsync(database, lockerPid);
+
+        await changeKind.CommitAsync(Token);
+        var result = await pending;
+
+        Assert.True(result.IsFailure);
+        Assert.Contains(result.Error.Issues, issue => issue.Error is ClientError.InvalidContactValue);
+        Assert.False(await database.Query("SELECT EXISTS(SELECT 1 FROM public.clients WHERE id=@id)")
+            .WithParameter("id", clientId.Value).GetSingleAsync<bool>(Token));
+        Assert.NotEqual(lockerPid, writerPid);
+    });
+
     private async Task WithStore(Func<ClientCardsStore, Database, ClientDataProtection, Task> scenario)
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql" })
+        foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
@@ -148,5 +173,20 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
             INSERT INTO public.contact_kinds(id,name,format) VALUES (@first,'Phone','phone'),(@second,'Mobile','phone')
             """).WithParameter("first", FirstPhoneKind).WithParameter("second", SecondPhoneKind).ExecuteAsync(Token);
         await scenario(new ClientCardsStore(database, protection), database, protection);
+    }
+
+    private static async Task<int> WaitForBlockedAsync(Database database, int blockingPid)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        while (true)
+        {
+            var waitingPid = await database.Query("""
+                SELECT pid FROM pg_stat_activity
+                WHERE datname=current_database() AND @blockingPid=ANY(pg_blocking_pids(pid)) ORDER BY pid LIMIT 1
+                """).WithParameter("blockingPid", blockingPid).GetSingleOrDefaultAsync<int?>(timeout.Token);
+            if (waitingPid is { } pid) return pid;
+            await Task.Delay(TimeSpan.FromMilliseconds(10), timeout.Token);
+        }
     }
 }

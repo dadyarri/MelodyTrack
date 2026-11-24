@@ -1,4 +1,4 @@
-import styles from "./WorkspacePage.module.css";
+import styles from "@/shared/ui/record-layout/record-layout.module.css";
 
 export function WorkspacePage() {
   return (

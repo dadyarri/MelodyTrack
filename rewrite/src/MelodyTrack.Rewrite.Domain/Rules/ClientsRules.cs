@@ -13,11 +13,18 @@ public static class ClientSourceRules
         if (validation.IsFailure) return validation.Error;
         return new ClientSource(id, validName.Value);
     }
+
+    public static Result<ClientSource, ErrorList> Rename(this ClientSource model, string? name)
+    {
+        var validName = Validation.Required("name", name);
+        return validName.IsFailure ? validName.Error : model.Rename(validName.Value);
+    }
 }
 
 public static class ContactKindRules
 {
-    public static Result<ContactKind, ErrorList> Create(ContactKindId id, string? name, ContactFormat format)
+    public static Result<ContactKind, ErrorList> Create(ContactKindId id, string? name, ContactFormat format,
+        bool isArchived = false, bool hasBeenUsed = false)
     {
         var validName = Validation.Required("name", name);
         var validation = new ErrorListBuilder()
@@ -26,10 +33,12 @@ public static class ContactKindRules
             .AddIf(!Enum.IsDefined(format), new ModelError.InvalidValue(), "format")
             .ToResult();
         if (validation.IsFailure) return validation.Error;
-        return new ContactKind(id, validName.Value, format);
+        return new ContactKind(id, validName.Value, format) { IsArchived = isArchived, HasBeenUsed = hasBeenUsed };
     }
 
     public static ContactKind Archive(this ContactKind model) => model with { IsArchived = true };
+
+    public static ContactKind Unarchive(this ContactKind model) => model with { IsArchived = false };
 
     public static bool CanDelete(bool hasBeenUsed) => !hasBeenUsed;
 

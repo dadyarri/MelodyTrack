@@ -6,6 +6,7 @@ import { DateInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperInput, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
+import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
   isNewClientCommand,
   isNewClientDraft,
@@ -147,7 +148,6 @@ export function ClientEditorDrawer({
   const [draftReady, setDraftReady] = useState(false);
   const [draftPresent, setDraftPresent] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
-  const [draftSaving, setDraftSaving] = useState(false);
   const [draftRemoving, setDraftRemoving] = useState(false);
   const [commandCheckPending, setCommandCheckPending] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<NewClientCommandDraft | null>(null);
@@ -155,7 +155,6 @@ export function ClientEditorDrawer({
   const [pendingCommandRestored, setPendingCommandRestored] = useState(false);
   const [draftFormatUnknown, setDraftFormatUnknown] = useState(false);
   const allowDraftRestore = useRef(true);
-  const pendingSaveCount = useRef(0);
   const closeWaitCancels = useRef(new Set<() => void>());
   const offlineStorageRef = useRef(offlineStorage);
   const unconfirmedWasSet = useRef(unconfirmedCreate);
@@ -211,7 +210,6 @@ export function ClientEditorDrawer({
     setDraftReady(false);
     setDraftPresent(false);
     setDraftError(null);
-    setDraftSaving(false);
     setDraftRemoving(false);
     setCommandCheckPending(false);
     setPendingCommand(null);
@@ -365,8 +363,6 @@ export function ClientEditorDrawer({
     if (!storage) return;
     const generation = restoreGeneration.current;
     const staffId = storage.staffId;
-    pendingSaveCount.current += 1;
-    setDraftSaving(true);
     setDraftError(null);
     saveQueue.current = saveQueue.current
       .catch(() => undefined)
@@ -386,10 +382,6 @@ export function ClientEditorDrawer({
       .catch(() => {
         if (generation === restoreGeneration.current)
           setDraftError("Не удалось сохранить локальный черновик.");
-      })
-      .finally(() => {
-        pendingSaveCount.current -= 1;
-        if (pendingSaveCount.current === 0) setDraftSaving(false);
       });
   }, [
     canPersistDraft,
@@ -591,6 +583,7 @@ export function ClientEditorDrawer({
 
   async function removeDraft() {
     if (
+      draftRemoving ||
       pendingDelivery ||
       unconfirmedCreate ||
       offlineStorage?.status !== "unlocked" ||
@@ -679,7 +672,24 @@ export function ClientEditorDrawer({
       title={client ? "Изменить карточку" : "Новый клиент"}
       onClose={() => void closeEditor()}
       footer={
-        <div className={styles["client-editor-footer"]}>
+        <div className={`${recordStyles.footer} ${styles["client-editor-footer"]}`}>
+          {persistNewClientDraft && client === null && open ? (
+            <PaperButton
+              className={styles["client-editor-delete-draft"]}
+              variant="danger"
+              onClick={() => void removeDraft()}
+              disabled={
+                !draftPresent ||
+                draftRemoving ||
+                saving ||
+                offlineStorage?.status !== "unlocked" ||
+                pendingDelivery ||
+                unconfirmedCreate
+              }
+            >
+              Удалить черновик
+            </PaperButton>
+          ) : null}
           <PaperButton onClick={() => void closeEditor()} disabled={saving}>
             Отмена
           </PaperButton>
@@ -719,13 +729,7 @@ export function ClientEditorDrawer({
       ) : null}
       {persistNewClientDraft && client === null && open ? (
         <section className={styles["client-editor-draft"]} aria-label="Локальный черновик">
-          {offlineStorage?.status === "unlocked" ? (
-            <p role="status">
-              {draftSaving
-                ? "Сохраняем черновик на устройстве…"
-                : "Черновик хранится на этом устройстве и не отправляется автоматически."}
-            </p>
-          ) : offlineStorage?.status === "error" ? (
+          {offlineStorage?.status === "unlocked" ? null : offlineStorage?.status === "error" ? (
             <p role="alert">
               Локальное хранилище недоступно. Черновик на этом устройстве не сохранён.
             </p>
@@ -757,21 +761,6 @@ export function ClientEditorDrawer({
               ) : null}
             </div>
           ) : null}
-          {draftPresent ? (
-            <PaperButton
-              variant="danger"
-              onClick={() => void removeDraft()}
-              disabled={
-                draftSaving ||
-                draftRemoving ||
-                offlineStorage?.status !== "unlocked" ||
-                pendingDelivery ||
-                unconfirmedCreate
-              }
-            >
-              Удалить черновик
-            </PaperButton>
-          ) : null}
         </section>
       ) : null}
       {validation ? (
@@ -794,7 +783,7 @@ export function ClientEditorDrawer({
         }}
       >
         <fieldset
-          className={styles["client-editor-form"]}
+          className={recordStyles.formFields}
           disabled={
             loading ||
             saving ||
@@ -806,10 +795,10 @@ export function ClientEditorDrawer({
             !vaultAccessAllowed
           }
         >
-          <div className={styles["client-editor-field"]}>
+          <div className={recordStyles.field}>
             <span>
               Фамилия
-              <span className={styles["field-required"]} aria-hidden="true">
+              <span className={recordStyles.required} aria-hidden="true">
                 *
               </span>
             </span>
@@ -822,10 +811,10 @@ export function ClientEditorDrawer({
               onChange={(event) => update("lastName", event.target.value)}
             />
           </div>
-          <div className={styles["client-editor-field"]}>
+          <div className={recordStyles.field}>
             <span>
               Имя
-              <span className={styles["field-required"]} aria-hidden="true">
+              <span className={recordStyles.required} aria-hidden="true">
                 *
               </span>
             </span>
@@ -838,7 +827,7 @@ export function ClientEditorDrawer({
               onChange={(event) => update("firstName", event.target.value)}
             />
           </div>
-          <div className={styles["client-editor-field"]}>
+          <div className={recordStyles.field}>
             <span>Отчество</span>
             <PaperInput
               aria-label="Отчество"
@@ -846,7 +835,7 @@ export function ClientEditorDrawer({
               onChange={(event) => update("middleName", event.target.value)}
             />
           </div>
-          <div className={styles["client-editor-field"]}>
+          <div className={recordStyles.field}>
             <span>Дата рождения</span>
             <DateInput
               aria-label="Дата рождения"
@@ -855,10 +844,10 @@ export function ClientEditorDrawer({
               onChange={(value) => update("birthdate", value)}
             />
           </div>
-          <div className={styles["client-editor-field"]}>
+          <div className={recordStyles.field}>
             <span>
               Источник
-              <span className={styles["field-required"]} aria-hidden="true">
+              <span className={recordStyles.required} aria-hidden="true">
                 *
               </span>
             </span>
@@ -893,10 +882,10 @@ export function ClientEditorDrawer({
               );
               return (
                 <div className={styles["client-editor-contact"]} key={contact.id}>
-                  <div className={styles["client-editor-field"]}>
+                  <div className={recordStyles.field}>
                     <span>
                       Вид контакта
-                      <span className={styles["field-required"]} aria-hidden="true">
+                      <span className={recordStyles.required} aria-hidden="true">
                         *
                       </span>
                     </span>
@@ -910,10 +899,10 @@ export function ClientEditorDrawer({
                       onValueChange={(kindId) => updateContact(index, { kindId })}
                     />
                   </div>
-                  <div className={styles["client-editor-field"]}>
+                  <div className={recordStyles.field}>
                     <span>
                       Значение
-                      <span className={styles["field-required"]} aria-hidden="true">
+                      <span className={recordStyles.required} aria-hidden="true">
                         *
                       </span>
                     </span>
@@ -933,7 +922,7 @@ export function ClientEditorDrawer({
                       onChange={(event) => updateContact(index, { value: event.target.value })}
                     />
                   </div>
-                  <div className={styles["client-editor-field"]}>
+                  <div className={recordStyles.field}>
                     <span>Комментарий</span>
                     <PaperInput
                       aria-label={`Комментарий контакта ${index + 1}`}

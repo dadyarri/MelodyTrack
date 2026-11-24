@@ -67,6 +67,66 @@ const phoneContacts: DirectoryClient["contacts"] = [
 ];
 
 describe("client editor", () => {
+  it("keeps draft controls and input focus stable while autosaving", async () => {
+    let finishSave: (() => void) | undefined;
+    const put = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    offlineStorageMock.value = {
+      staffId: "staff",
+      status: "unlocked",
+      get: vi.fn().mockResolvedValue(undefined),
+      put,
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    render(
+      <ClientEditorDrawer
+        open
+        client={null}
+        sourceOptions={sources}
+        contactKinds={kinds}
+        persistNewClientDraft
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    const remove = screen.getByRole("button", { name: "Удалить черновик" });
+    expect(remove.closest("footer")).not.toBeNull();
+    expect(
+      screen.queryByText("Черновик хранится на этом устройстве и не отправляется автоматически."),
+    ).toBeNull();
+    expect(remove).toHaveProperty("disabled", true);
+    const firstName = screen.getByLabelText("Имя");
+    await waitFor(() => expect(firstName).toHaveProperty("disabled", false));
+    firstName.focus();
+
+    fireEvent.change(firstName, { target: { value: "Анна" } });
+
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(document.activeElement).toBe(firstName);
+    expect(screen.getByRole("button", { name: "Удалить черновик" })).toBe(remove);
+
+    if (!finishSave) throw new Error("Draft save did not start");
+    finishSave();
+
+    await waitFor(() => expect(remove).toHaveProperty("disabled", false));
+    expect(document.activeElement).toBe(firstName);
+    expect(screen.getByRole("button", { name: "Удалить черновик" })).toBe(remove);
+    expect(remove).toHaveProperty("disabled", false);
+
+    fireEvent.change(firstName, { target: { value: "Анна-Мария" } });
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(remove).toHaveProperty("disabled", false);
+
+    finishSave();
+
+    expect(remove).toHaveProperty("disabled", false);
+  });
+
   it("saves an edited client without waiting for new-client draft restoration", async () => {
     const onSave = vi.fn();
     const get = vi.fn();

@@ -64,7 +64,13 @@ describe("rewrite API generation command", () => {
     const { status, calls } = invoke();
     expect(status).toBe(0);
     expect(calls[0]).toEqual(["tool", "restore", "--tool-manifest", "dotnet-tools.json"]);
-    expect(calls[1]).toEqual(["build", "MelodyTrack.Rewrite.slnx", "--verbosity", "minimal"]);
+    expect(calls[1]).toEqual([
+      "build",
+      "MelodyTrack.Rewrite.slnx",
+      "--verbosity",
+      "minimal",
+      "-bl:.artifacts/api-client-{}.binlog",
+    ]);
     const generate = calls[2];
     if (!generate) throw new Error("Missing generation command");
     expect(generate.slice(0, 2)).toEqual(["kiota", "generate"]);
@@ -90,6 +96,7 @@ describe("rewrite API generation command", () => {
       "/api/clients/options",
       "/api/clients/{clientId}",
       "/api/clients/{clientId}/**",
+      "/api/catalogues/**",
       "/api/changes/events",
     ]);
     expect(calls[3]).toEqual(["normalize"]);

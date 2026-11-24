@@ -45,6 +45,46 @@
   color: var(--color-text);
 }
 
+.catalogueTrigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catalogueTrigger:hover {
+  background: var(--color-soft);
+  color: var(--color-text);
+}
+
+.catalogueTrigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.catalogueChevron {
+  display: flex;
+  margin-left: auto;
+}
+
+.catalogueTrigger[data-panel-open] .catalogueChevron {
+  transform: rotate(180deg);
+}
+
+.catalogueLinks {
+  padding-left: 16px;
+}
+
 .workspaceSidebar .workspaceNavigation {
   min-height: 0;
   margin-top: 32px;
@@ -270,6 +310,16 @@
 .workspaceLayoutCollapsed .workspaceSidebar .workspaceNavigation a {
   justify-content: center;
   padding-inline: 0;
+}
+
+.workspaceLayoutCollapsed .workspaceSidebar .catalogueTrigger {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.workspaceLayoutCollapsed .workspaceSidebar .catalogueChevron,
+.workspaceLayoutCollapsed .workspaceSidebar .catalogueLinks {
+  display: none;
 }
 
 .workspaceLayoutCollapsed .workspaceVersionFooter {

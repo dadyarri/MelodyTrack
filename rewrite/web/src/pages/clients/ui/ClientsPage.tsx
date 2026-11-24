@@ -34,6 +34,7 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
+import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
   cardCacheKey,
   directoryCacheKey,
@@ -128,7 +129,7 @@ function QuickActions({
   const phoneHref = phone && contactHref(phone);
   const emailHref = email && contactHref(email);
   return (
-    <div className={styles["directory-quick-actions"]}>
+    <div className={recordStyles.rowActions}>
       <button
         type="button"
         aria-label={`Открыть карточку: ${clientName(client)}`}
@@ -1090,10 +1091,10 @@ function ClientDirectory() {
 
   return (
     <div
-      className={`${styles["workspace-page"]} ${styles["directory-page"]}`}
+      className={`${recordStyles.page} ${styles["directory-page"]}`}
       data-guide-target="client-directory"
     >
-      <div className={styles["page-heading"]}>
+      <div className={recordStyles.heading}>
         <h1>Клиенты</h1>
         {canWrite ? (
           <PaperTooltip

@@ -41,6 +41,8 @@ public closed record CatalogueError(string Code) : DomainError(Code)
     public sealed record PriceInPast() : CatalogueError("catalogue.price_in_past");
     public sealed record DuplicatePriceDate() : CatalogueError("catalogue.duplicate_price_date");
     public sealed record SoleCourseTeacher() : CatalogueError("catalogue.sole_course_teacher");
+    public sealed record SourceInUse() : CatalogueError("catalogue.source_in_use");
+    public sealed record ContactKindInUse() : CatalogueError("catalogue.contact_kind_in_use");
 }
 
 public closed record ClientError(string Code) : DomainError(Code)

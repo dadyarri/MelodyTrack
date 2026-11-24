@@ -412,6 +412,66 @@ export interface ClientNotesPutRequest extends AdditionalDataHolder, Parsable {
      */
     notes?: string | null | undefined;
 }
+export interface ClientSourceEntry extends AdditionalDataHolder, Parsable {
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isUsed property
+     */
+    isUsed?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
+    /**
+     * The format property
+     */
+    format?: string | null | undefined;
+    /**
+     * The hasBeenUsed property
+     */
+    hasBeenUsed?: boolean | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface ContactKindExpectedState extends AdditionalDataHolder, Parsable {
+    /**
+     * The format property
+     */
+    format?: string | null | undefined;
+    /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface ContactKindStateRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+}
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
@@ -613,6 +673,92 @@ export function createClientNotesPutRequestFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientSourceEntry}
+ */
+// @ts-ignore
+export function createClientSourceEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientSourceEntry;
+}
+export interface CreateClientSourceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ContactKindEntry}
+ */
+// @ts-ignore
+export function createContactKindEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoContactKindEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ContactKindExpectedState}
+ */
+// @ts-ignore
+export function createContactKindExpectedStateFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoContactKindExpectedState;
+}
+export interface CreateContactKindRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The format property
+     */
+    format?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ContactKindStateRequest}
+ */
+// @ts-ignore
+export function createContactKindStateRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoContactKindStateRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateClientSourceRequest}
+ */
+// @ts-ignore
+export function createCreateClientSourceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateClientSourceRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateContactKindRequest}
+ */
+// @ts-ignore
+export function createCreateContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateContactKindRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CurrentReleaseResponse}
  */
 // @ts-ignore
@@ -627,6 +773,24 @@ export function createCurrentReleaseResponseFromDiscriminatorValue(parseNode: Pa
 // @ts-ignore
 export function createCurrentStaffResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCurrentStaffResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {DeleteClientSourceRequest}
+ */
+// @ts-ignore
+export function createDeleteClientSourceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoDeleteClientSourceRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {DeleteContactKindRequest}
+ */
+// @ts-ignore
+export function createDeleteContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoDeleteContactKindRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -790,6 +954,24 @@ export function createStaffRegistrationInvitationResponseFromDiscriminatorValue(
 export function createStaffRegistrationRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoStaffRegistrationRequest;
 }
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {UpdateClientSourceRequest}
+ */
+// @ts-ignore
+export function createUpdateClientSourceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoUpdateClientSourceRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {UpdateContactKindRequest}
+ */
+// @ts-ignore
+export function createUpdateContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoUpdateContactKindRequest;
+}
 export interface CurrentReleaseResponse extends AdditionalDataHolder, Parsable {
     /**
      * The codename property
@@ -821,6 +1003,26 @@ export interface CurrentStaffResponse extends AdditionalDataHolder, Parsable {
      * The staffId property
      */
     staffId?: Guid | null | undefined;
+}
+export interface DeleteClientSourceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+}
+export interface DeleteContactKindRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedState property
+     */
+    expectedState?: ContactKindExpectedState | null | undefined;
 }
 /**
  * The deserialization information for the current model
@@ -1135,6 +1337,86 @@ export function deserializeIntoClientNotesPutRequest(clientNotesPutRequest: Part
 }
 /**
  * The deserialization information for the current model
+ * @param ClientSourceEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientSourceEntry(clientSourceEntry: Partial<ClientSourceEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "id": n => { clientSourceEntry.id = n.getGuidValue(); },
+        "isUsed": n => { clientSourceEntry.isUsed = n.getBooleanValue(); },
+        "name": n => { clientSourceEntry.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ContactKindEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoContactKindEntry(contactKindEntry: Partial<ContactKindEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "format": n => { contactKindEntry.format = n.getStringValue(); },
+        "hasBeenUsed": n => { contactKindEntry.hasBeenUsed = n.getBooleanValue(); },
+        "id": n => { contactKindEntry.id = n.getGuidValue(); },
+        "isArchived": n => { contactKindEntry.isArchived = n.getBooleanValue(); },
+        "name": n => { contactKindEntry.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ContactKindExpectedState The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoContactKindExpectedState(contactKindExpectedState: Partial<ContactKindExpectedState> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "format": n => { contactKindExpectedState.format = n.getStringValue(); },
+        "isArchived": n => { contactKindExpectedState.isArchived = n.getBooleanValue(); },
+        "name": n => { contactKindExpectedState.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ContactKindStateRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoContactKindStateRequest(contactKindStateRequest: Partial<ContactKindStateRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { contactKindStateRequest.commandId = n.getGuidValue(); },
+        "expectedIsArchived": n => { contactKindStateRequest.expectedIsArchived = n.getBooleanValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreateClientSourceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateClientSourceRequest(createClientSourceRequest: Partial<CreateClientSourceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createClientSourceRequest.commandId = n.getGuidValue(); },
+        "id": n => { createClientSourceRequest.id = n.getGuidValue(); },
+        "name": n => { createClientSourceRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreateContactKindRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateContactKindRequest(createContactKindRequest: Partial<CreateContactKindRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createContactKindRequest.commandId = n.getGuidValue(); },
+        "format": n => { createContactKindRequest.format = n.getStringValue(); },
+        "id": n => { createContactKindRequest.id = n.getGuidValue(); },
+        "name": n => { createContactKindRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CurrentReleaseResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1158,6 +1440,30 @@ export function deserializeIntoCurrentStaffResponse(currentStaffResponse: Partia
         "permissions": n => { currentStaffResponse.permissions = n.getCollectionOfObjectValues<StaffPermissionResponse>(createStaffPermissionResponseFromDiscriminatorValue); },
         "role": n => { currentStaffResponse.role = n.getStringValue(); },
         "staffId": n => { currentStaffResponse.staffId = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param DeleteClientSourceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoDeleteClientSourceRequest(deleteClientSourceRequest: Partial<DeleteClientSourceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { deleteClientSourceRequest.commandId = n.getGuidValue(); },
+        "expectedName": n => { deleteClientSourceRequest.expectedName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param DeleteContactKindRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoDeleteContactKindRequest(deleteContactKindRequest: Partial<DeleteContactKindRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { deleteContactKindRequest.commandId = n.getGuidValue(); },
+        "expectedState": n => { deleteContactKindRequest.expectedState = n.getObjectValue<ContactKindExpectedState>(createContactKindExpectedStateFromDiscriminatorValue); },
     }
 }
 /**
@@ -1393,6 +1699,33 @@ export function deserializeIntoStaffRegistrationRequest(staffRegistrationRequest
         "login": n => { staffRegistrationRequest.login = n.getStringValue(); },
         "password": n => { staffRegistrationRequest.password = n.getStringValue(); },
         "secondFactor": n => { staffRegistrationRequest.secondFactor = n.getBooleanValue() ?? false; },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param UpdateClientSourceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoUpdateClientSourceRequest(updateClientSourceRequest: Partial<UpdateClientSourceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { updateClientSourceRequest.commandId = n.getGuidValue(); },
+        "expectedName": n => { updateClientSourceRequest.expectedName = n.getStringValue(); },
+        "name": n => { updateClientSourceRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param UpdateContactKindRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoUpdateContactKindRequest(updateContactKindRequest: Partial<UpdateContactKindRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { updateContactKindRequest.commandId = n.getGuidValue(); },
+        "expectedState": n => { updateContactKindRequest.expectedState = n.getObjectValue<ContactKindExpectedState>(createContactKindExpectedStateFromDiscriminatorValue); },
+        "format": n => { updateContactKindRequest.format = n.getStringValue(); },
+        "name": n => { updateContactKindRequest.name = n.getStringValue(); },
     }
 }
 export interface JsonElement extends AdditionalDataHolder, Parsable {
@@ -1828,6 +2161,92 @@ export function serializeClientNotesPutRequest(writer: SerializationWriter, clie
 }
 /**
  * Serializes information the current object
+ * @param ClientSourceEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientSourceEntry(writer: SerializationWriter, clientSourceEntry: Partial<ClientSourceEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientSourceEntry || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("id", clientSourceEntry.id);
+    writer.writeBooleanValue("isUsed", clientSourceEntry.isUsed);
+    writer.writeStringValue("name", clientSourceEntry.name);
+    writer.writeAdditionalData(clientSourceEntry.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ContactKindEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeContactKindEntry(writer: SerializationWriter, contactKindEntry: Partial<ContactKindEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!contactKindEntry || isSerializingDerivedType) { return; }
+    writer.writeStringValue("format", contactKindEntry.format);
+    writer.writeBooleanValue("hasBeenUsed", contactKindEntry.hasBeenUsed);
+    writer.writeGuidValue("id", contactKindEntry.id);
+    writer.writeBooleanValue("isArchived", contactKindEntry.isArchived);
+    writer.writeStringValue("name", contactKindEntry.name);
+    writer.writeAdditionalData(contactKindEntry.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ContactKindExpectedState The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeContactKindExpectedState(writer: SerializationWriter, contactKindExpectedState: Partial<ContactKindExpectedState> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!contactKindExpectedState || isSerializingDerivedType) { return; }
+    writer.writeStringValue("format", contactKindExpectedState.format);
+    writer.writeBooleanValue("isArchived", contactKindExpectedState.isArchived);
+    writer.writeStringValue("name", contactKindExpectedState.name);
+    writer.writeAdditionalData(contactKindExpectedState.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ContactKindStateRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeContactKindStateRequest(writer: SerializationWriter, contactKindStateRequest: Partial<ContactKindStateRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!contactKindStateRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", contactKindStateRequest.commandId);
+    writer.writeBooleanValue("expectedIsArchived", contactKindStateRequest.expectedIsArchived);
+    writer.writeAdditionalData(contactKindStateRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CreateClientSourceRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateClientSourceRequest(writer: SerializationWriter, createClientSourceRequest: Partial<CreateClientSourceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createClientSourceRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createClientSourceRequest.commandId);
+    writer.writeGuidValue("id", createClientSourceRequest.id);
+    writer.writeStringValue("name", createClientSourceRequest.name);
+    writer.writeAdditionalData(createClientSourceRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CreateContactKindRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateContactKindRequest(writer: SerializationWriter, createContactKindRequest: Partial<CreateContactKindRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createContactKindRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createContactKindRequest.commandId);
+    writer.writeStringValue("format", createContactKindRequest.format);
+    writer.writeGuidValue("id", createContactKindRequest.id);
+    writer.writeStringValue("name", createContactKindRequest.name);
+    writer.writeAdditionalData(createContactKindRequest.additionalData);
+}
+/**
+ * Serializes information the current object
  * @param CurrentReleaseResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -1854,6 +2273,32 @@ export function serializeCurrentStaffResponse(writer: SerializationWriter, curre
     writer.writeStringValue("role", currentStaffResponse.role);
     writer.writeGuidValue("staffId", currentStaffResponse.staffId);
     writer.writeAdditionalData(currentStaffResponse.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param DeleteClientSourceRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeDeleteClientSourceRequest(writer: SerializationWriter, deleteClientSourceRequest: Partial<DeleteClientSourceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!deleteClientSourceRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", deleteClientSourceRequest.commandId);
+    writer.writeStringValue("expectedName", deleteClientSourceRequest.expectedName);
+    writer.writeAdditionalData(deleteClientSourceRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param DeleteContactKindRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeDeleteContactKindRequest(writer: SerializationWriter, deleteContactKindRequest: Partial<DeleteContactKindRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!deleteContactKindRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", deleteContactKindRequest.commandId);
+    writer.writeObjectValue<ContactKindExpectedState>("expectedState", deleteContactKindRequest.expectedState, serializeContactKindExpectedState);
+    writer.writeAdditionalData(deleteContactKindRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2108,6 +2553,35 @@ export function serializeStaffRegistrationRequest(writer: SerializationWriter, s
     writer.writeBooleanValue("secondFactor", staffRegistrationRequest.secondFactor ?? false);
     writer.writeAdditionalData(staffRegistrationRequest.additionalData);
 }
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param UpdateClientSourceRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeUpdateClientSourceRequest(writer: SerializationWriter, updateClientSourceRequest: Partial<UpdateClientSourceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!updateClientSourceRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", updateClientSourceRequest.commandId);
+    writer.writeStringValue("expectedName", updateClientSourceRequest.expectedName);
+    writer.writeStringValue("name", updateClientSourceRequest.name);
+    writer.writeAdditionalData(updateClientSourceRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param UpdateContactKindRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeUpdateContactKindRequest(writer: SerializationWriter, updateContactKindRequest: Partial<UpdateContactKindRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!updateContactKindRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", updateContactKindRequest.commandId);
+    writer.writeObjectValue<ContactKindExpectedState>("expectedState", updateContactKindRequest.expectedState, serializeContactKindExpectedState);
+    writer.writeStringValue("format", updateContactKindRequest.format);
+    writer.writeStringValue("name", updateContactKindRequest.name);
+    writer.writeAdditionalData(updateContactKindRequest.additionalData);
+}
 export interface StaffCredentialResponse extends AdditionalDataHolder, Parsable {
     /**
      * The accessToken property
@@ -2265,6 +2739,38 @@ export interface StaffRegistrationRequest extends AdditionalDataHolder, Parsable
      * The secondFactor property
      */
     secondFactor?: boolean | null | undefined;
+}
+export interface UpdateClientSourceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedState property
+     */
+    expectedState?: ContactKindExpectedState | null | undefined;
+    /**
+     * The format property
+     */
+    format?: string | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
 }
 /* tslint:enable */
 /* eslint-enable */

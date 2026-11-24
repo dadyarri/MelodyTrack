@@ -4,6 +4,8 @@
 // @ts-ignore
 import { AuthRequestBuilderNavigationMetadata, type AuthRequestBuilder } from './auth/index.js';
 // @ts-ignore
+import { CataloguesRequestBuilderNavigationMetadata, type CataloguesRequestBuilder } from './catalogues/index.js';
+// @ts-ignore
 import { ChangesRequestBuilderNavigationMetadata, type ChangesRequestBuilder } from './changes/index.js';
 // @ts-ignore
 import { ClientsRequestBuilderNavigationMetadata, ClientsRequestBuilderRequestsMetadata, type ClientsRequestBuilder } from './clients/index.js';
@@ -20,6 +22,10 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      * The auth property
      */
     get auth(): AuthRequestBuilder;
+    /**
+     * The catalogues property
+     */
+    get catalogues(): CataloguesRequestBuilder;
     /**
      * The changes property
      */
@@ -43,6 +49,9 @@ export const ApiRequestBuilderUriTemplate = "{+baseurl}/api";
 export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
     auth: {
         navigationMetadata: AuthRequestBuilderNavigationMetadata,
+    },
+    catalogues: {
+        navigationMetadata: CataloguesRequestBuilderNavigationMetadata,
     },
     changes: {
         navigationMetadata: ChangesRequestBuilderNavigationMetadata,

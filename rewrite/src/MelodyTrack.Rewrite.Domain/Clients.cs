@@ -27,7 +27,9 @@ public sealed record ClientSource
 
     public ClientSourceId Id { get; }
 
-    public string Name { get; }
+    public string Name { get; internal init; }
+
+    internal ClientSource Rename(string name) => this with { Name = name };
 }
 
 public enum ContactFormat { Phone, Email, Link }
@@ -43,6 +45,8 @@ public sealed record ContactKind
     public ContactFormat Format { get; internal init; }
 
     public bool IsArchived { get; internal init; }
+
+    public bool HasBeenUsed { get; internal init; }
 }
 
 public sealed record ClientContact

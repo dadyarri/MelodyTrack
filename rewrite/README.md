@@ -6,6 +6,10 @@
 
 Solution: [MelodyTrack.Rewrite.slnx](MelodyTrack.Rewrite.slnx). SDK зафиксирован в `global.json`: `11.0.100-rc.3.26522.148`, целевая платформа — `net11.0`. `Directory.Solution.targets` отделяет сборку от родительского шага генерации старого frontend. Источники NuGet наследуются из корневого `nuget.config`, версии управляются локальным CPM.
 
+Управление источниками клиентов и видами контактов описано в
+[контракте справочников](docs/client-catalogues.md). Проверки текущих изменений
+и ограничения перечислены в [снимке задачи](docs/development/current-task.md).
+
 | Проект | Назначение |
 | --- | --- |
 | `src/MelodyTrack.Rewrite.Domain` | Чистые предметные модели, ограничения и расчёты |

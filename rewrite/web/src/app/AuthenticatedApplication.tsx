@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { useStaffSession } from "@/entities/session";
+import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/live-data";
 import type { Appearance } from "@/shared/lib/appearance";
@@ -12,6 +13,9 @@ const ClientsPage = lazy(() =>
 );
 const WorkspacePage = lazy(() =>
   import("@/pages/workspace").then((module) => ({ default: module.WorkspacePage })),
+);
+const CataloguesPage = lazy(() =>
+  import("@/pages/catalogues").then((module) => ({ default: module.CataloguesPage })),
 );
 
 export default function AuthenticatedApplication(props: {
@@ -34,38 +38,43 @@ export default function AuthenticatedApplication(props: {
     };
   }, [status, request, synchronizeIdentity]);
   return (
-    <EmployeeTrainingProvider
-      key={props.staffId}
-      staffId={props.staffId}
-      canUseClientDirectory={
-        staff?.permissions.some(
-          (permission) => permission.permission === "clientsRead" && permission.allowed,
-        ) === true
-      }
-    >
-      <Suspense
-        fallback={
-          <div className={styles.loading} role="status">
-            Загрузка…
-          </div>
+    <CatalogueOfflineProvider key={props.staffId}>
+      <EmployeeTrainingProvider
+        key={props.staffId}
+        staffId={props.staffId}
+        canUseClientDirectory={
+          staff?.permissions.some(
+            (permission) => permission.permission === "clientsRead" && permission.allowed,
+          ) === true
         }
+        canManageCatalogues={staff?.role === "superuser"}
       >
-        <Routes>
-          <Route
-            element={
-              <AppShell
-                appearance={props.appearance}
-                onToggleAppearance={props.onToggleAppearance}
-              />
-            }
-          >
-            <Route path="/workspace" element={<WorkspacePage />} />
-            <Route path="/clients" element={<ClientsPage />} />
-            <Route path="/learning" element={<Navigate to="/workspace" replace />} />
-            <Route path="*" element={<Navigate to="/workspace" replace />} />
-          </Route>
-        </Routes>
-      </Suspense>
-    </EmployeeTrainingProvider>
+        <Suspense
+          fallback={
+            <div className={styles.loading} role="status">
+              Загрузка…
+            </div>
+          }
+        >
+          <Routes>
+            <Route
+              element={
+                <AppShell
+                  appearance={props.appearance}
+                  onToggleAppearance={props.onToggleAppearance}
+                />
+              }
+            >
+              <Route path="/workspace" element={<WorkspacePage />} />
+              <Route path="/clients" element={<ClientsPage />} />
+              <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
+              <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
+              <Route path="/learning" element={<Navigate to="/workspace" replace />} />
+              <Route path="*" element={<Navigate to="/workspace" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </EmployeeTrainingProvider>
+    </CatalogueOfflineProvider>
   );
 }

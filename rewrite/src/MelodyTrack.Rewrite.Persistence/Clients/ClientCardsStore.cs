@@ -32,12 +32,12 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
         var replay = await ReadCommandAsync(transaction, commandId, authorId, clientId, "create", requestFingerprint, cancellationToken);
         if (replay.IsFailure) return replay.Error;
         if (replay.Value is { } prior) return new ClientCardCommandResult(prior.Client!, prior.HasDuplicateContacts);
-        var valid = await ValidateInputsAsync(transaction, clientId, values, [], cancellationToken);
-        if (valid.IsFailure) return valid.Error;
         await LockAsync(transaction, "client:" + clientId.Value.ToString("N"), cancellationToken);
         var exists = await transaction.Query("SELECT EXISTS(SELECT 1 FROM public.clients WHERE id=@id)")
             .WithParameter("id", clientId.Value).GetSingleAsync<bool>(cancellationToken);
         if (exists) return ErrorList.Single(new ModelError.InvalidState(), "clientId");
+        var valid = await ValidateInputsAsync(transaction, clientId, values, [], cancellationToken);
+        if (valid.IsFailure) return valid.Error;
         await transaction.Query("""
             INSERT INTO public.clients(id, first_name, last_name, middle_name, birthdate, source_id, created_at)
             VALUES (@id, @first, @last, @middle, @birthdate, @source, @createdAt)
@@ -131,12 +131,16 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
     private async Task<UnitResult<ErrorList>> ValidateInputsAsync(DatabaseTransaction tx, ClientId clientId,
         ClientCardValues values, IReadOnlyList<ClientCardContact> existing, CancellationToken token)
     {
-        var source = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.client_sources WHERE id=@id)")
-            .WithParameter("id", values.SourceId).GetSingleAsync<bool>(token);
-        if (!source) return ErrorList.Single(new ModelError.InvalidValue(), "sourceId");
+        var source = await tx.Query("SELECT id FROM public.client_sources WHERE id=@id FOR KEY SHARE")
+            .WithParameter("id", values.SourceId).GetSingleOrDefaultAsync<Guid?>(token);
+        if (source is null) return ErrorList.Single(new ModelError.InvalidValue(), "sourceId");
         var ids = values.Contacts.Select(item => item.Id).ToArray();
         if (ids.Distinct().Count() != ids.Length || ids.Any(id => id == Guid.Empty))
             return ErrorList.Single(new ClientError.DuplicateContact(), "contacts");
+        var kindIds = values.Contacts.Select(item => item.KindId).Distinct().Order().ToArray();
+        if (kindIds.Length > 0)
+            await tx.Query("SELECT id FROM public.contact_kinds WHERE id=ANY(@ids) ORDER BY id FOR UPDATE")
+                .WithParameter("ids", kindIds).GetAllAsync<Guid>(token);
         foreach (var id in ids.Order()) await LockAsync(tx, "contact:" + id.ToString("N"), token);
         foreach (var contact in values.Contacts)
         {

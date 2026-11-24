@@ -33,6 +33,7 @@ export type OfflineStorageContextValue = State & {
     id: string,
     value: unknown,
     kind: "pending" | "cache" | "applied" | "conflict",
+    options?: { pinned?: boolean },
   ): Promise<void>;
   remove(id: string): Promise<void>;
   revokeClientAccess(): Promise<void>;
@@ -218,10 +219,21 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
     [active, state.staffId, accessEpoch],
   );
   const put = useCallback(
-    async (id: string, value: unknown, kind: "pending" | "cache" | "applied" | "conflict") => {
+    async (
+      id: string,
+      value: unknown,
+      kind: "pending" | "cache" | "applied" | "conflict",
+      options?: { pinned?: boolean },
+    ) => {
       const current = active(state.staffId, accessEpoch);
       const epoch = generation.current;
-      await current.put({ id, value, kind, ...(kind === "applied" ? { sentAt: Date.now() } : {}) });
+      await current.put({
+        id,
+        value,
+        kind,
+        ...(options?.pinned === true ? { pinned: true } : {}),
+        ...(kind === "applied" ? { sentAt: Date.now() } : {}),
+      });
       if (epoch !== generation.current) throw new DOMException("Account changed", "AbortError");
     },
     [active, state.staffId, accessEpoch],

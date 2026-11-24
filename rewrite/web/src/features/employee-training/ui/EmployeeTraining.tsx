@@ -10,7 +10,7 @@ interface TourStep {
   title: string;
   text: string;
   selector: string;
-  page?: "clients";
+  page?: "clients" | "client-sources" | "contact-kinds";
 }
 
 const shellSteps: TourStep[] = [
@@ -127,6 +127,129 @@ const clientSteps: TourStep[] = [
   },
 ];
 
+const catalogueSteps: TourStep[] = [
+  {
+    title: "Источники клиентов",
+    text: "В источниках хранится канал, через который клиент пришёл в компанию. Ссылка на уже используемый источник сохраняется за карточками.",
+    selector: '[data-guide-target="catalogue-page"] h1',
+    page: "client-sources",
+  },
+  {
+    title: "Название источника",
+    text: "Название показывается в карточке клиента при выборе источника.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="name"]',
+    page: "client-sources",
+  },
+  {
+    title: "Действия с источником",
+    text: "В строке можно изменить название или удалить источник, если он ещё не связан с клиентами.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="actions"]',
+    page: "client-sources",
+  },
+  {
+    title: "Добавить источник",
+    text: "Открывает форму создания источника клиента.",
+    selector: '[data-guide-target="catalogue-create"]',
+    page: "client-sources",
+  },
+  {
+    title: "Изменить источник",
+    text: "Карандаш открывает форму изменения названия источника.",
+    selector: '[data-guide-action="edit"]',
+    page: "client-sources",
+  },
+  {
+    title: "Удалить источник",
+    text: "Удаление доступно только пока источник не связан с клиентами.",
+    selector: '[data-guide-action="delete"]',
+    page: "client-sources",
+  },
+  {
+    title: "Обновить источники",
+    text: "Повторно загружает актуальный список с сервера.",
+    selector: '[data-guide-target="catalogue-refresh"]',
+    page: "client-sources",
+  },
+  {
+    title: "Помощь по источникам",
+    text: "Открывает текстовую инструкцию по полям и действиям на странице.",
+    selector: '[data-guide-target="catalogue-help"]',
+    page: "client-sources",
+  },
+  {
+    title: "Виды контактов",
+    text: "Здесь задаются названия и форматы контактов, которые можно добавить в карточку клиента.",
+    selector: '[data-guide-target="catalogue-page"] h1',
+    page: "contact-kinds",
+  },
+  {
+    title: "Название вида контакта",
+    text: "Название описывает тип значения: например, личный телефон или рабочая почта.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="name"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Формат значения",
+    text: "Формат определяет допустимое значение: телефон, электронная почта или ссылка. После использования формат зафиксирован.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="format"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Состояние вида контакта",
+    text: "Архивный вид нельзя выбрать для нового контакта, но он остаётся в существующих карточках.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="state"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Действия с видом контакта",
+    text: "Здесь можно изменить название, архивировать или восстановить вид. Удаление доступно только для неиспользованных записей.",
+    selector: '[data-guide-target="catalogue-table"] [data-column="actions"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Добавить вид контакта",
+    text: "Открывает форму создания вида и выбора формата значения.",
+    selector: '[data-guide-target="catalogue-create"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Изменить вид контакта",
+    text: "Карандаш открывает форму изменения. Для использованной записи доступно только изменение названия.",
+    selector: '[data-guide-action="edit"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Архивировать вид контакта",
+    text: "Убирает вид из выбора при создании новых контактов, сохраняя существующие контакты.",
+    selector: '[data-guide-action="archive"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Восстановить вид контакта",
+    text: "Возвращает архивный вид в список доступных при создании контакта.",
+    selector: '[data-guide-action="restore"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Удалить вид контакта",
+    text: "Удаление доступно только до первого использования вида.",
+    selector: '[data-guide-action="delete"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Обновить виды контактов",
+    text: "Повторно загружает актуальный список с сервера.",
+    selector: '[data-guide-target="catalogue-refresh"]',
+    page: "contact-kinds",
+  },
+  {
+    title: "Помощь по видам контактов",
+    text: "Открывает текстовую инструкцию по полям и действиям на странице.",
+    selector: '[data-guide-target="catalogue-help"]',
+    page: "contact-kinds",
+  },
+];
+
 interface TrainingContextValue {
   progress: TrainingProgress | null;
   ready: boolean;
@@ -134,6 +257,7 @@ interface TrainingContextValue {
   storageAvailable: boolean;
   openGuide: () => void;
   openClientGuide: () => void;
+  openCatalogueGuide: (page: "client-sources" | "contact-kinds") => void;
 }
 
 const TrainingContext = createContext<TrainingContextValue | null>(null);
@@ -148,14 +272,21 @@ export function useEmployeeTraining(): TrainingContextValue {
 export function EmployeeTrainingProvider({
   staffId,
   canUseClientDirectory = false,
+  canManageCatalogues = false,
   children,
 }: {
   staffId: string;
   canUseClientDirectory?: boolean;
+  canManageCatalogues?: boolean;
   children: ReactNode;
 }) {
   return (
-    <AccountTraining key={staffId} staffId={staffId} canUseClientDirectory={canUseClientDirectory}>
+    <AccountTraining
+      key={staffId}
+      staffId={staffId}
+      canUseClientDirectory={canUseClientDirectory}
+      canManageCatalogues={canManageCatalogues}
+    >
       {children}
     </AccountTraining>
   );
@@ -164,10 +295,12 @@ export function EmployeeTrainingProvider({
 function AccountTraining({
   staffId,
   canUseClientDirectory,
+  canManageCatalogues,
   children,
 }: {
   staffId: string;
   canUseClientDirectory: boolean;
+  canManageCatalogues: boolean;
   children: ReactNode;
 }) {
   const [progress, setProgress] = useState<TrainingProgress | null>(null);
@@ -176,7 +309,12 @@ function AccountTraining({
   const [guideOpen, setGuideOpen] = useState(false);
   const [autoPending, setAutoPending] = useState(false);
   const [resolvedClientSteps, setResolvedClientSteps] = useState<TourStep[] | null>(null);
+  const [resolvedCatalogueSteps, setResolvedCatalogueSteps] = useState<TourStep[] | null>(null);
   const [articleOpen, setArticleOpen] = useState(false);
+  const [articlePage, setArticlePage] = useState<"clients" | "catalogues">("clients");
+  const [catalogueArticlePage, setCatalogueArticlePage] = useState<
+    "client-sources" | "contact-kinds"
+  >("client-sources");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [guidePosition, setGuidePosition] = useState<{
@@ -191,9 +329,11 @@ function AccountTraining({
   const navigate = useNavigate();
   const location = useLocation();
   const visibleGuide = guideOpen && progress !== null;
-  const steps = canUseClientDirectory
-    ? [...shellSteps, ...(resolvedClientSteps ?? clientSteps)]
-    : shellSteps;
+  const steps = [
+    ...shellSteps,
+    ...(canUseClientDirectory ? (resolvedClientSteps ?? clientSteps) : []),
+    ...(canManageCatalogues ? (resolvedCatalogueSteps ?? catalogueSteps) : []),
+  ];
   const step = steps[stepIndex];
 
   useErrorNotification(
@@ -273,7 +413,8 @@ function AccountTraining({
 
   useEffect(() => {
     if (!visibleGuide || !step?.page) return;
-    if (location.pathname !== "/clients") navigate("/clients");
+    const path = step.page === "clients" ? "/clients" : `/catalogues/${step.page}`;
+    if (location.pathname !== path) navigate(path);
   }, [visibleGuide, step, location.pathname, navigate]);
 
   useEffect(() => {
@@ -313,6 +454,51 @@ function AccountTraining({
     });
     return () => observer.disconnect();
   }, [visibleGuide, canUseClientDirectory, location.pathname]);
+
+  useEffect(() => {
+    const page = location.pathname.endsWith("/contact-kinds") ? "contact-kinds" : "client-sources";
+    if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
+      setResolvedCatalogueSteps(null);
+      return;
+    }
+    const resolveSteps = () => {
+      const candidates = catalogueSteps.filter((candidate) => candidate.page === page);
+      const nextSteps = candidates.filter((candidate) =>
+        [...document.querySelectorAll<HTMLElement>(candidate.selector)].some((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            style.visibility !== "hidden" &&
+            !element.matches(":disabled, [aria-disabled='true']")
+          );
+        }),
+      );
+      setResolvedCatalogueSteps((previous) => {
+        const otherPage =
+          previous?.filter((candidate) => candidate.page !== page) ??
+          catalogueSteps.filter((candidate) => candidate.page !== page);
+        const resolved = new Set([...otherPage, ...nextSteps]);
+        const merged = catalogueSteps.filter((candidate) => resolved.has(candidate));
+        if (
+          previous?.length === merged.length &&
+          previous.every((candidate, index) => candidate === merged[index])
+        ) {
+          return previous;
+        }
+        return merged;
+      });
+    };
+    resolveSteps();
+    const observer = new MutationObserver(resolveSteps);
+    observer.observe(document.getElementById("main-content") ?? document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+    return () => observer.disconnect();
+  }, [visibleGuide, canManageCatalogues, location.pathname]);
 
   useEffect(() => {
     if (visibleGuide && stepIndex >= steps.length) {
@@ -421,7 +607,15 @@ function AccountTraining({
     active: visibleGuide,
     storageAvailable,
     openGuide,
-    openClientGuide: () => setArticleOpen(true),
+    openClientGuide: () => {
+      setArticlePage("clients");
+      setArticleOpen(true);
+    },
+    openCatalogueGuide: (page) => {
+      setArticlePage("catalogues");
+      setCatalogueArticlePage(page);
+      setArticleOpen(true);
+    },
   };
 
   return (
@@ -502,78 +696,148 @@ function AccountTraining({
         </div>
       )}
       <PaperDialog
-        title="Список клиентов · инструкция"
+        title={
+          articlePage === "clients"
+            ? "Список клиентов · инструкция"
+            : `${catalogueArticlePage === "client-sources" ? "Источники клиентов" : "Виды контактов"} · инструкция`
+        }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
         footer={<PaperButton onClick={() => setArticleOpen(false)}>Закрыть</PaperButton>}
       >
-        <div className={styles.article}>
-          <section>
-            <h3>Поиск и фильтры</h3>
-            <p>
-              Введите части фамилии, имени или отчества в любом порядке. Лишние пробелы и регистр не
-              влияют на поиск, «е» и «ё» равнозначны. Если точных совпадений нет, поиск допускает
-              сначала одну опечатку, затем увеличивает допуск до первого непустого результата в
-              пределах четверти длины введённых слов. В словах короче четырёх букв опечатки не
-              допускаются. Телефоны, почта и другие контакты в поиске не участвуют. Фильтры статуса
-              и источника можно сочетать. После изменения условий список начинается с первой
-              страницы.
-            </p>
-          </section>
-          <section>
-            <h3>Сортировка</h3>
-            <p>
-              Нажмите кнопку со стрелкой в заголовке столбца. Повторное нажатие меняет направление,
-              третье убирает столбец из сортировки. Можно выбрать несколько столбцов: номер у
-              стрелки обозначает приоритет. Смена сортировки возвращает список на первую страницу.
-            </p>
-          </section>
-          <section>
-            <h3>Поля таблицы</h3>
-            <p>
-              ФИО открывает карточку клиента. В статусе метка «Архив» обозначает архивную карточку;
-              у клиентов в работе ячейка пустая. Последняя запись предназначена для последнего
-              посещённого занятия, следующая — для ближайшей предстоящей записи. Баланс предназначен
-              для суммы на счету клиента. Пока занятия и платежи не подключены, эти три поля
-              содержат прочерки. Прочерк не означает нулевой баланс.
-            </p>
-          </section>
-          <section>
-            <h3>Кнопки действий</h3>
-            <p>
-              В строке клиента кнопка карточки открывает профиль, карандаш — редактирование при
-              наличии права изменения, телефон — звонок на основной номер, конверт — письмо на
-              основной адрес. Контактные кнопки появляются при наличии соответствующего контакта.
-              Кнопка добавления над таблицей открывает новую карточку, круговая стрелка обновляет
-              список с текущими условиями, вопросительный знак открывает эту инструкцию.
-            </p>
-          </section>
-          <section>
-            <h3>Карточка клиента</h3>
-            <p>
-              Нажмите имя, чтобы открыть панель с профилем и контактами. Сотрудник с эффективным
-              правом записи может создать или изменить имя, фамилию, дату рождения, источник и
-              контакты. Имя, фамилия и источник обязательны; список контактов может быть пустым. Для
-              каждого используемого вида контакта укажите один основной. При удалении основного
-              контакта выберите замену. Совпадение телефона или почты покажет предупреждение, но не
-              блокирует сохранение.
-            </p>
-          </section>
-          <section>
-            <h3>Состояние и заметки</h3>
-            <p>
-              «В работе» и «Архив» описывают состояние работы клиента. Фильтр только меняет список,
-              он не архивирует карточку и не восстанавливает её. Архивирование пока недоступно до
-              переноса проверок зависимостей расписания и финансов. Восстановление архивной карточки
-              не возвращает отозванный доступ.
-            </p>
-            <p>
-              Заметки и их историю видят сотрудники с соответствующим эффективным правом. Если при
-              сохранении обнаружен конфликт с более новой серверной версией, сначала загрузите её и
-              повторите изменение.
-            </p>
-          </section>
-        </div>
+        {articlePage === "clients" ? (
+          <div className={styles.article}>
+            <section>
+              <h3>Поиск и фильтры</h3>
+              <p>
+                Введите части фамилии, имени или отчества в любом порядке. Лишние пробелы и регистр
+                не влияют на поиск, «е» и «ё» равнозначны. Если точных совпадений нет, поиск
+                допускает сначала одну опечатку, затем увеличивает допуск до первого непустого
+                результата в пределах четверти длины введённых слов. В словах короче четырёх букв
+                опечатки не допускаются. Телефоны, почта и другие контакты в поиске не участвуют.
+                Фильтры статуса и источника можно сочетать. После изменения условий список
+                начинается с первой страницы.
+              </p>
+            </section>
+            <section>
+              <h3>Сортировка</h3>
+              <p>
+                Нажмите кнопку со стрелкой в заголовке столбца. Повторное нажатие меняет
+                направление, третье убирает столбец из сортировки. Можно выбрать несколько столбцов:
+                номер у стрелки обозначает приоритет. Смена сортировки возвращает список на первую
+                страницу.
+              </p>
+            </section>
+            <section>
+              <h3>Поля таблицы</h3>
+              <p>
+                ФИО открывает карточку клиента. В статусе метка «Архив» обозначает архивную
+                карточку; у клиентов в работе ячейка пустая. Последняя запись предназначена для
+                последнего посещённого занятия, следующая — для ближайшей предстоящей записи. Баланс
+                предназначен для суммы на счету клиента. Пока занятия и платежи не подключены, эти
+                три поля содержат прочерки. Прочерк не означает нулевой баланс.
+              </p>
+            </section>
+            <section>
+              <h3>Кнопки действий</h3>
+              <p>
+                В строке клиента кнопка карточки открывает профиль, карандаш — редактирование при
+                наличии права изменения, телефон — звонок на основной номер, конверт — письмо на
+                основной адрес. Контактные кнопки появляются при наличии соответствующего контакта.
+                Кнопка добавления над таблицей открывает новую карточку, круговая стрелка обновляет
+                список с текущими условиями, вопросительный знак открывает эту инструкцию.
+              </p>
+            </section>
+            <section>
+              <h3>Карточка клиента</h3>
+              <p>
+                Нажмите имя, чтобы открыть панель с профилем и контактами. Сотрудник с эффективным
+                правом записи может создать или изменить имя, фамилию, дату рождения, источник и
+                контакты. Имя, фамилия и источник обязательны; список контактов может быть пустым.
+                Для каждого используемого вида контакта укажите один основной. При удалении
+                основного контакта выберите замену. Совпадение телефона или почты покажет
+                предупреждение, но не блокирует сохранение.
+              </p>
+            </section>
+            <section>
+              <h3>Состояние и заметки</h3>
+              <p>
+                «В работе» и «Архив» описывают состояние работы клиента. Фильтр только меняет
+                список, он не архивирует карточку и не восстанавливает её. Архивирование пока
+                недоступно до переноса проверок зависимостей расписания и финансов. Восстановление
+                архивной карточки не возвращает отозванный доступ.
+              </p>
+              <p>
+                Заметки и их историю видят сотрудники с соответствующим эффективным правом. Если при
+                сохранении обнаружен конфликт с более новой серверной версией, сначала загрузите её
+                и повторите изменение.
+              </p>
+            </section>
+          </div>
+        ) : (
+          <div className={styles.article}>
+            {catalogueArticlePage === "client-sources" ? (
+              <>
+                <section>
+                  <h3>Источники клиентов</h3>
+                  <p>
+                    Источник обязателен в новой карточке клиента. Список показывает название и
+                    действия. Поиск находит записи по названию; кнопки в заголовках меняют
+                    сортировку, внизу можно выбрать страницу и количество записей. Используемый
+                    источник нельзя удалить.
+                  </p>
+                </section>
+                <section>
+                  <h3>Действия</h3>
+                  <p>
+                    «Добавить» создаёт источник, карандаш меняет его название. Удалить можно только
+                    источник без связанных клиентов. Круговая стрелка загружает актуальный список,
+                    вопросительный знак открывает эту инструкцию.
+                  </p>
+                  <p>
+                    Незавершённая форма сохраняется как черновик. «Сохранить» добавляет изменение в
+                    очередь: без сети оно остаётся на устройстве и отправится после подключения при
+                    открытом приложении. Ранее загруженный список доступен без сети. Конфликты
+                    показаны под списком: откажитесь от спорной команды и зависимых изменений, затем
+                    отредактируйте актуальную запись заново. Отклонённую команду можно повторить в
+                    исходном виде.
+                  </p>
+                </section>
+              </>
+            ) : (
+              <>
+                <section>
+                  <h3>Виды контактов</h3>
+                  <p>
+                    Список показывает название вида, формат значения, состояние и действия. Поиск
+                    находит записи по названию; кнопки в заголовках меняют сортировку, внизу можно
+                    выбрать страницу и количество записей. Формат бывает телефоном, электронной
+                    почтой или ссылкой. После первого использования формат нельзя менять, а сам вид
+                    нельзя удалить.
+                  </p>
+                </section>
+                <section>
+                  <h3>Действия</h3>
+                  <p>
+                    «Добавить» создаёт вид контакта, карандаш меняет название. Архивирование
+                    скрывает вид из выбора при создании новых контактов, сохраняя существующие.
+                    Восстановление возвращает его в выбор. Удалить можно только неиспользованный
+                    вид. Круговая стрелка загружает актуальный список, вопросительный знак открывает
+                    эту инструкцию.
+                  </p>
+                  <p>
+                    Незавершённая форма сохраняется как черновик. После «Сохранить» изменения,
+                    включая архивирование и восстановление, попадают в очередь и отправляются
+                    автоматически при подключении и открытом приложении. Без сети используется ранее
+                    загруженный список. При конфликте откажитесь от спорной команды и зависимых
+                    изменений, затем начните редактирование актуальных данных. Отклонённую команду
+                    можно повторить в исходном виде.
+                  </p>
+                </section>
+              </>
+            )}
+          </div>
+        )}
       </PaperDialog>
     </TrainingContext.Provider>
   );

@@ -7,13 +7,7 @@
 }
 
 .field {
-  display: grid;
-  gap: 8px;
-}
-
-.field label {
-  font-size: 14px;
-  font-weight: 500;
+  composes: field from "../../../shared/ui/record-layout/record-layout.module.css";
 }
 
 .fieldError {

@@ -1,21 +1,5 @@
-.workspace-page {
-  display: grid;
-  gap: 24px;
-}
 .directory-page {
   min-width: 0;
-}
-.directory-page .page-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.directory-page .page-heading h1 {
-  margin: 0;
-  font-size: 26px;
-  line-height: 1.3;
-  font-weight: 600;
 }
 .directory-page table {
   min-width: 820px;
@@ -64,29 +48,6 @@
 .directory-unknown {
   color: var(--color-muted);
 }
-.directory-quick-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.directory-quick-actions button,
-.directory-quick-actions a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 0;
-  border-radius: 4px;
-  padding: 6px;
-  background: none;
-  color: var(--color-primary);
-  cursor: pointer;
-}
-.directory-quick-actions button:hover,
-.directory-quick-actions a:hover {
-  background: var(--color-elevated);
-}
 .directory-contact {
   display: flex;
   flex-direction: column;
@@ -132,17 +93,8 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 767px) {
-  .directory-page .page-heading {
-    flex-wrap: wrap;
-  }
-  .directory-name,
-  .directory-quick-actions button,
-  .directory-quick-actions a {
+  .directory-name {
     min-height: 44px;
-  }
-  .directory-quick-actions button,
-  .directory-quick-actions a {
-    min-width: 44px;
   }
   .directory-filters > label {
     flex: 1 1 200px;

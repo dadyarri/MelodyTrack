@@ -1,6 +1,7 @@
+import { Collapsible } from "@base-ui/react/collapsible";
 import { Menu } from "@base-ui/react/menu";
-import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { ReleaseNotesProvider, ReleaseVersion } from "@/features/view-release-notes";
@@ -46,6 +47,13 @@ function ShellContent({
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const location = useLocation();
+  const [cataloguesOpen, setCataloguesOpen] = useState(
+    location.pathname.startsWith("/catalogues/"),
+  );
+  useEffect(() => {
+    if (location.pathname.startsWith("/catalogues/")) setCataloguesOpen(true);
+  }, [location.pathname]);
   const navigation = (collapsed: boolean) => (
     <>
       <NavLink
@@ -65,6 +73,47 @@ function ShellContent({
         >
           <Icon name="users" /> <span className={styles.navigationLabel}>Клиенты</span>
         </NavLink>
+      )}
+      {staff?.role === "superuser" && (
+        <Collapsible.Root
+          open={cataloguesOpen}
+          onOpenChange={(open) => setCataloguesOpen(collapsed || open)}
+        >
+          <Collapsible.Trigger
+            className={styles.catalogueTrigger}
+            aria-label="Справочники"
+            title={collapsed ? "Справочники" : undefined}
+            onClick={() => {
+              if (collapsed) setSidebarCollapsed(false);
+            }}
+          >
+            <Icon name="database" />
+            <span className={styles.navigationLabel}>Справочники</span>
+            <span className={styles.catalogueChevron}>
+              <Icon name="chevronDown" size={16} />
+            </span>
+          </Collapsible.Trigger>
+          <Collapsible.Panel className={styles.catalogueLinks}>
+            <NavLink
+              to="/catalogues/client-sources"
+              title={collapsed ? "Источники клиентов" : undefined}
+              aria-label="Источники клиентов"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="clientSources" />{" "}
+              <span className={styles.navigationLabel}>Источники</span>
+            </NavLink>
+            <NavLink
+              to="/catalogues/contact-kinds"
+              title={collapsed ? "Виды контактов" : undefined}
+              aria-label="Виды контактов"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="contactKinds" />{" "}
+              <span className={styles.navigationLabel}>Виды контактов</span>
+            </NavLink>
+          </Collapsible.Panel>
+        </Collapsible.Root>
       )}
     </>
   );

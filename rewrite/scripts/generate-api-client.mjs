@@ -11,7 +11,10 @@ function run(args) {
 
 // Run in an elevated shell: restore and build may access NuGet.
 run(["tool", "restore", "--tool-manifest", "dotnet-tools.json"]);
-run(["build", "MelodyTrack.Rewrite.slnx", "--verbosity", "minimal"]);
+run([
+  "build", "MelodyTrack.Rewrite.slnx", "--verbosity", "minimal",
+  "-bl:.artifacts/api-client-{}.binlog",
+]);
 run([
   "kiota", "generate",
   "--language", "TypeScript",
@@ -33,6 +36,7 @@ run([
   "--include-path", "/api/clients/options",
   "--include-path", "/api/clients/{clientId}",
   "--include-path", "/api/clients/{clientId}/**",
+  "--include-path", "/api/catalogues/**",
   "--include-path", "/api/changes/events",
 ]);
 const normalization = spawnSync(process.execPath, ["web/scripts/normalize-kiota-optionals.ts"], {

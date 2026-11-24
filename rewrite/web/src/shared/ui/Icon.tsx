@@ -1,4 +1,6 @@
 import {
+  IconAddressBook,
+  IconAffiliate,
   IconArchive,
   IconArchiveRestore,
   IconArrowRight,
@@ -57,6 +59,8 @@ const icons = {
   next: IconChevronRight,
   chevronDown: IconChevronDown,
   database: IconDatabase,
+  clientSources: IconAffiliate,
+  contactKinds: IconAddressBook,
   eye: IconEye,
   eyeOff: IconEyeOff,
   help: IconHelp,
