@@ -22,8 +22,7 @@ import {
   type DataViewSort,
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
-import { LoadingState } from "@/shared/ui/loading";
-import { useErrorNotification } from "@/shared/ui/notifications";
+import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import {
   PaperButton,
   PaperConfirm,
@@ -174,6 +173,16 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   }, [entries, search, sort]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredEntries.length / pageSize)));
   useErrorNotification(error ?? editor.error ?? offline.error, { title: "Ошибка справочника" });
+  useOfflineNotifications({
+    preparing: staff?.role === "superuser" && !offline.ready && !offline.error,
+    snapshots: [
+      {
+        label: title,
+        state: staff?.role === "superuser" ? cache.state : null,
+        hint: "Изменения сохраняются в очередь и отправятся после подключения.",
+      },
+    ],
+  });
 
   if (staff?.role !== "superuser") return null;
 
@@ -404,28 +413,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           </PaperButton>
         )}
       </header>
-      {status === "offline" || cache.state?.source === "cache" ? (
-        <p className={styles.offline} role="status">
-          Нет связи. Показаны сохранённые данные
-          {cache.state ? ` от ${new Date(cache.state.receivedAt).toLocaleString("ru")}` : ""}.
-          Изменения сохраняются в очередь и отправятся после подключения.
-        </p>
-      ) : null}
-      {cache.state?.cacheError ? (
-        <p role="alert">Список загружен с сервера, но не сохранён для работы без сети.</p>
-      ) : null}
-      {!offline.ready ? (
-        <p>
-          {offline.error ? (
-            <span role="status">{offline.error}</span>
-          ) : (
-            <LoadingState
-              label="Подготавливаем локальные данные. Изменения пока недоступны."
-              inline
-            />
-          )}
-        </p>
-      ) : null}
       <div className={styles.collection} data-guide-target="catalogue-table">
         <CollectionDataView
           ariaLabel={title}

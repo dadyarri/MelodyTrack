@@ -28,6 +28,7 @@ vi.mock("@/features/view-release-notes", () => ({
 }));
 vi.mock("@/shared/ui/notifications", () => ({
   useErrorNotification: () => undefined,
+  useOfflineNotifications: () => undefined,
 }));
 
 describe("app shell account menu", () => {

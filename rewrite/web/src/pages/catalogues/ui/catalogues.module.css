@@ -6,11 +6,6 @@
   color: var(--color-muted);
 }
 
-.offline {
-  margin: 0;
-  color: var(--color-muted);
-}
-
 .hint {
   color: var(--color-muted);
   font-size: 12px;

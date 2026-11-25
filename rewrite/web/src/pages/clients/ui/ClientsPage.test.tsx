@@ -272,10 +272,12 @@ describe("client directory page", () => {
     render(<ClientsPage />);
 
     await screen.findByText(/Список на устройстве/);
+    expect(screen.getByText(/Список на устройстве/).closest("[data-sonner-toast]")).toBeTruthy();
     expect(screen.getByText(/Поиск без сети может быть неполным/)).toBeTruthy();
     expect(screen.getByText(/Справочники на устройстве/)).toBeTruthy();
     fireEvent.click(await screen.findByText("Тестова Анна"));
     await screen.findByText(/Карточка на устройстве/);
+    expect(screen.getByText(/Карточка на устройстве/).closest("[data-sonner-toast]")).toBeTruthy();
   });
 
   it("shows card write actions only for effective available grants with a supported current time scope", async () => {

@@ -9,7 +9,7 @@ import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
-import { useErrorNotification } from "@/shared/ui/notifications";
+import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer } from "@/shared/ui/paper";
 import styles from "./AppShell.module.css";
 
@@ -43,6 +43,7 @@ function ShellContent({
   onToggleAppearance: () => void;
 }) {
   const { staff, status, signOut, error } = useStaffSession();
+  useOfflineNotifications({ offline: status === "offline" });
   const training = useEmployeeTraining();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
@@ -199,11 +200,6 @@ function ShellContent({
             <Brand />
           </div>
           <div className={styles.headerActions}>
-            {status === "offline" && (
-              <span className={styles.offlineStatus} role="status">
-                Без сети · сохранённые данные
-              </span>
-            )}
             <Menu.Root>
               <Menu.Trigger
                 type="button"

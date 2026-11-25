@@ -31,7 +31,7 @@ import {
   DataView as StaffDataView,
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
-import { useErrorNotification } from "@/shared/ui/notifications";
+import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import {
   PaperButton,
   PaperConfirm,
@@ -175,6 +175,9 @@ export function UsersPage() {
   const canManage =
     staff?.role === "superuser" && status === "authenticated" && !loading && !saving;
   useErrorNotification(error, { title: "Ошибка справочника пользователей" });
+  useOfflineNotifications({
+    snapshots: [{ label: "Пользователи", state: staff?.role === "superuser" ? cacheState : null }],
+  });
 
   async function perform(action: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
     if (saving || status !== "authenticated") return false;
@@ -369,15 +372,6 @@ export function UsersPage() {
           Пригласить сотрудника
         </PaperButton>
       </header>
-      {status === "offline" || cacheState?.source === "cache" ? (
-        <p className={styles.offline} role="status">
-          Нет связи. Показан сохранённый список
-          {cacheState ? ` от ${new Date(cacheState.receivedAt).toLocaleString("ru")}` : ""}.
-        </p>
-      ) : null}
-      {cacheState?.cacheError ? (
-        <p role="alert">Список загружен, но не сохранён для работы без связи.</p>
-      ) : null}
       <div data-guide-target="users-table">
         <StaffDataView
           ariaLabel="Пользователи"

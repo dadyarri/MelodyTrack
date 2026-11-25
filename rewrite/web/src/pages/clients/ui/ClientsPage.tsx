@@ -35,7 +35,7 @@ import {
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { useErrorNotification } from "@/shared/ui/notifications";
+import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
@@ -1051,6 +1051,20 @@ function ClientDirectory() {
   const selectedCard = selected ? (clientCard?.id === selected.id ? clientCard : selected) : null;
   const editorClient = editorMode === "edit" ? (selectedCard ?? editorBase.current) : null;
   const cardCacheState = selected ? cacheStates[cardCacheKey(selected.id)] : undefined;
+  useOfflineNotifications({
+    snapshots:
+      allowed && supportedScope && offlineStorage?.status !== "blocked"
+        ? [
+            {
+              label: "Список",
+              state: cacheStates[directoryCacheKey(query)],
+              hint: "Доступны только ранее загруженные страницы. Поиск без сети может быть неполным.",
+            },
+            { label: "Справочники", state: cacheStates[optionsCacheKey] },
+            { label: "Карточка", state: editorMode === null ? cardCacheState : undefined },
+          ]
+        : [],
+  });
   if (offlineStorage?.status === "blocked")
     return <ClientNotice title="Локальные данные закрыты. Войдите в аккаунт заново." />;
   const serverCardChanged = Boolean(
@@ -1106,30 +1120,6 @@ function ClientDirectory() {
         />
       ) : (
         <>
-          {[directoryCacheKey(query), optionsCacheKey].map((key) => {
-            const state = cacheStates[key];
-            return state?.source === "cache" ? (
-              <ClientNotice
-                key={key}
-                title={`${key === optionsCacheKey ? "Справочники" : "Список"} на устройстве · ${dateFormat.format(state.receivedAt)}`}
-                description={
-                  key === optionsCacheKey
-                    ? undefined
-                    : "Доступны только ранее загруженные страницы. Поиск без сети может быть неполным."
-                }
-              />
-            ) : state?.cacheError ? (
-              <ClientNotice
-                key={key}
-                tone="warning"
-                title={
-                  key === optionsCacheKey
-                    ? "Справочники получены с сервера, но не сохранены на устройстве."
-                    : "Список получен с сервера, но не сохранён на устройстве."
-                }
-              />
-            ) : null;
-          })}
           <CollectionDataView
             ariaLabel="Клиенты"
             columns={columns}
@@ -1229,16 +1219,6 @@ function ClientDirectory() {
             onClose={() => setSelected(null)}
             className={styles.profileDrawer}
           >
-            {cardCacheState?.source === "cache" ? (
-              <ClientNotice
-                title={`Карточка на устройстве · ${dateFormat.format(cardCacheState.receivedAt)}`}
-              />
-            ) : cardCacheState?.cacheError ? (
-              <ClientNotice
-                tone="warning"
-                title="Карточка получена с сервера, но не сохранена на устройстве."
-              />
-            ) : null}
             {clientCardError ? <ClientNotice tone="warning" title={clientCardError} /> : null}
             {selectedCard && (
               <div className={styles["directory-profile"]}>
