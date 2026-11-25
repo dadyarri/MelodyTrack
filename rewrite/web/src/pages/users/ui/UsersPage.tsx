@@ -40,6 +40,7 @@ import {
   PaperTooltip,
 } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
+import { StaffCardDrawer } from "./StaffCardDrawer";
 import { type StaffProfileDraft, StaffProfileDrawer } from "./StaffProfileDrawer";
 import styles from "./users.module.css";
 
@@ -89,6 +90,7 @@ export function UsersPage() {
   const [inviteRole, setInviteRole] = useState<StaffRole>("teacher");
   const [inviteChallenge, setInviteChallenge] = useState<string | null>(null);
   const [profileEditing, setProfileEditing] = useState<StaffDirectoryEntry | null>(null);
+  const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
   const [contactKinds, setContactKinds] = useState<ContactKind[]>([]);
   const sequence = useRef(0);
   const mutation = useRef<AbortController | null>(null);
@@ -162,6 +164,7 @@ export function UsersPage() {
         setInviteOpen(false);
         setInviteChallenge(null);
         setProfileEditing(null);
+        setSelectedStaffId(null);
         setContactKinds([]);
       }
     };
@@ -214,12 +217,32 @@ export function UsersPage() {
     });
   }
 
+  function beginProfileEditing(entry: StaffDirectoryEntry) {
+    const owner = ownershipRef.current;
+    if (selectedStaffId !== entry.id) setSelectedStaffId(null);
+    setProfileEditing(entry);
+    void request((api, signal) => getContactKinds(api, signal), AbortSignal.timeout(15_000))
+      .then((kinds) => {
+        if (ownershipRef.current === owner) setContactKinds(kinds);
+      })
+      .catch((failure) => {
+        if (ownershipRef.current === owner && !isAbortError(failure))
+          setError(
+            failure instanceof Error ? failure.message : "Не удалось загрузить виды контактов.",
+          );
+      });
+  }
+
   const columns: DataViewColumn<StaffDirectoryEntry>[] = [
     {
       key: "login",
       title: "Пользователь",
       sortable: true,
-      render: (entry) => staffDisplayName(entry),
+      render: (entry) => (
+        <button type="button" className={styles.name} onClick={() => setSelectedStaffId(entry.id)}>
+          {staffDisplayName(entry)}
+        </button>
+      ),
     },
     {
       key: "role",
@@ -248,6 +271,15 @@ export function UsersPage() {
         const displayName = staffDisplayName(entry);
         return (
           <div className={recordStyles.rowActions}>
+            <PaperTooltip title="Открыть карточку">
+              <button
+                type="button"
+                aria-label={`Открыть карточку: ${displayName}`}
+                onClick={() => setSelectedStaffId(entry.id)}
+              >
+                <Icon name="profile" size={18} />
+              </button>
+            </PaperTooltip>
             <ContactActions entry={entry} />
             <PaperTooltip title="Редактировать профиль">
               <span>
@@ -256,25 +288,7 @@ export function UsersPage() {
                   aria-label={`Редактировать профиль ${displayName}`}
                   data-guide-action="edit-profile"
                   disabled={!canManage}
-                  onClick={() => {
-                    const owner = ownershipRef.current;
-                    setProfileEditing(entry);
-                    void request(
-                      (api, signal) => getContactKinds(api, signal),
-                      AbortSignal.timeout(15_000),
-                    )
-                      .then((kinds) => {
-                        if (ownershipRef.current === owner) setContactKinds(kinds);
-                      })
-                      .catch((failure) => {
-                        if (ownershipRef.current === owner && !isAbortError(failure))
-                          setError(
-                            failure instanceof Error
-                              ? failure.message
-                              : "Не удалось загрузить виды контактов.",
-                          );
-                      });
-                  }}
+                  onClick={() => beginProfileEditing(entry)}
                 >
                   <Icon name="edit" size={18} />
                 </button>
@@ -378,6 +392,7 @@ export function UsersPage() {
           columns={columns}
           items={filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)}
           rowKey={(entry) => entry.id}
+          onRowClick={(entry) => setSelectedStaffId(entry.id)}
           total={filtered.length}
           page={currentPage}
           pageSize={pageSize}
@@ -422,6 +437,16 @@ export function UsersPage() {
         />
       </div>
 
+      <StaffCardDrawer
+        staff={
+          profileEditing === null
+            ? (entries.find((entry) => entry.id === selectedStaffId) ?? null)
+            : null
+        }
+        canEdit={canManage}
+        onClose={() => setSelectedStaffId(null)}
+        onEdit={beginProfileEditing}
+      />
       <StaffProfileDrawer
         staff={profileEditing}
         contactKinds={contactKinds}

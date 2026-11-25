@@ -133,6 +133,48 @@ describe("UsersPage", () => {
 
   afterEach(cleanup);
 
+  it("opens a read-only card with every contact and switches to profile editing", async () => {
+    const entry = directory[0];
+    if (!entry) throw new Error("Staff fixture is missing");
+    mocks.getStaffDirectory.mockResolvedValue([
+      {
+        ...entry,
+        contacts: [
+          ...entry.contacts,
+          {
+            id: "contact-secondary",
+            kindId: "phone-kind",
+            kindName: "Мобильный",
+            format: "phone",
+            value: "+79990000001",
+            comment: "Дополнительный",
+            isPrimary: false,
+          },
+        ],
+      },
+    ]);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Анна Иванова" }));
+    const card = await screen.findByRole("dialog", { name: "Анна Иванова" });
+    expect(within(card).getByText("teacher@example.test")).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "+79990000000" }).getAttribute("href")).toBe(
+      "tel:+79990000000",
+    );
+    expect(within(card).getByRole("link", { name: "+79990000001" }).getAttribute("href")).toBe(
+      "tel:+79990000001",
+    );
+    expect(within(card).getByText("Дополнительный")).toBeTruthy();
+    expect(within(card).getByText("Мобильный · основной")).toBeTruthy();
+    expect(within(card).getByText("javascript:alert(1)").closest("a")).toBeNull();
+    expect(within(card).queryByRole("textbox")).toBeNull();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Редактировать профиль" }));
+    const editor = await screen.findByRole("dialog", { name: "Профиль сотрудника «Анна Иванова»" });
+    expect(within(editor).getByRole("textbox", { name: "Имя" })).toBeTruthy();
+    expect(mocks.updateStaffProfile).not.toHaveBeenCalled();
+  });
+
   it("creates an invitation link in memory and clears it when the drawer closes", async () => {
     renderPage();
     await screen.findByRole("row", { name: /Анна Иванова/ });

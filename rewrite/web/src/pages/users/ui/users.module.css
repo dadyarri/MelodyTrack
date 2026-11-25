@@ -7,6 +7,65 @@
   color: var(--color-error);
 }
 
+.name {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  color: var(--color-text);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.name:hover {
+  color: var(--color-primary);
+}
+
+.card {
+  display: grid;
+  gap: 28px;
+  overflow-wrap: anywhere;
+}
+
+.cardFields {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.cardFields > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.cardFields dt,
+.cardContactKind {
+  color: var(--color-muted);
+}
+
+.cardFields dd {
+  margin: 0;
+}
+
+.cardContact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.cardContactKind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
 .invitation {
   display: grid;
   gap: 16px;
