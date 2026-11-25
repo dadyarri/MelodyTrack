@@ -71,7 +71,8 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
         foreach (var migration in new[]
         {
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0006_CreateExpenses.sql",
-            "0014_UnifyClientWorkState.sql", "0021_EnableExpenseCategoryImport.sql"
+            "0014_UnifyClientWorkState.sql", "0021_EnableExpenseCategoryImport.sql",
+            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql"
         })
             await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

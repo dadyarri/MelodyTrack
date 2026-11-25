@@ -17,6 +17,24 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
     private static readonly Guid Kind = Guid.Parse("019a2c63-8c00-7000-8000-000000000053");
 
     [Fact]
+    public Task ReadContactKinds_ReturnsSelectedIconAndUpdateChecksExpectedIcon() => WithStore(async (store, database) =>
+    {
+        var initial = Assert.Single(await store.ReadContactKindsAsync(Token));
+        Assert.Equal("phone", initial.Icon);
+        var expected = new ContactKindExpectedState("Phone", "phone", false, "phone");
+
+        var changed = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected,
+            "Phone", ContactFormat.Phone, ContactIcon.Telegram, default(ContactConversion), Token);
+        var stale = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected,
+            "Mobile", ContactFormat.Phone, ContactIcon.Phone, default(ContactConversion), Token);
+
+        Assert.True(changed.IsSuccess);
+        Assert.True(stale.IsFailure);
+        Assert.Equal("telegram", await database.Query("SELECT icon FROM public.contact_kinds WHERE id=@id")
+            .WithParameter("id", Kind).GetSingleAsync<string>(Token));
+    });
+
+    [Fact]
     public Task DeleteContactKind_AfterLastContactWasRemoved_RemainsProtectedByStickyUsage() => WithStore(async (store, database) =>
     {
         await database.Query("INSERT INTO public.client_contacts(id,client_id,kind_id,protected_value,is_primary) VALUES (@id,@client,@kind,'+1 555 0100',true)")
@@ -40,8 +58,8 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
             .WithParameter("id", Guid.NewGuid()).WithParameter("client", Client).WithParameter("kind", Kind).ExecuteAsync(Token);
         var expected = new ContactKindExpectedState("Phone", "phone", false);
 
-        var formatChange = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected, "Mobile", ContactFormat.Email, Token);
-        var rename = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected, "Mobile", ContactFormat.Phone, Token);
+        var formatChange = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected, "Mobile", ContactFormat.Email, ContactIcon.Mail, default(ContactConversion), Token);
+        var rename = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), expected, "Mobile", ContactFormat.Phone, ContactIcon.Phone, default(ContactConversion), Token);
 
         Assert.True(formatChange.IsFailure);
         Assert.Contains(formatChange.Error.Issues, issue => issue.Error is ClientError.UsedContactFormat);
@@ -75,9 +93,9 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
         => WithStore(async (store, database) =>
         {
             var stale = new ContactKindExpectedState("Phone", "phone", false);
-            Assert.True((await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), stale, "Mobile", ContactFormat.Phone, Token)).IsSuccess);
+            Assert.True((await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), stale, "Mobile", ContactFormat.Phone, ContactIcon.Phone, default(ContactConversion), Token)).IsSuccess);
 
-            var result = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), stale, "Cell", ContactFormat.Phone, Token);
+            var result = await store.UpdateContactKindAsync(Command("contact-kind.update", Kind), stale, "Cell", ContactFormat.Phone, ContactIcon.Phone, default(ContactConversion), Token);
 
             Assert.True(result.IsFailure);
             Assert.Contains(result.Error.Issues, issue => issue.Error is ModelError.InvalidState);
@@ -88,15 +106,16 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0019_TrackContactKindUse.sql" })
+        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
         }
         await database.Query("""
+            DELETE FROM public.contact_kinds;
             INSERT INTO public.staff_access_state(staff_id,role) VALUES (@author,'superuser');
             INSERT INTO public.client_sources(id,name) VALUES (@source,'Referral');
-            INSERT INTO public.contact_kinds(id,name,format) VALUES (@kind,'Phone','phone');
+            INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES (@kind,'Phone','phone','phone','phone');
             INSERT INTO public.clients(id,first_name,last_name,source_id,created_at) VALUES (@client,'Synthetic','Client',@source,CURRENT_TIMESTAMP)
             """).WithParameter("author", Author.Value).WithParameter("source", Source).WithParameter("kind", Kind)
             .WithParameter("client", Client).ExecuteAsync(Token);

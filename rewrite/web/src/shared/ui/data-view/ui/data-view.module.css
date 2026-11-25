@@ -113,26 +113,19 @@
   color: var(--color-muted);
   text-align: center;
 }
-.spinner {
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--color-line);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin var(--motion-spinner-duration, 0.8s) linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .updating {
   position: absolute;
   z-index: 1;
-  top: 0;
-  inset-inline: 0;
-  height: 2px;
-  background: var(--color-primary);
+  top: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: var(--color-elevated);
   pointer-events: none;
 }
 .pagination {

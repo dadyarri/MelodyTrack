@@ -33,21 +33,6 @@
   min-height: 100px;
 }
 
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--color-line);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin var(--motion-spinner-duration, 0.8s) linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .steps {
   display: flex;
   justify-content: space-between;

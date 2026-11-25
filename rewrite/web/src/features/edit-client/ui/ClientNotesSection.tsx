@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./client-editor.module.css";
@@ -154,7 +155,11 @@ export function ClientNotesSection({
           {notes || <span className={styles["directory-muted"]}>Заметок пока нет</span>}
         </p>
       )}
-      {loading ? <p role="status">Загрузка заметок…</p> : null}
+      {loading ? (
+        <p>
+          <LoadingState label="Загрузка заметок…" inline />
+        </p>
+      ) : null}
       {historyOpen ? (
         <div id={historyId} className={styles["client-note-history"]}>
           <h4>История изменений</h4>

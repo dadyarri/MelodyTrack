@@ -6,9 +6,10 @@ using MelodyTrack.Rewrite.Domain.Rules;
 
 namespace MelodyTrack.Rewrite.Application;
 
-public sealed record ClientCardContact(Guid Id, Guid KindId, string KindName, string Format,
+public sealed record ClientCardContact(Guid Id, Guid KindId, string KindName, string Format, string Icon,
     string Value, string? Comment, bool IsPrimary)
 {
+    public string Conversion { get; init; } = "";
     public override string ToString() => nameof(ClientCardContact);
 }
 

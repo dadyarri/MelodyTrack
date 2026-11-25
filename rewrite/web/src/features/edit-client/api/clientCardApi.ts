@@ -2,6 +2,8 @@ import { DateOnly } from "@microsoft/kiota-abstractions";
 import type { DirectoryClient } from "@/entities/client-directory";
 import type { applicationApi } from "@/shared/api";
 import { apiOptions, invalidResponse, isObject } from "@/shared/api";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { readContactConversion } from "@/shared/lib/contact-links";
 import type { ClientCardDraft } from "../ui/ClientEditorDrawer";
 import type { ClientNoteHistoryEntry } from "../ui/ClientNotesSection";
 
@@ -51,6 +53,8 @@ export function readCard(value: unknown): DirectoryClient {
         id: text(contact.id),
         kindId: text(contact.kindId),
         kindName: text(contact.kindName),
+        icon: readContactIcon(contact.icon, format),
+        conversion: readContactConversion(contact.conversion, format),
         format,
         value: text(contact.value),
         comment: nullableText(contact.comment),

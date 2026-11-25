@@ -20,9 +20,9 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var database = new Database(dataSource);
         foreach (var migration in new[]
         {
-            "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
+            "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
             "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql",
-            "0022_CreateStaffProfiles.sql"
+            "0022_CreateStaffProfiles.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
@@ -80,7 +80,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
             .WithParameter("id", ProfileKind).GetSingleAsync<bool>(Token));
         var kindChange = await new ClientCataloguesStore(setup.Database).UpdateContactKindAsync(
             new CatalogueCommand(Guid.NewGuid(), ProfileAuthor, "contact-kind.update", ProfileKind, new byte[32]),
-            new ContactKindExpectedState("Email", "email", false), "Email", ContactFormat.Phone, Token);
+            new ContactKindExpectedState("Email", "email", false), "Email", ContactFormat.Phone, default(ContactIcon), default(ContactConversion), Token);
         Assert.True(kindChange.IsFailure);
         Assert.Equal("email", await setup.Database.Query("SELECT format::text FROM public.contact_kinds WHERE id=@id")
             .WithParameter("id", ProfileKind).GetSingleAsync<string>(Token));
@@ -157,6 +157,27 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         Assert.Empty(entry.Contacts);
     }
 
+    [Fact]
+    public async Task UpdateProfile_SocialUsername_StoresLinkAndReadsIndependentIcon()
+    {
+        var setup = await CreateProfileDatabaseAsync(Token);
+        await using var dataSource = setup.DataSource;
+        using var protector = setup.Protector;
+        await setup.Database.Query("UPDATE public.contact_kinds SET format='link',conversion='telegram',icon='phone' WHERE id=@id")
+            .WithParameter("id", ProfileKind).ExecuteAsync(Token);
+        var store = new StaffDirectoryStore(setup.Database, new StaffProfileProtection(protector));
+
+        var result = await store.UpdateProfileAsync(ProfileAuthor, ProfileTarget,
+            new StaffProfileValues("Test", "Staff", [new(Guid.NewGuid(), ProfileKind, "@someone", null, true)]), Token);
+
+        Assert.True(result.IsSuccess);
+        var staff = Assert.Single(await store.ReadAsync(Token), item => item.Id == ProfileTarget.Value);
+        var contact = Assert.Single(staff.Contacts);
+        Assert.Equal("https://t.me/someone", contact.Value);
+        Assert.Equal("phone", contact.Icon);
+        Assert.Equal("telegram", contact.Conversion);
+    }
+
     private static readonly StaffId ProfileAuthor = new(Guid.Parse("019a2c63-8c00-7000-8000-000000000411"));
     private static readonly StaffId ProfileTarget = new(Guid.Parse("019a2c63-8c00-7000-8000-000000000412"));
     private static readonly StaffId ProfileOther = new(Guid.Parse("019a2c63-8c00-7000-8000-000000000413"));
@@ -168,8 +189,9 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var database = new Database(dataSource);
         foreach (var migration in new[]
         {
-            "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql",
-            "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql"
+            "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql",
+            "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql",
+            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), cancellationToken);
@@ -182,7 +204,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
                 (@author,'profile.author','profile.author'),
                 (@target,'profile.target','profile.target'),
                 (@other,'profile.other','profile.other');
-            INSERT INTO public.contact_kinds(id,name,format) VALUES (@kind,'Email','email');
+            INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES (@kind,'Email','email','mail','email');
             """).WithParameter("author", ProfileAuthor.Value).WithParameter("target", ProfileTarget.Value)
             .WithParameter("other", ProfileOther.Value).WithParameter("kind", ProfileKind).ExecuteAsync(cancellationToken);
         var protector = new PersonalDataProtector("test", new Dictionary<string, string>

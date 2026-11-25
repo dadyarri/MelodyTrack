@@ -1,0 +1,57 @@
+.indicator {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.small {
+  width: 16px;
+  height: 16px;
+}
+
+.track {
+  opacity: 0.16;
+}
+
+.arc {
+  stroke-dasharray: 24 58;
+  stroke-linecap: round;
+  transform-origin: 16px 16px;
+  transform: rotate(-90deg);
+}
+
+.state {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.state .indicator {
+  color: var(--color-primary);
+}
+
+.inline {
+  flex-direction: row;
+  gap: 8px;
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arc {
+    animation: loading-turn 1.2s cubic-bezier(0.45, 0.2, 0.55, 0.8) infinite;
+  }
+}
+
+@keyframes loading-turn {
+  to {
+    transform: rotate(270deg);
+  }
+}

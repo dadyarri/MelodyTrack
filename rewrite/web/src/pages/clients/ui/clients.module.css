@@ -61,6 +61,11 @@
   color: var(--color-muted);
   font-size: 13px;
 }
+.directory-contact-kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .directory-profile {
   display: grid;
   gap: 28px;

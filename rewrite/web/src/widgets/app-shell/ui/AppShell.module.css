@@ -169,21 +169,6 @@
   cursor: default;
 }
 
-.signOutLoading {
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin var(--motion-spinner-duration, 0.8s) linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .accountGreeting {
   display: block;
   min-width: 0;

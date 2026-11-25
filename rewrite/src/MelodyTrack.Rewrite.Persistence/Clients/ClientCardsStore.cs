@@ -38,6 +38,7 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
         if (exists) return ErrorList.Single(new ModelError.InvalidState(), "clientId");
         var valid = await ValidateInputsAsync(transaction, clientId, values, [], cancellationToken);
         if (valid.IsFailure) return valid.Error;
+        values = values with { Contacts = await NormalizeContactsAsync(transaction, values.Contacts, [], cancellationToken) };
         await transaction.Query("""
             INSERT INTO public.clients(id, first_name, last_name, middle_name, birthdate, source_id, created_at)
             VALUES (@id, @first, @last, @middle, @birthdate, @source, @createdAt)
@@ -72,6 +73,7 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
             return ErrorList.Single(new ModelError.InvalidState(), "expectedState");
         var valid = await ValidateInputsAsync(transaction, clientId, values, current.Value.Contacts, cancellationToken);
         if (valid.IsFailure) return valid.Error;
+        values = values with { Contacts = await NormalizeContactsAsync(transaction, values.Contacts, current.Value.Contacts, cancellationToken) };
         await transaction.Query("""
             UPDATE public.clients SET first_name=@first, last_name=@last, middle_name=@middle, birthdate=@birthdate, source_id=@source
             WHERE id=@id
@@ -117,12 +119,13 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
             """).WithParameter("id", clientId.Value).GetSingleOrDefaultAsync<CardRow>(cancellationToken);
         if (row is null) return ErrorList.Single(new ModelError.NotFound(), "clientId");
         var contacts = await transaction.Query("""
-            SELECT c.id AS "Id", c.kind_id AS "KindId", k.name AS "KindName", k.format::text AS "Format",
+            SELECT c.id AS "Id", c.kind_id AS "KindId", k.name AS "KindName", k.format::text AS "Format", k.icon::text AS "Icon", k.conversion AS "Conversion",
                 c.protected_value AS "Value", c.protected_comment AS "Comment", c.is_primary AS "IsPrimary"
             FROM public.client_contacts c JOIN public.contact_kinds k ON k.id=c.kind_id WHERE c.client_id=@id ORDER BY k.name,c.id
             """).WithParameter("id", clientId.Value).GetAllAsync<ContactRow>(cancellationToken);
-        var items = contacts.Select(value => new ClientCardContact(value.Id, value.KindId, value.KindName, value.Format,
-            protection.UnprotectValue(clientId, new(value.Id), value.Value), protection.UnprotectComment(clientId, new(value.Id), value.Comment), value.IsPrimary)).ToArray();
+        var items = contacts.Select(value => new ClientCardContact(value.Id, value.KindId, value.KindName, value.Format, value.Icon,
+            protection.UnprotectValue(clientId, new(value.Id), value.Value), protection.UnprotectComment(clientId, new(value.Id), value.Comment),
+            value.IsPrimary) { Conversion = value.Conversion }).ToArray();
         return new ClientCard(row.Id, row.FirstName, row.LastName, row.MiddleName,
             row.Birthdate is null ? null : DateOnly.ParseExact(row.Birthdate, "yyyy-MM-dd", CultureInfo.InvariantCulture),
             row.SourceId, row.SourceName, row.IsArchived, new DateTimeOffset(row.CreatedAt, TimeSpan.Zero), items);
@@ -147,7 +150,7 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
             var claimed = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.client_contacts WHERE id=@id AND client_id<>@client)")
                 .WithParameter("id", contact.Id).WithParameter("client", clientId.Value).GetSingleAsync<bool>(token);
             if (claimed) return ErrorList.Single(new ModelError.InvalidState(), "contacts.id");
-            var kind = await tx.Query("SELECT name AS \"Name\", format::text AS \"Format\", is_archived AS \"IsArchived\" FROM public.contact_kinds WHERE id=@id")
+            var kind = await tx.Query("SELECT name AS \"Name\", format::text AS \"Format\", is_archived AS \"IsArchived\", icon::text AS \"Icon\", conversion AS \"Conversion\" FROM public.contact_kinds WHERE id=@id")
                 .WithParameter("id", contact.KindId).GetSingleOrDefaultAsync<KindRow>(token);
             if (kind is null) return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
             var prior = existing.FirstOrDefault(value => value.Id == contact.Id);
@@ -156,7 +159,11 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
             var format = kind.Format switch { "phone" => ContactFormat.Phone, "email" => ContactFormat.Email, "link" => ContactFormat.Link, _ => (ContactFormat)(-1) };
             var contactKind = ContactKindRules.Create(new(contact.KindId), kind.Name, format);
             if (contactKind.IsFailure) return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
-            var valid = ClientContactRules.Create(new(contact.Id), contactKind.Value, contact.Value, contact.Comment, contact.IsPrimary);
+            if (!ContactConversionRules.TryParse(kind.Conversion, out var conversion))
+                return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
+            var converted = contactKind.Value.ChangeConversion(conversion);
+            if (converted.IsFailure) return ErrorList.Single(new ModelError.InvalidValue(), "contacts.kindId");
+            var valid = ClientContactRules.Create(new(contact.Id), converted.Value, contact.Value, contact.Comment, contact.IsPrimary);
             if (valid.IsFailure) return ErrorList.Single(new ClientError.InvalidContactValue(), "contacts.value");
         }
         foreach (var group in values.Contacts.GroupBy(item => item.KindId))
@@ -175,6 +182,30 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
                 .WithParameter("value", protection.ProtectValue(clientId, new(contact.Id), contact.Value))
                 .WithParameter("comment", protection.ProtectComment(clientId, new(contact.Id), contact.Comment))
                 .WithParameter("primary", contact.IsPrimary).ExecuteAsync(token);
+    }
+
+    private static async Task<IReadOnlyList<ClientContactInput>> NormalizeContactsAsync(DatabaseTransaction tx,
+        IReadOnlyList<ClientContactInput> contacts, IReadOnlyList<ClientCardContact> existing, CancellationToken token)
+    {
+        var normalized = new List<ClientContactInput>(contacts.Count);
+        foreach (var contact in contacts)
+        {
+            var prior = existing.FirstOrDefault(value => value.Id == contact.Id);
+            if (prior is not null && prior.KindId == contact.KindId && prior.Value == contact.Value)
+            {
+                normalized.Add(contact);
+                continue;
+            }
+            var row = await tx.Query("SELECT name AS \"Name\", format::text AS \"Format\", is_archived AS \"IsArchived\", icon::text AS \"Icon\", conversion AS \"Conversion\" FROM public.contact_kinds WHERE id=@id")
+                .WithParameter("id", contact.KindId).GetSingleAsync<KindRow>(token);
+            var format = row.Format switch { "phone" => ContactFormat.Phone, "email" => ContactFormat.Email, _ => ContactFormat.Link };
+            var kind = ContactKindRules.Create(new(contact.KindId), row.Name, format).Value;
+            ContactConversionRules.TryParse(row.Conversion, out var conversion);
+            kind = kind.ChangeConversion(conversion).Value;
+            var value = ClientContactRules.Create(new(contact.Id), kind, contact.Value, contact.Comment, contact.IsPrimary).Value;
+            normalized.Add(contact with { Value = value.Value });
+        }
+        return normalized;
     }
 
     private async Task<bool> HasDuplicatesAsync(DatabaseTransaction tx, ClientId clientId, ClientCardValues values, CancellationToken token)
@@ -237,8 +268,9 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
 
     private sealed record CardRow(Guid Id, string FirstName, string LastName, string? MiddleName, string? Birthdate,
         Guid? SourceId, string? SourceName, bool IsArchived, DateTime CreatedAt);
-    private sealed record ContactRow(Guid Id, Guid KindId, string KindName, string Format, string Value, string? Comment, bool IsPrimary);
-    private sealed record KindRow(string Name, string Format, bool IsArchived);
+    private sealed record ContactRow(Guid Id, Guid KindId, string KindName, string Format, string Icon, string Conversion, string Value,
+        string? Comment, bool IsPrimary);
+    private sealed record KindRow(string Name, string Format, bool IsArchived, string Icon, string Conversion);
     private sealed record DuplicateRow(Guid ClientId, string Format, string Value, Guid Id);
     private sealed record CommandRow(Guid AuthorId, Guid ClientId, string Operation, string Fingerprint, bool HasDuplicateContacts);
     private sealed record CommandReplay(ClientCard? Client, bool HasDuplicateContacts);

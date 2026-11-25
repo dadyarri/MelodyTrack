@@ -5,6 +5,7 @@ import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/Cat
 import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/live-data";
 import type { Appearance } from "@/shared/lib/appearance";
+import { LoadingState } from "@/shared/ui/loading";
 import { AppShell } from "@/widgets/app-shell";
 import styles from "./App.module.css";
 
@@ -54,8 +55,8 @@ export default function AuthenticatedApplication(props: {
       >
         <Suspense
           fallback={
-            <div className={styles.loading} role="status">
-              Загрузка…
+            <div className={styles.loading}>
+              <LoadingState />
             </div>
           }
         >

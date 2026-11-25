@@ -24,13 +24,20 @@ public sealed record DeleteClientSourceRequest(Guid CommandId, string? ExpectedN
 /// <param name="Id">The new contact kind identifier.</param>
 /// <param name="Name">The contact kind name.</param>
 /// <param name="Format">The contact format.</param>
-public sealed record CreateContactKindRequest(Guid CommandId, Guid Id, string? Name, string? Format);
+public sealed record CreateContactKindRequest(Guid CommandId, Guid Id, string? Name, string? Format, string? Icon = null)
+{
+    public string? Conversion { get; init; }
+}
 /// <summary>Request payload for updating a contact kind.</summary>
 /// <param name="CommandId">The idempotency key for this operation.</param>
 /// <param name="ExpectedState">The kind state observed before editing.</param>
 /// <param name="Name">The requested replacement name.</param>
 /// <param name="Format">The requested contact format.</param>
-public sealed record UpdateContactKindRequest(Guid CommandId, ContactKindExpectedState? ExpectedState, string? Name, string? Format);
+public sealed record UpdateContactKindRequest(Guid CommandId, ContactKindExpectedState? ExpectedState, string? Name, string? Format,
+    string? Icon = null)
+{
+    public string? Conversion { get; init; }
+}
 /// <summary>Request payload for archiving or restoring a contact kind.</summary>
 /// <param name="CommandId">The idempotency key for this operation.</param>
 /// <param name="ExpectedIsArchived">The archive state observed before the request.</param>
@@ -108,13 +115,13 @@ public static class ClientCatalogueEndpoints
     private static async Task<Results<NoContent, ProblemHttpResult>> CreateContactKindAsync(
         [FromBody] CreateContactKindRequest request, CurrentStaff current, ClientCataloguesService service,
         CancellationToken cancellationToken) =>
-        (await service.CreateContactKindAsync(request.CommandId, request.Id, request.Name, request.Format, current.Actor, cancellationToken))
+        (await service.CreateContactKindAsync(request.CommandId, request.Id, request.Name, request.Format, current.Actor, cancellationToken, request.Icon, request.Conversion))
         .ToHttpResult(MapIssue);
 
     private static async Task<Results<NoContent, ProblemHttpResult>> UpdateContactKindAsync(
         Guid id, [FromBody] UpdateContactKindRequest request, CurrentStaff current, ClientCataloguesService service,
         CancellationToken cancellationToken) =>
-        (await service.UpdateContactKindAsync(request.CommandId, id, request.ExpectedState, request.Name, request.Format, current.Actor, cancellationToken))
+        (await service.UpdateContactKindAsync(request.CommandId, id, request.ExpectedState, request.Name, request.Format, current.Actor, cancellationToken, request.Icon, request.Conversion))
         .ToHttpResult(MapIssue);
 
     private static async Task<Results<NoContent, ProblemHttpResult>> ArchiveContactKindAsync(

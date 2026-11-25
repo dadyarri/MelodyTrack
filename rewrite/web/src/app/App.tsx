@@ -13,6 +13,7 @@ import { StaffSessionProvider, useStaffSession } from "@/entities/session";
 import { SignInPage } from "@/pages/sign-in";
 import type { StaffIdentity } from "@/shared/api";
 import { type Appearance, readAppearance, saveAppearance } from "@/shared/lib/appearance";
+import { LoadingState } from "@/shared/ui/loading";
 import { Notifications, useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton } from "@/shared/ui/paper";
 import { usePopupScrollBoundary } from "@/shared/ui/scroll-boundary";
@@ -126,8 +127,8 @@ function ApplicationRoutes(props: {
         element={
           <Suspense
             fallback={
-              <div className={styles.loading} role="status">
-                Загрузка…
+              <div className={styles.loading}>
+                <LoadingState />
               </div>
             }
           >
@@ -139,20 +140,20 @@ function ApplicationRoutes(props: {
         path="*"
         element={
           status === "restoring" ? (
-            <div className={styles.loading} role="status">
+            <div className={styles.loading}>
               {error ? (
                 <PaperButton onClick={() => void restoreSession()}>
                   Повторить восстановление сессии
                 </PaperButton>
               ) : (
-                "Восстановление сессии…"
+                <LoadingState label="Восстановление сессии…" />
               )}
             </div>
           ) : staff && !finishingSignIn ? (
             <Suspense
               fallback={
-                <div className={styles.loading} role="status">
-                  Загрузка…
+                <div className={styles.loading}>
+                  <LoadingState />
                 </div>
               }
             >

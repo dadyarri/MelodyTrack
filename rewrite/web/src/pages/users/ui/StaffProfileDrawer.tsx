@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ContactKind } from "@/entities/catalogues/model/catalogues";
 import type { StaffContact, StaffDirectoryEntry, StaffRole } from "@/entities/users";
 import { staffDisplayName, staffRoles } from "@/entities/users";
+import { contactValuePlaceholder, normalizeContactValue } from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import {
@@ -142,16 +143,31 @@ export function StaffProfileDrawer({
       );
       return;
     }
+    const contacts = draft.contacts.map((contact) => {
+      const original = staff?.contacts.find((item) => item.id === contact.id);
+      if (original?.kindId === contact.kindId && original.value === contact.value) return contact;
+      const kind = contactKinds.find((item) => item.id === contact.kindId);
+      const value = kind && normalizeContactValue(kind.format, kind.conversion, contact.value);
+      return value ? { ...contact, value } : undefined;
+    });
+    if (contacts.some((contact) => contact === undefined)) {
+      setValidation(
+        "Проверьте значения контактов: укажите ссылку, @имя или номер с международным кодом согласно виду.",
+      );
+      return;
+    }
     setValidation(null);
     onSave({
       ...draft,
       firstName: draft.firstName.trim(),
       lastName: draft.lastName.trim(),
-      contacts: draft.contacts.map((contact) => ({
-        ...contact,
-        value: contact.value.trim(),
-        comment: contact.comment?.trim() || null,
-      })),
+      contacts: contacts
+        .filter((contact) => contact !== undefined)
+        .map((contact) => ({
+          ...contact,
+          value: contact.value.trim(),
+          comment: contact.comment?.trim() || null,
+        })),
     });
   }
 
@@ -251,6 +267,11 @@ export function StaffProfileDrawer({
                     id={`${formId}-${contact.id}-value`}
                     aria-label={`Значение контакта ${index + 1}`}
                     type={currentKind?.format === "email" ? "email" : "text"}
+                    placeholder={
+                      currentKind
+                        ? contactValuePlaceholder(currentKind.format, currentKind.conversion)
+                        : undefined
+                    }
                     autoComplete={
                       currentKind?.format === "phone"
                         ? "tel"

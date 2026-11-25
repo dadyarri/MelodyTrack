@@ -75,7 +75,7 @@ public sealed class ClientDirectoryEndpointsTests
         var kindId = Guid.Parse("019a2c63-8c00-7000-8000-000000000022");
         var store = new Store
         {
-            OptionsResult = new([new(sourceId, "Synthetic source")], [new(kindId, "Synthetic email", "email", true)])
+            OptionsResult = new([new(sourceId, "Synthetic source")], [new(kindId, "Synthetic email", "email", "mail", true)])
         };
         await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Superuser), Token, directory: store);
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);

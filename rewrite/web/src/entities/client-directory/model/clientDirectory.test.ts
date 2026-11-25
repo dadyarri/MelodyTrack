@@ -3,6 +3,24 @@ import { describe, expect, it } from "vitest";
 import { readDirectoryOptions, readDirectoryPage } from "./clientDirectory";
 
 describe("client directory response", () => {
+  it("preserves selected contact icons in options and supplies defaults for old caches", () => {
+    const kinds = readDirectoryOptions({
+      sources: [],
+      contactKinds: [
+        { id: "telegram", name: "Telegram", format: "link", icon: "telegram", isArchived: false },
+        { id: "email", name: "Почта", format: "email", isArchived: false },
+      ],
+    }).contactKinds;
+
+    expect(kinds.map((kind) => kind.icon)).toEqual(["telegram", "mail"]);
+    expect(() =>
+      readDirectoryOptions({
+        sources: [],
+        contactKinds: [{ ...kinds[0], icon: "unknown" }],
+      }),
+    ).toThrow();
+  });
+
   it("keeps an absent source and empty contacts without inventing lifecycle or balance", () => {
     const value = readDirectoryPage({
       items: [

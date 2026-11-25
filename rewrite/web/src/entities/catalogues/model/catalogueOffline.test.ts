@@ -4,7 +4,9 @@ import {
   type CatalogueQueue,
   catalogueCommandPayload,
   isCatalogueQueue,
+  matchesCatalogueCommandPayload,
   projectCatalogueEntries,
+  samePayload,
   validateCatalogueCommandInput,
 } from "./catalogueOffline";
 
@@ -43,11 +45,159 @@ describe("Catalogue offline commands", () => {
     expect(isCatalogueQueue(queue(), "staff-a")).toBe(true);
   });
 
+  it("keeps legacy contact kinds valid and rejects unknown contact icons", () => {
+    const oldKind = {
+      id: "20000000-0000-4000-8000-000000000001",
+      name: "Телефон",
+      format: "phone",
+      isArchived: false,
+      hasBeenUsed: true,
+    };
+    const command = change({
+      type: "contact-kinds",
+      aggregateId: oldKind.id,
+      base: oldKind as unknown as CatalogueCommand["base"],
+      entry: { ...oldKind, name: "Мессенджер" } as unknown as CatalogueCommand["entry"],
+    });
+    expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...command,
+        entry: {
+          ...oldKind,
+          name: "Мессенджер",
+          icon: "unknown",
+        } as unknown as CatalogueCommand["entry"],
+      }),
+    ).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...command,
+        entry: {
+          ...oldKind,
+          name: "Мессенджер",
+          conversion: "sms",
+        } as unknown as CatalogueCommand["entry"],
+      }),
+    ).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...command,
+        entry: {
+          ...oldKind,
+          name: "Мессенджер",
+          conversion: "email",
+        } as unknown as CatalogueCommand["entry"],
+      }),
+    ).toThrow();
+  });
+
+  it("matches normalized default icons to legacy payloads and keeps legacy receipts readable", () => {
+    const legacyKind = {
+      id: "20000000-0000-4000-8000-000000000001",
+      name: "Телефон",
+      format: "phone",
+      isArchived: false,
+      hasBeenUsed: true,
+    };
+    const legacyCommand = change({
+      type: "contact-kinds",
+      aggregateId: legacyKind.id,
+      base: legacyKind as unknown as CatalogueCommand["base"],
+      entry: { ...legacyKind, name: "Рабочий телефон" } as unknown as CatalogueCommand["entry"],
+    });
+    const saved = queue(legacyCommand);
+    saved.acceptedPayloads[legacyCommand.commandId] = JSON.stringify([
+      legacyCommand.type,
+      legacyCommand.operation,
+      legacyCommand.entry,
+      legacyCommand.base,
+    ]);
+
+    expect(
+      samePayload(legacyCommand, {
+        ...legacyCommand,
+        entry: {
+          ...legacyKind,
+          name: "Рабочий телефон",
+          icon: "phone",
+          conversion: "phone",
+        } as unknown as CatalogueCommand["entry"],
+        base: {
+          ...legacyKind,
+          icon: "phone",
+          conversion: "phone",
+        } as unknown as CatalogueCommand["base"],
+      }),
+    ).toBe(true);
+    expect(
+      samePayload(legacyCommand, {
+        ...legacyCommand,
+        entry: {
+          ...legacyKind,
+          name: "Рабочий телефон",
+          icon: "telegram",
+          conversion: "phone",
+        } as unknown as CatalogueCommand["entry"],
+      }),
+    ).toBe(false);
+    expect(
+      samePayload(legacyCommand, {
+        ...legacyCommand,
+        entry: {
+          ...legacyKind,
+          name: "Рабочий телефон",
+          icon: "phone",
+          conversion: "telegram",
+        } as unknown as CatalogueCommand["entry"],
+      }),
+    ).toBe(false);
+    expect(isCatalogueQueue(saved, "staff-a")).toBe(true);
+  });
+
   it("rejects another account and a future schema without interpreting the queue", () => {
     const saved = queue();
     expect(isCatalogueQueue(saved, "staff-b")).toBe(false);
     expect(isCatalogueQueue({ ...saved, schemaVersion: 2 }, "staff-a")).toBe(false);
     expect(saved.commands).toHaveLength(1);
+  });
+
+  it("keeps receipts with explicit default icons valid before and after delivery", () => {
+    const kind = {
+      id: "20000000-0000-4000-8000-000000000001",
+      name: "Телефон",
+      format: "phone" as const,
+      icon: "phone" as const,
+      isArchived: false,
+      hasBeenUsed: true,
+    };
+    const command = change({
+      type: "contact-kinds",
+      aggregateId: kind.id,
+      entry: { ...kind, name: "Рабочий телефон" } as CatalogueCommand["entry"],
+      base: kind as CatalogueCommand["base"],
+    });
+    const receipt = JSON.stringify([command.type, command.operation, command.entry, command.base]);
+    const saved = queue(command);
+    saved.acceptedPayloads[command.commandId] = receipt;
+
+    expect(isCatalogueQueue(saved, "staff-a")).toBe(true);
+    expect(
+      matchesCatalogueCommandPayload(receipt, {
+        ...command,
+        entry: { ...kind, name: "Рабочий телефон", conversion: "phone" },
+        base: { ...kind, conversion: "phone" },
+      }),
+    ).toBe(true);
+    expect(
+      matchesCatalogueCommandPayload(receipt, {
+        ...command,
+        entry: { ...kind, name: "Рабочий телефон", conversion: "telegram" },
+      }),
+    ).toBe(false);
+    saved.commands = [];
+    expect(isCatalogueQueue(saved, "staff-a")).toBe(true);
+    expect(saved.acceptedPayloads[command.commandId]).toBe(receipt);
   });
 
   it("rejects a command whose payload differs from its durable receipt", () => {

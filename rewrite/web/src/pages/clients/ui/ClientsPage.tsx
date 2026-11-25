@@ -25,6 +25,8 @@ import {
 } from "@/features/edit-client";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { ApiError, isAbortError, subscribeDataChanges, toApiError } from "@/shared/api";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { contactHref } from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import {
   DataView as CollectionDataView,
@@ -32,6 +34,7 @@ import {
   type DataViewSort,
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
@@ -69,33 +72,19 @@ function ClientNotice({
   );
 }
 
-function contactHref(contact: DirectoryContact): string | undefined {
-  if (contact.format === "phone") {
-    const number = contact.value.replace(/[^+\d]/g, "");
-    return /\d/.test(number) ? `tel:${number}` : undefined;
-  }
-  if (contact.format === "email") return `mailto:${encodeURIComponent(contact.value)}`;
-  try {
-    const url = new URL(contact.value);
-    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
-  } catch {
-    // A historical contact without a usable URL remains readable.
-  }
-  return undefined;
-}
-
 function Contact({ contact }: { contact: DirectoryContact }) {
   const href = contactHref(contact);
   return (
     <div className={styles["directory-contact"]}>
       <span className={styles["directory-contact-kind"]}>
+        <Icon name={readContactIcon(contact.icon, contact.format)} size={18} />
         {contact.kindName}
         {contact.isPrimary ? " · основной" : ""}
       </span>
       {href ? (
         <a
           href={href}
-          {...(contact.format === "link" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          {...(/^https?:/.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         >
           {contact.value}
         </a>
@@ -120,14 +109,6 @@ function QuickActions({
   onOpen: () => void;
   onEdit: () => void;
 }) {
-  const phone =
-    client.contacts.find((contact) => contact.format === "phone" && contact.isPrimary) ??
-    client.contacts.find((contact) => contact.format === "phone");
-  const email =
-    client.contacts.find((contact) => contact.format === "email" && contact.isPrimary) ??
-    client.contacts.find((contact) => contact.format === "email");
-  const phoneHref = phone && contactHref(phone);
-  const emailHref = email && contactHref(email);
   return (
     <div className={recordStyles.rowActions}>
       <button
@@ -148,16 +129,6 @@ function QuickActions({
           <Icon name="edit" size={18} />
         </button>
       ) : null}
-      {phoneHref && (
-        <a href={phoneHref} aria-label={`Позвонить: ${clientName(client)}`} title="Позвонить">
-          <Icon name="phone" size={18} />
-        </a>
-      )}
-      {emailHref && (
-        <a href={emailHref} aria-label={`Написать: ${clientName(client)}`} title="Написать письмо">
-          <Icon name="email" size={18} />
-        </a>
-      )}
     </div>
   );
 }
@@ -1307,7 +1278,11 @@ function ClientDirectory() {
                     Архив
                   </span>
                 ) : null}
-                {clientCardLoading ? <p role="status">Обновляем карточку…</p> : null}
+                {clientCardLoading ? (
+                  <p>
+                    <LoadingState label="Обновляем карточку…" inline />
+                  </p>
+                ) : null}
                 {duplicateWarning ? (
                   <ClientNotice
                     tone="warning"
@@ -1366,7 +1341,9 @@ function ClientDirectory() {
                     onReload={reloadNotes}
                   />
                 ) : canReadNotes ? (
-                  <p role="status">Загружаем заметки…</p>
+                  <p>
+                    <LoadingState label="Загружаем заметки…" inline />
+                  </p>
                 ) : null}
               </div>
             )}

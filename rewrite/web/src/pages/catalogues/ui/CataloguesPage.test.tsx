@@ -91,6 +91,8 @@ const kinds = [
     id: "20000000-0000-4000-8000-000000000001",
     name: "Телефон",
     format: "phone" as const,
+    conversion: "phone" as const,
+    icon: "phone" as const,
     isArchived: false,
     hasBeenUsed: true,
   },
@@ -304,6 +306,36 @@ describe("CataloguesPage", () => {
     expect(await screen.findByRole("combobox", { name: "Формат контакта" })).toHaveProperty(
       "disabled",
       true,
+    );
+    expect(screen.getByRole("combobox", { name: "Иконка типа контакта" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(screen.getByRole("combobox", { name: "Преобразование контакта" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
+  it("resets an incompatible conversion when the format changes before use", async () => {
+    renderPage("/catalogues/contact-kinds");
+    const create = await screen.findByRole("button", { name: "Добавить вид контакта" });
+    await waitFor(() => expect(create).toHaveProperty("disabled", false));
+    fireEvent.click(create);
+
+    const format = await screen.findByRole("combobox", { name: "Формат контакта" });
+    expect(screen.getByRole("combobox", { name: "Преобразование контакта" }).textContent).toContain(
+      "Телефон",
+    );
+    fireEvent.click(format);
+    const email = await screen.findByRole("option", { name: "Email" });
+    fireEvent.pointerDown(email, { pointerType: "mouse" });
+    fireEvent.click(email);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "Преобразование контакта" }).textContent,
+      ).toContain("Email"),
     );
   });
 

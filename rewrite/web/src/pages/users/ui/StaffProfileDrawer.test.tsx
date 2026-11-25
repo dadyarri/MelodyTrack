@@ -36,6 +36,8 @@ const kinds = [
     id: "phone-kind",
     name: "Телефон",
     format: "phone" as const,
+    icon: "phone" as const,
+    conversion: "phone" as const,
     isArchived: false,
     hasBeenUsed: true,
   },

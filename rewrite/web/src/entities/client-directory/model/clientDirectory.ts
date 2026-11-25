@@ -1,10 +1,14 @@
 import { DateOnly } from "@microsoft/kiota-abstractions";
 import { invalidResponse, isObject } from "@/shared/api";
+import { type ContactIcon, readContactIcon } from "@/shared/lib/contact-icons";
+import { type ContactConversion, readContactConversion } from "@/shared/lib/contact-links";
 
 export type DirectoryContact = {
   id: string;
   kindId: string;
   kindName: string;
+  icon?: ContactIcon;
+  conversion?: ContactConversion;
   format: "phone" | "email" | "link";
   value: string;
   comment: string | null;
@@ -36,6 +40,8 @@ export type DirectoryOptions = {
     name: string;
     format: "phone" | "email" | "link";
     isArchived: boolean;
+    icon?: ContactIcon;
+    conversion?: ContactConversion;
   }[];
 };
 export type DirectoryQuery = {
@@ -116,11 +122,14 @@ export function readDirectoryPage(value: unknown): DirectoryPage {
       createdAt,
       contacts: item.contacts.map((entry: unknown): DirectoryContact => {
         if (!isObject(entry)) throw invalidResponse("clients.items[].contacts[]");
+        const contactFormat = format(entry.format, "clients.items[].contacts[].format");
         return {
           id: text(entry.id, "clients.items[].contacts[].id"),
           kindId: text(entry.kindId, "clients.items[].contacts[].kindId"),
           kindName: text(entry.kindName, "clients.items[].contacts[].kindName"),
-          format: format(entry.format, "clients.items[].contacts[].format"),
+          format: contactFormat,
+          icon: readContactIcon(entry.icon, contactFormat),
+          conversion: readContactConversion(entry.conversion, contactFormat),
           value: text(entry.value, "clients.items[].contacts[].value"),
           comment: optionalText(entry.comment, "clients.items[].contacts[].comment"),
           isPrimary: boolean(entry.isPrimary, "clients.items[].contacts[].isPrimary"),
@@ -149,6 +158,8 @@ export function readDirectoryOptions(value: unknown): DirectoryOptions {
         id: text(item.id, "clients.options.contactKinds[].id"),
         name: text(item.name, "clients.options.contactKinds[].name"),
         format: kindFormat,
+        icon: readContactIcon(item.icon, kindFormat),
+        conversion: readContactConversion(item.conversion, kindFormat),
         isArchived: boolean(item.isArchived, "clients.options.contactKinds[].isArchived"),
       };
     }),

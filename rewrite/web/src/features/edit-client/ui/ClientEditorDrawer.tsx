@@ -1,9 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { DirectoryClient } from "@/entities/client-directory";
 import { useOfflineStorage } from "@/entities/offline-storage";
+import {
+  type ContactConversion,
+  contactValuePlaceholder,
+  normalizeContactValue,
+} from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperInput, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
@@ -19,6 +25,7 @@ export type ClientContactKind = {
   id: string;
   name: string;
   format: "phone" | "email" | "link";
+  conversion?: ContactConversion;
   isArchived: boolean;
 };
 
@@ -556,6 +563,21 @@ export function ClientEditorDrawer({
       )
         return;
     }
+    const contacts = draft.contacts.map((contact) => {
+      const original = originalDraft.current.contacts.find((item) => item.id === contact.id);
+      if (original?.kindId === contact.kindId && original.value === contact.value) return contact;
+      const kind = contactKinds.find((item) => item.id === contact.kindId);
+      const value = kind && normalizeContactValue(kind.format, kind.conversion, contact.value);
+      return value ? { ...contact, value } : undefined;
+    });
+    if (contacts.some((contact) => contact === undefined)) {
+      setValidation({
+        message:
+          "Проверьте значения контактов: укажите ссылку, @имя или номер с международным кодом согласно виду.",
+        fields: ["contacts"],
+      });
+      return;
+    }
     onSave({
       ...draft,
       firstName:
@@ -569,15 +591,17 @@ export function ClientEditorDrawer({
           ? draft.middleName
           : draft.middleName?.trim() || null,
       birthdate: draft.birthdate || null,
-      contacts: draft.contacts.map((contact) => ({
-        ...contact,
-        value: contact.value,
-        comment:
-          contact.comment ===
-          originalDraft.current.contacts.find((original) => original.id === contact.id)?.comment
-            ? contact.comment
-            : contact.comment?.trim() || null,
-      })),
+      contacts: contacts
+        .filter((contact) => contact !== undefined)
+        .map((contact) => ({
+          ...contact,
+          value: contact.value,
+          comment:
+            contact.comment ===
+            originalDraft.current.contacts.find((original) => original.id === contact.id)?.comment
+              ? contact.comment
+              : contact.comment?.trim() || null,
+        })),
     });
   }
 
@@ -705,7 +729,11 @@ export function ClientEditorDrawer({
         </div>
       }
     >
-      {loading ? <p role="status">Загрузка карточки…</p> : null}
+      {loading ? (
+        <p>
+          <LoadingState label="Загрузка карточки…" inline />
+        </p>
+      ) : null}
       {stale ? (
         <div
           className={`${styles["client-editor-message"]} ${styles["client-editor-message-warning"]}`}
@@ -738,7 +766,9 @@ export function ClientEditorDrawer({
               Локальные данные закрыты после выхода. Черновик на этом устройстве недоступен.
             </p>
           ) : (
-            <p role="status">Подготавливаем локальное хранилище…</p>
+            <p>
+              <LoadingState label="Подготавливаем локальное хранилище…" inline />
+            </p>
           )}
           {draftError ? (
             <p
@@ -911,6 +941,11 @@ export function ClientEditorDrawer({
                       aria-required="true"
                       {...fieldValidation(`value-${contact.id}`)}
                       type={currentKind?.format === "email" ? "email" : "text"}
+                      placeholder={
+                        currentKind
+                          ? contactValuePlaceholder(currentKind.format, currentKind.conversion)
+                          : undefined
+                      }
                       autoComplete={
                         currentKind?.format === "phone"
                           ? "tel"

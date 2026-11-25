@@ -1,3 +1,6 @@
+import { type ContactIcon, readContactIcon } from "@/shared/lib/contact-icons";
+import { type ContactConversion, readContactConversion } from "@/shared/lib/contact-links";
+
 export type StaffRole = "superuser" | "administrator" | "teacher";
 
 export type StaffContact = {
@@ -5,6 +8,8 @@ export type StaffContact = {
   kindId: string;
   kindName: string;
   format: "phone" | "email" | "link";
+  icon?: ContactIcon;
+  conversion?: ContactConversion;
   value: string;
   comment: string | null;
   isPrimary: boolean;
@@ -126,6 +131,8 @@ export function readStaffDirectory(value: unknown): StaffDirectoryEntry[] {
           kindId: item.kindId,
           kindName: item.kindName,
           format: item.format,
+          icon: readContactIcon(item.icon, item.format),
+          conversion: readContactConversion(item.conversion, item.format),
           value: item.value,
           comment: typeof item.comment === "string" ? item.comment : null,
           isPrimary: item.isPrimary,

@@ -1,10 +1,13 @@
 import { apiOptions, type applicationApi, invalidResponse, isObject } from "@/shared/api";
+import { type ContactIcon, readContactIcon } from "@/shared/lib/contact-icons";
+import { type ContactConversion, readContactConversion } from "@/shared/lib/contact-links";
 import type {
   ClientSource,
   ContactFormat,
   ContactKind,
   ExpenseCategory,
 } from "../model/catalogues";
+import { isContactConversionCompatible } from "../model/catalogues";
 
 type Api = ReturnType<typeof applicationApi>;
 
@@ -35,10 +38,15 @@ export function readContactKinds(value: unknown): ContactKind[] {
   if (!Array.isArray(value)) throw invalidResponse();
   return value.map((item: unknown) => {
     if (!isObject(item)) throw invalidResponse();
+    const contactFormat = format(item.format);
+    const contactConversion = readContactConversion(item.conversion, contactFormat);
+    if (!isContactConversionCompatible(contactFormat, contactConversion)) throw invalidResponse();
     return {
       id: text(item.id),
       name: text(item.name),
-      format: format(item.format),
+      format: contactFormat,
+      conversion: contactConversion,
+      icon: readContactIcon(item.icon, contactFormat),
       isArchived: boolean(item.isArchived),
       hasBeenUsed: boolean(item.hasBeenUsed),
     };
@@ -138,6 +146,8 @@ export async function createContactKind(
     id: string;
     name: string;
     format: ContactFormat;
+    conversion: ContactConversion;
+    icon: ContactIcon;
     commandId: string;
   },
 ) {
@@ -151,8 +161,16 @@ export async function updateContactKind(
     id: string;
     name: string;
     format: ContactFormat;
+    conversion: ContactConversion;
+    icon: ContactIcon;
     commandId: string;
-    expectedState: { name: string; format: ContactFormat; isArchived: boolean };
+    expectedState: {
+      name: string;
+      format: ContactFormat;
+      conversion: ContactConversion;
+      icon: ContactIcon;
+      isArchived: boolean;
+    };
   },
 ) {
   await api.catalogues.contactKinds.byId(kind.id).put(
@@ -161,6 +179,8 @@ export async function updateContactKind(
       expectedState: kind.expectedState,
       name: kind.name,
       format: kind.format,
+      conversion: kind.conversion,
+      icon: kind.icon,
     },
     apiOptions(signal),
   );
@@ -184,7 +204,13 @@ export async function deleteContactKind(
   signal: AbortSignal,
   id: string,
   commandId: string,
-  expectedState: { name: string; format: ContactFormat; isArchived: boolean },
+  expectedState: {
+    name: string;
+    format: ContactFormat;
+    conversion: ContactConversion;
+    icon: ContactIcon;
+    isArchived: boolean;
+  },
 ) {
   await api.catalogues.contactKinds
     .byId(id)

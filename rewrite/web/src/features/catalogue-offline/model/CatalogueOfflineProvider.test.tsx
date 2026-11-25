@@ -2,6 +2,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueOfflineKey } from "@/entities/catalogues/model/catalogueOffline";
+import type { ContactKind } from "@/entities/catalogues/model/catalogues";
 import { CatalogueOfflineProvider, useCatalogueOffline } from "./CatalogueOfflineProvider";
 
 const storage = vi.hoisted(() => ({
@@ -119,5 +120,54 @@ describe("Catalogue queue persistence", () => {
 
     expect(second.result.current.commands).toHaveLength(1);
     expect(second.result.current.commands[0]).toMatchObject({ commandId, entry });
+  });
+
+  it("enqueues a legacy contact draft after default icons are normalized", async () => {
+    const contactId = "20000000-0000-4000-8000-000000000001";
+    const legacyBase: Omit<ContactKind, "icon" | "conversion"> = {
+      id: contactId,
+      name: "Телефон",
+      format: "phone",
+      isArchived: false,
+      hasBeenUsed: true,
+    };
+    const normalizedBase: ContactKind = { ...legacyBase, icon: "phone", conversion: "phone" };
+    const legacyDraft = {
+      schemaVersion: 1,
+      ownerStaffId: "staff-a",
+      type: "contact-kinds",
+      commandId,
+      id: contactId,
+      base: legacyBase,
+      name: "Рабочий телефон",
+      format: "phone",
+    };
+    storage.records.set("catalogue-work:draft:contact-kinds", legacyDraft);
+    const hook = renderHook(useCatalogueOffline, { wrapper });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+
+    await act(async () => {
+      await hook.result.current.enqueue(
+        {
+          commandId,
+          type: "contact-kinds",
+          operation: "update",
+          base: normalizedBase,
+          entry: {
+            ...normalizedBase,
+            name: "Рабочий телефон",
+          },
+        },
+        {
+          ...legacyDraft,
+          icon: "phone",
+          conversion: "phone",
+          base: { ...legacyBase, icon: "phone", conversion: "phone" },
+        },
+      );
+    });
+
+    expect(hook.result.current.commands).toHaveLength(1);
+    expect(hook.result.current.commands[0]?.entry).toMatchObject({ icon: "phone" });
   });
 });

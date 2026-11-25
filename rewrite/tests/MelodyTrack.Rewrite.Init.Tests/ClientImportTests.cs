@@ -29,7 +29,9 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
         {
             (Version: 1L, Name: "0001_CreateClients.sql"),
             (Version: 2L, Name: "0002_CreateImportMappings.sql"),
-            (Version: 14L, Name: "0014_UnifyClientWorkState.sql")
+            (Version: 14L, Name: "0014_UnifyClientWorkState.sql"),
+            (Version: 24L, Name: "0024_AddContactKindIcons.sql"),
+            (Version: 25L, Name: "0025_AddContactKindConversions.sql")
         };
         foreach (var migration in migrations)
         {

@@ -8,6 +8,7 @@ import { ReleaseNotesProvider, ReleaseVersion } from "@/features/view-release-no
 import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingIndicator } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer } from "@/shared/ui/paper";
 import styles from "./AppShell.module.css";
@@ -207,13 +208,14 @@ function ShellContent({
               <Menu.Trigger
                 type="button"
                 disabled={signingOut}
+                aria-busy={signingOut || undefined}
                 aria-label={`Меню пользователя ${staff?.firstName?.trim() || staff?.login || ""}`}
                 className={styles.accountMenuTrigger}
               >
                 <span className={styles.accountGreeting}>
                   Привет, {staff?.firstName?.trim() || staff?.login}
                 </span>
-                {signingOut ? <span className={styles.signOutLoading} aria-hidden="true" /> : null}
+                {signingOut ? <LoadingIndicator size="small" /> : null}
                 <Icon name="chevronDown" size={16} />
               </Menu.Trigger>
               <Menu.Portal>

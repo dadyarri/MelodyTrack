@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog } from "@/shared/ui/paper";
 import { createProgress, type TrainingProgress } from "../model/progress";
@@ -718,9 +719,8 @@ function AccountTraining({
       {progress ? (
         <div inert={visibleGuide}>{children}</div>
       ) : (
-        <div className={styles.loading} role="status" aria-live="polite">
-          <span className={styles.spinner} aria-hidden="true" />
-          <span>Загрузка…</span>
+        <div className={styles.loading}>
+          <LoadingState />
         </div>
       )}
       {visibleGuide && step && (

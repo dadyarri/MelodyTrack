@@ -18,6 +18,7 @@ import {
 } from "@/entities/app-release";
 import { isAbortError, subscribeDataChanges, toApiError } from "@/shared/api";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog, PaperPagination } from "@/shared/ui/paper";
 import {
@@ -300,8 +301,8 @@ export function ReleaseNotesProvider({
           (automaticOpen ? (
             <ReleaseList releases={currentUnseen?.releases ?? []} />
           ) : history.status === "loading" ? (
-            <div className={styles.loading} role="status">
-              Загрузка списка изменений…
+            <div className={styles.loading}>
+              <LoadingState label="Загрузка списка изменений…" />
             </div>
           ) : history.status === "error" ? (
             <div className={styles.empty} role="status">

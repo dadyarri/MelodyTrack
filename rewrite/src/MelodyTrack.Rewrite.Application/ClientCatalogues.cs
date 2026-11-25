@@ -8,8 +8,42 @@ using System.Text.Json;
 namespace MelodyTrack.Rewrite.Application;
 
 public sealed record ClientSourceEntry(Guid Id, string Name, bool IsUsed);
-public sealed record ContactKindEntry(Guid Id, string Name, string Format, bool IsArchived, bool HasBeenUsed);
-public sealed record ContactKindExpectedState(string Name, string Format, bool IsArchived);
+public sealed record ContactKindEntry
+{
+    public ContactKindEntry(Guid id, string name, string format, bool isArchived, bool hasBeenUsed, string icon)
+        : this(id, name, format, isArchived, hasBeenUsed, icon,
+            ContactConversionRules.ToKey(ContactConversionRules.Default(format switch
+            {
+                "phone" => ContactFormat.Phone,
+                "email" => ContactFormat.Email,
+                _ => ContactFormat.Link
+            }))) { }
+
+    public ContactKindEntry(Guid id, string name, string format, bool isArchived, bool hasBeenUsed,
+        string icon, string conversion)
+    {
+        Id = id;
+        Name = name;
+        Format = format;
+        IsArchived = isArchived;
+        HasBeenUsed = hasBeenUsed;
+        Icon = icon;
+        Conversion = conversion;
+    }
+
+    public Guid Id { get; }
+    public string Name { get; }
+    public string Format { get; }
+    public bool IsArchived { get; }
+    public bool HasBeenUsed { get; }
+    public string Icon { get; }
+    public string Conversion { get; init; }
+}
+
+public sealed record ContactKindExpectedState(string Name, string Format, bool IsArchived, string? Icon = null)
+{
+    public string? Conversion { get; init; }
+}
 public sealed record CatalogueCommand(Guid Id, StaffId AuthorId, string Operation, Guid TargetId, byte[] Fingerprint)
 {
     public override string ToString() => nameof(CatalogueCommand);
@@ -22,8 +56,11 @@ public interface IClientCataloguesStore
     Task<UnitResult<ErrorList>> CreateSourceAsync(CatalogueCommand command, string? name, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> RenameSourceAsync(CatalogueCommand command, string? expectedName, string? name, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> DeleteSourceAsync(CatalogueCommand command, string? expectedName, CancellationToken cancellationToken);
-    Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name, ContactFormat format, CancellationToken cancellationToken);
-    Task<UnitResult<ErrorList>> UpdateContactKindAsync(CatalogueCommand command, ContactKindExpectedState expectedState, string? name, ContactFormat format, CancellationToken cancellationToken);
+    Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name, ContactFormat format,
+        ContactIcon icon, ContactConversion conversion, CancellationToken cancellationToken);
+    Task<UnitResult<ErrorList>> UpdateContactKindAsync(CatalogueCommand command, ContactKindExpectedState expectedState,
+        string? name, ContactFormat format, ContactIcon icon, ContactConversion conversion,
+        CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> SetContactKindArchivedAsync(CatalogueCommand command, bool expectedArchived, bool archived, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> DeleteContactKindAsync(CatalogueCommand command, ContactKindExpectedState expectedState, CancellationToken cancellationToken);
 }
@@ -51,21 +88,27 @@ public sealed class ClientCataloguesService(IClientCataloguesStore store)
         MutateAsync(commandId, id, "client-source.delete", new { expectedName }, actor,
             command => store.DeleteSourceAsync(command, expectedName, cancellationToken), cancellationToken);
 
-    public Task<UnitResult<OperationError>> CreateContactKindAsync(Guid commandId, Guid id, string? name, string? format,
-        Actor actor, CancellationToken cancellationToken) =>
-        MutateAsync(commandId, id, "contact-kind.create", new { name, format }, actor, async command =>
+    public Task<UnitResult<OperationError>> CreateContactKindAsync(Guid commandId, Guid id, string? name,
+        string? format,
+        Actor actor, CancellationToken cancellationToken, string? icon = null, string? conversion = null) =>
+        MutateAsync(commandId, id, "contact-kind.create", CreateRequest(name, format, icon, conversion), actor, async command =>
         {
             if (!TryFormat(format, out var parsed)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "format"));
-            return await store.CreateContactKindAsync(command, name, parsed, cancellationToken);
+            if (!TryIcon(icon, parsed, out var parsedIcon)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "icon"));
+            if (!TryConversion(conversion, parsed, out var parsedConversion)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "conversion"));
+            return await store.CreateContactKindAsync(command, name, parsed, parsedIcon, parsedConversion, cancellationToken);
         }, cancellationToken);
 
-    public Task<UnitResult<OperationError>> UpdateContactKindAsync(Guid commandId, Guid id, ContactKindExpectedState? expectedState, string? name, string? format,
-        Actor actor, CancellationToken cancellationToken) =>
-        MutateAsync(commandId, id, "contact-kind.update", new { expectedState, name, format }, actor, async command =>
+    public Task<UnitResult<OperationError>> UpdateContactKindAsync(Guid commandId, Guid id,
+        ContactKindExpectedState? expectedState, string? name, string? format,
+        Actor actor, CancellationToken cancellationToken, string? icon = null, string? conversion = null) =>
+        MutateAsync(commandId, id, "contact-kind.update", UpdateRequest(expectedState, name, format, icon, conversion), actor, async command =>
         {
             if (!ValidExpected(expectedState)) return await InvalidState("expectedState");
             if (!TryFormat(format, out var parsed)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "format"));
-            return await store.UpdateContactKindAsync(command, expectedState!, name, parsed, cancellationToken);
+            if (!TryIcon(icon, parsed, out var parsedIcon)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "icon"));
+            if (!TryConversion(conversion, parsed, out var parsedConversion)) return UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "conversion"));
+            return await store.UpdateContactKindAsync(command, expectedState!, name, parsed, parsedIcon, parsedConversion, cancellationToken);
         }, cancellationToken);
 
     public Task<UnitResult<OperationError>> SetContactKindArchivedAsync(Guid commandId, Guid id, bool expectedArchived, bool archived,
@@ -75,7 +118,7 @@ public sealed class ClientCataloguesService(IClientCataloguesStore store)
 
     public Task<UnitResult<OperationError>> DeleteContactKindAsync(Guid commandId, Guid id, ContactKindExpectedState? expectedState,
         Actor actor, CancellationToken cancellationToken) =>
-        MutateAsync(commandId, id, "contact-kind.delete", new { expectedState }, actor, command =>
+        MutateAsync(commandId, id, "contact-kind.delete", new { expectedState = ExpectedStateProjection(expectedState) }, actor, command =>
         {
             if (!ValidExpected(expectedState)) return Task.FromResult(UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), "expectedState")));
             return store.DeleteContactKindAsync(command, expectedState!, cancellationToken);
@@ -119,8 +162,73 @@ public sealed class ClientCataloguesService(IClientCataloguesStore store)
         return Enum.IsDefined(format);
     }
 
+    private static bool TryIcon(string? value, ContactFormat format, out ContactIcon icon)
+    {
+        icon = value switch
+        {
+            "telegram" => ContactIcon.Telegram,
+            "vk" => ContactIcon.Vk,
+            "whatsapp" => ContactIcon.Whatsapp,
+            "instagram" => ContactIcon.Instagram,
+            "phone" => ContactIcon.Phone,
+            "mail" => ContactIcon.Mail,
+            "viber" => ContactIcon.Viber,
+            "link" => ContactIcon.Link,
+            null => ContactIconRules.Default(format),
+            _ => (ContactIcon)(-1)
+        };
+        return Enum.IsDefined(icon);
+    }
+
+    private static bool TryConversion(string? value, ContactFormat format, out ContactConversion conversion)
+    {
+        conversion = value is null ? ContactConversionRules.Default(format)
+            : ContactConversionRules.TryParse(value, out var parsed) ? parsed : (ContactConversion)(-1);
+        return Enum.IsDefined(conversion) && ContactConversionRules.IsCompatible(format, conversion);
+    }
+
+    private static object CreateRequest(string? name, string? format, string? icon, string? conversion)
+    {
+        if (IsDefaultIcon(icon, format) && IsDefaultConversion(conversion, format))
+            return new { name, format };
+        if (IsDefaultIcon(icon, format)) return new { name, format, conversion };
+        if (IsDefaultConversion(conversion, format)) return new { name, format, icon };
+        return new { name, format, icon, conversion };
+    }
+
+    private static object UpdateRequest(ContactKindExpectedState? expectedState, string? name, string? format,
+        string? icon, string? conversion)
+    {
+        var state = ExpectedStateProjection(expectedState);
+        if (IsDefaultIcon(icon, format) && IsDefaultConversion(conversion, format)) return new { expectedState = state, name, format };
+        if (IsDefaultIcon(icon, format)) return new { expectedState = state, name, format, conversion };
+        if (IsDefaultConversion(conversion, format)) return new { expectedState = state, name, format, icon };
+        return new { expectedState = state, name, format, icon, conversion };
+    }
+
+    private static object? ExpectedStateProjection(ContactKindExpectedState? expectedState) => expectedState is null
+        ? null
+        : IsDefaultIcon(expectedState.Icon, expectedState.Format) && IsDefaultConversion(expectedState.Conversion, expectedState.Format)
+            ? new { expectedState.Name, expectedState.Format, expectedState.IsArchived }
+            : IsDefaultIcon(expectedState.Icon, expectedState.Format)
+                ? new { expectedState.Name, expectedState.Format, expectedState.IsArchived, expectedState.Conversion }
+                : IsDefaultConversion(expectedState.Conversion, expectedState.Format)
+                    ? new { expectedState.Name, expectedState.Format, expectedState.IsArchived, expectedState.Icon }
+                    : new { expectedState.Name, expectedState.Format, expectedState.IsArchived, expectedState.Icon, expectedState.Conversion };
+
+    private static bool IsDefaultIcon(string? icon, string? format) => TryFormat(format, out var parsedFormat)
+        && TryIcon(icon, parsedFormat, out var parsedIcon) && parsedIcon == ContactIconRules.Default(parsedFormat);
+
+    private static bool IsDefaultConversion(string? conversion, string? format) => TryFormat(format, out var parsedFormat)
+        && TryConversion(conversion, parsedFormat, out var parsed) && parsed == ContactConversionRules.Default(parsedFormat);
+
     private static bool ValidExpected(ContactKindExpectedState? expected) => expected is not null
-        && !string.IsNullOrWhiteSpace(expected.Name) && TryFormat(expected.Format, out _);
+        && !string.IsNullOrWhiteSpace(expected.Name) && TryFormat(expected.Format, out _)
+        && (expected.Icon is null || TryIcon(expected.Icon, ContactFormat.Link, out _))
+        && TryExpectedConversion(expected);
+
+    private static bool TryExpectedConversion(ContactKindExpectedState expected) => TryFormat(expected.Format, out var format)
+        && TryConversion(expected.Conversion, format, out _);
 
     private static Task<UnitResult<ErrorList>> InvalidState(string field) =>
         Task.FromResult(UnitResult.Failure<ErrorList>(ErrorList.Single(new ModelError.InvalidValue(), field)));

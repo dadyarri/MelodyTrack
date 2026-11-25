@@ -17,6 +17,17 @@
   font-weight: 400;
 }
 
+.contactKindName,
+.iconPreview {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contactKindName > svg {
+  flex-shrink: 0;
+}
+
 .pending {
   margin-inline-start: 8px;
   color: var(--color-muted);

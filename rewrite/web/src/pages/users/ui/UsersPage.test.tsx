@@ -116,6 +116,7 @@ describe("UsersPage", () => {
         id: "phone-kind",
         name: "Мобильный",
         format: "phone",
+        icon: "phone",
         isArchived: false,
         hasBeenUsed: true,
       },
@@ -347,5 +348,34 @@ describe("UsersPage", () => {
       within(row).getByRole("link", { name: "Мобильный: +79990000000" }).getAttribute("href"),
     ).toBe("tel:+79990000000");
     expect(within(row).queryByRole("link", { name: "Сайт: javascript:alert(1)" })).toBeNull();
+  });
+
+  it("opens a primary social contact with its selected icon and conversion", async () => {
+    mocks.getStaffDirectory.mockResolvedValue([
+      {
+        ...directory[0],
+        contacts: [
+          {
+            id: "contact-telegram",
+            kindId: "telegram-kind",
+            kindName: "Telegram",
+            format: "link",
+            icon: "phone",
+            conversion: "telegram",
+            value: "@someone",
+            comment: null,
+            isPrimary: true,
+          },
+        ],
+      },
+    ]);
+    renderPage();
+
+    const row = await screen.findByRole("row", { name: /Анна Иванова/ });
+    const link = within(row).getByRole("link", { name: "Telegram: @someone" });
+
+    expect(link.getAttribute("href")).toBe("https://t.me/someone");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.querySelector("svg.tabler-icon-phone")).not.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { LoadingIndicator } from "@/shared/ui/loading";
 import styles from "./PaperButton.module.css";
 
 type PaperButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -37,7 +38,7 @@ export function PaperButton({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >
-      {loading ? <span className={styles.loading} aria-hidden="true" /> : icon}
+      {loading ? <LoadingIndicator size="small" /> : icon}
       {children}
     </button>
   );

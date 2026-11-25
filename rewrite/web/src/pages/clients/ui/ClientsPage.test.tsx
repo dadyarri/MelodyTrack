@@ -101,6 +101,7 @@ const client = {
       id: ids.link,
       kindId: ids.linkKind,
       kindName: "Сайт",
+      icon: "telegram",
       format: "link",
       value: "https://example.test/profile",
       comment: "Профиль",
@@ -174,6 +175,56 @@ afterEach(() => {
 });
 
 describe("client directory page", () => {
+  it("opens a social profile from a username while showing the original value", async () => {
+    const socialClient = {
+      ...client,
+      contacts: client.contacts.map((contact) =>
+        contact.id === ids.link
+          ? { ...contact, conversion: "telegram", value: "@someone" }
+          : contact,
+      ),
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/options"))
+          return jsonResponse({ sources: [], contactKinds: [] });
+        return jsonResponse(
+          url.pathname.endsWith(`/${ids.client}`) ? socialClient : page([socialClient]),
+        );
+      }),
+    );
+    render(<ClientsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть карточку: Тестова Анна" }));
+
+    const drawer = await screen.findByRole("dialog");
+    expect(within(drawer).getByRole("link", { name: "@someone" }).getAttribute("href")).toBe(
+      "https://t.me/someone",
+    );
+  });
+
+  it("keeps contact links in the card and omits them from row actions", async () => {
+    render(<ClientsPage />);
+    const openCard = await screen.findByRole("button", { name: "Открыть карточку: Тестова Анна" });
+
+    expect(screen.queryByRole("link", { name: /^Позвонить:/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Написать:/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /example\.test/ })).toBeNull();
+
+    fireEvent.click(openCard);
+
+    const drawer = await screen.findByRole("dialog");
+    const profileLink = within(drawer).getByRole("link", { name: "https://example.test/profile" });
+    expect(profileLink.getAttribute("href")).toBe("https://example.test/profile");
+    const kind = within(drawer).getByText("Сайт");
+    expect(kind.querySelector("svg.tabler-icon-brand-telegram")).not.toBeNull();
+    expect(within(drawer).getByText("anna@example.test").getAttribute("href")).toBe(
+      "mailto:anna%40example.test",
+    );
+  });
+
   it("reads previously loaded pages, cards and options after remounting without a connection", async () => {
     const records = new Map<string, unknown>();
     const storage = {

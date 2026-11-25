@@ -396,6 +396,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
             var linkContact = Assert.Single(linkEntry.Contacts, contact => contact.Id == link);
             Assert.Equal(link, linkContact.Id);
             Assert.Equal("link", linkContact.Format);
+            Assert.Equal("telegram", linkContact.Icon);
             Assert.Equal("https://profile.example.test/second", linkContact.Value);
         }, async database =>
         {
@@ -405,10 +406,10 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
             });
             var protection = new ClientDataProtection(protector);
             await database.Query("""
-                INSERT INTO public.contact_kinds(id,name,format) VALUES
-                    (@firstEmailKind,'Synthetic email first','email'),
-                    (@secondEmailKind,'Synthetic email second','email'),
-                    (@linkKind,'Synthetic profile','link');
+                INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES
+                    (@firstEmailKind,'Synthetic email first','email','mail','email'),
+                    (@secondEmailKind,'Synthetic email second','email','mail','email'),
+                    (@linkKind,'Synthetic profile','link','telegram','link');
                 INSERT INTO public.client_contacts(id,client_id,kind_id,protected_value,is_primary) VALUES
                     (@firstEmail,@first,@firstEmailKind,@firstValue,true),
                     (@secondEmail,@second,@secondEmailKind,@secondValue,true),
@@ -522,6 +523,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
             var kind = Assert.Single(options.ContactKinds);
             Assert.Equal(Kind, kind.Id);
             Assert.True(kind.IsArchived);
+            Assert.Equal("phone", kind.Icon);
+            Assert.Equal("phone", kind.Conversion);
         });
     }
 
@@ -532,6 +535,14 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
         var database = new Database(dataSource);
         var schema = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0001_CreateClients.sql"), Token);
         await database.Query(schema).ExecuteAsync(Token);
+        var contactIcons = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0024_AddContactKindIcons.sql"), Token);
+        await database.Query(contactIcons).ExecuteAsync(Token);
+        foreach (var migration in new[] { "0002_CreateImportMappings.sql", "0025_AddContactKindConversions.sql" })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+            await database.Query(sql).ExecuteAsync(Token);
+        }
+        await database.Query("DELETE FROM public.contact_kinds").ExecuteAsync(Token);
         var workState = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0014_UnifyClientWorkState.sql"), Token);
         await database.Query(workState).ExecuteAsync(Token);
         var nameSimilarity = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0015_EnableClientNameSimilarity.sql"), Token);
@@ -547,7 +558,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
         var protection = new ClientDataProtection(protector);
         await database.Query("""
             INSERT INTO public.client_sources(id,name) VALUES (@source,'Synthetic source');
-            INSERT INTO public.contact_kinds(id,name,format,is_archived) VALUES (@kind,'Synthetic phone','phone',true);
+            INSERT INTO public.contact_kinds(id,name,format,is_archived,icon,conversion) VALUES (@kind,'Synthetic phone','phone',true,'phone','phone');
             INSERT INTO public.clients(id,first_name,last_name,birthdate,source_id,created_at,is_archived) VALUES
                 (@first,'First','Alpha','2000-01-01',@source,'2026-11-01T21:00:00Z',false),
                 (@second,'Second','Beta',null,null,'2026-11-01T20:59:59Z',false),

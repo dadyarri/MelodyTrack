@@ -47,9 +47,10 @@ public sealed record ClientDirectoryQuery(string? Q = null, string Archive = "ac
 
 public sealed record ClientDirectorySort(string Key, bool Descending);
 
-public sealed record ClientDirectoryContact(Guid Id, Guid KindId, string KindName, string Format, string Value,
+public sealed record ClientDirectoryContact(Guid Id, Guid KindId, string KindName, string Format, string Icon, string Value,
     string? Comment, bool IsPrimary)
 {
+    public string Conversion { get; init; } = "";
     public override string ToString() => nameof(ClientDirectoryContact);
 }
 
@@ -67,7 +68,10 @@ public sealed record ClientDirectoryPage(IReadOnlyList<ClientDirectoryEntry> Ite
 }
 
 public sealed record ClientDirectorySource(Guid Id, string Name);
-public sealed record ClientDirectoryContactKind(Guid Id, string Name, string Format, bool IsArchived);
+public sealed record ClientDirectoryContactKind(Guid Id, string Name, string Format, string Icon, bool IsArchived)
+{
+    public string Conversion { get; init; } = "";
+}
 public sealed record ClientDirectoryOptions(IReadOnlyList<ClientDirectorySource> Sources,
     IReadOnlyList<ClientDirectoryContactKind> ContactKinds);
 

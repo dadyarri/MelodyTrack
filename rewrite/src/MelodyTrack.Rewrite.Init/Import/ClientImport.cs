@@ -15,12 +15,13 @@ public static class ClientImport
     private sealed record OldClient(byte[] Id, string First, string Last, string? Middle, byte[] ContactsId,
         byte[]? SourceId, string? Birthdate, DateOnly? Date, string CreatedAtText, DateTimeOffset CreatedAt, bool Closed, int Row);
     private sealed record ImportedContact(ClientContact Model, string Field);
-    private static readonly (string Field, string Name, ContactFormat Format, string Label)[] Fields =
+    private static readonly (string Field, string Name, ContactFormat Format, string Label, ContactIcon Icon,
+        ContactConversion Conversion)[] Fields =
     [
-        ("Phone", "Телефон", ContactFormat.Phone, "phone"),
-        ("Email", "Email", ContactFormat.Email, "email"),
-        ("Telegram", "Telegram", ContactFormat.Link, "link"),
-        ("Vk", "VK", ContactFormat.Link, "link")
+        ("Phone", "Телефон", ContactFormat.Phone, "phone", ContactIcon.Phone, ContactConversion.Phone),
+        ("Email", "Email", ContactFormat.Email, "email", ContactIcon.Mail, ContactConversion.Email),
+        ("Telegram", "Telegram", ContactFormat.Link, "link", ContactIcon.Link, ContactConversion.Telegram),
+        ("Vk", "VK", ContactFormat.Link, "link", ContactIcon.Link, ContactConversion.Vk)
     ];
 
     public static async Task<ClientImportReport> RunAsync(NpgsqlConnection source, NpgsqlConnection target,
@@ -176,15 +177,23 @@ public static class ClientImport
         foreach (var field in Fields)
         {
             var existing = await Scalar(connection, transaction, "SELECT kind_id FROM public.import_contact_kinds WHERE source_field=$1", token, field.Field);
-            var id = existing is Guid known ? known : Guid.CreateVersion7();
+            var reusable = existing ?? await Scalar(connection, transaction,
+                "SELECT CASE WHEN count(*)=1 THEN (array_agg(id))[1] END FROM public.contact_kinds WHERE lower(btrim(name))=lower($1) AND format::text=$2 AND conversion=$3 AND NOT EXISTS (SELECT 1 FROM public.import_contact_kinds mapping WHERE mapping.kind_id=contact_kinds.id)",
+                token, field.Name, field.Label, ContactConversionRules.ToKey(field.Conversion));
+            var id = reusable is Guid known ? known : Guid.CreateVersion7();
+            if (reusable is null)
+            {
+                await Execute(connection, transaction, "INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES ($1,$2,CAST($3 AS public.contact_format),$4,$5)",
+                    token, id, field.Name, field.Label, field.Icon.ToString().ToLowerInvariant(), ContactConversionRules.ToKey(field.Conversion));
+            }
             if (existing is null)
             {
-                await Execute(connection, transaction, "INSERT INTO public.contact_kinds(id,name,format) VALUES ($1,$2,CAST($3 AS public.contact_format))", token, id, field.Name, field.Label);
                 await Execute(connection, transaction, "INSERT INTO public.import_contact_kinds(source_field,kind_id) VALUES ($1,$2)", token, field.Field, id);
             }
             var format = await Scalar(connection, transaction, "SELECT format::text FROM public.contact_kinds WHERE id=$1", token, id);
             if (!Equals(format, field.Label)) throw new InvalidMigrationException("Изменён формат импортного вида контактов.");
-            var kind = ContactKindRules.Create(new(id), field.Name, field.Format).Value;
+            // Import retains the legacy format validation; shorthand conversion is for new edits.
+            var kind = ContactKindRules.Create(new(id), field.Name, field.Format, icon: field.Icon).Value;
             kinds.Add(kind);
         }
         return kinds.ToArray();

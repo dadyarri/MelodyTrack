@@ -68,16 +68,18 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
         await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").ExecuteAsync(cancellationToken);
         var sources = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\" FROM public.client_sources ORDER BY name, id")
             .GetAllAsync<ClientDirectorySource>(cancellationToken);
-        var kinds = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\", format::text AS \"Format\", is_archived AS \"IsArchived\" FROM public.contact_kinds ORDER BY name, id")
-            .GetAllAsync<ClientDirectoryContactKind>(cancellationToken);
+        var kinds = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\", format::text AS \"Format\", icon::text AS \"Icon\", is_archived AS \"IsArchived\", conversion AS \"Conversion\" FROM public.contact_kinds ORDER BY name, id")
+            .GetAllAsync<ContactKindRow>(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(sources, kinds);
+        return new(sources, kinds.Select(kind => new ClientDirectoryContactKind(kind.Id, kind.Name,
+            kind.Format, kind.Icon, kind.IsArchived) { Conversion = kind.Conversion }).ToArray());
     }
 
     private static Task<IReadOnlyList<ContactRow>> ReadContactsAsync(DatabaseTransaction transaction, Guid[] ids,
         CancellationToken cancellationToken) => transaction.Query("""
             SELECT cc.id AS "Id", cc.client_id AS "ClientId", cc.kind_id AS "KindId", k.name AS "KindName",
-                   k.format::text AS "Format", cc.protected_value AS "Value", cc.protected_comment AS "Comment", cc.is_primary AS "IsPrimary"
+                   k.format::text AS "Format", k.icon::text AS "Icon", k.conversion AS "Conversion", cc.protected_value AS "Value",
+                   cc.protected_comment AS "Comment", cc.is_primary AS "IsPrimary"
             FROM public.client_contacts cc JOIN public.contact_kinds k ON k.id = cc.kind_id
             WHERE cc.client_id = ANY(@ids) ORDER BY k.name, k.id, cc.is_primary DESC, cc.id
             """).WithParameter("ids", ids).GetAllAsync<ContactRow>(cancellationToken);
@@ -91,8 +93,9 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
             var id = new ClientId(row.ClientId);
             var contactId = new ClientContactId(row.Id);
             if (!values.TryGetValue(row.ClientId, out var contacts)) values.Add(row.ClientId, contacts = []);
-            contacts.Add(new(row.Id, row.KindId, row.KindName, row.Format, protection.UnprotectValue(id, contactId, row.Value),
-                protection.UnprotectComment(id, contactId, row.Comment), row.IsPrimary));
+            contacts.Add(new ClientDirectoryContact(row.Id, row.KindId, row.KindName, row.Format, row.Icon,
+                protection.UnprotectValue(id, contactId, row.Value), protection.UnprotectComment(id, contactId, row.Comment),
+                row.IsPrimary) { Conversion = row.Conversion });
         }
         return values.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
     }
@@ -210,7 +213,10 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
     {
         public override string ToString() => nameof(ClientRow);
     }
-    private sealed record ContactRow(Guid Id, Guid ClientId, Guid KindId, string KindName, string Format, string Value,
+    private sealed record ContactKindRow(Guid Id, string Name, string Format, string Icon, bool IsArchived, string Conversion);
+
+    private sealed record ContactRow(Guid Id, Guid ClientId, Guid KindId, string KindName, string Format, string Icon,
+        string Conversion, string Value,
         string? Comment, bool IsPrimary)
     {
         public override string ToString() => nameof(ContactRow);

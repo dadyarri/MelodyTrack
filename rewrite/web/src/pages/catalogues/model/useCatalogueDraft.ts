@@ -11,13 +11,18 @@ import {
 } from "@/entities/catalogues/model/catalogueOffline";
 import type {
   ClientSource,
+  ContactConversion,
   ContactFormat,
+  ContactIcon,
   ContactKind,
   ExpenseCategory,
 } from "@/entities/catalogues/model/catalogues";
+import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import { isObject } from "@/shared/api";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { readContactConversion } from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 
 type Draft = {
@@ -29,6 +34,8 @@ type Draft = {
   base: ClientSource | ContactKind | ExpenseCategory | null;
   name: string;
   format?: ContactFormat;
+  conversion?: ContactConversion;
+  icon?: ContactIcon;
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -52,7 +59,9 @@ export function readCatalogueDraft(
     (type === "client-sources" &&
       value.format !== undefined &&
       !["phone", "email", "link"].includes(String(value.format))) ||
-    (type === "expense-categories" && value.format !== undefined)
+    (type === "expense-categories" &&
+      (value.format !== undefined || value.icon !== undefined || value.conversion !== undefined)) ||
+    (type !== "contact-kinds" && value.conversion !== undefined)
   ) {
     throw new Error("Не удалось прочитать черновик справочника. Данные сохранены без изменений.");
   }
@@ -65,7 +74,16 @@ export function readCatalogueDraft(
           : readSources([value.base])[0];
     if (!base || base.id !== value.id) throw new Error("Некорректный черновик справочника.");
   }
-  return value as Draft;
+  if (type !== "contact-kinds") return value as Draft;
+  const contactFormat = value.format as ContactFormat;
+  const conversion = readContactConversion(value.conversion, contactFormat);
+  if (!isContactConversionCompatible(contactFormat, conversion))
+    throw new Error("Некорректное преобразование в черновике типа контакта.");
+  return {
+    ...value,
+    conversion,
+    icon: readContactIcon(value.icon, contactFormat),
+  } as Draft;
 }
 
 export function useCatalogueDraft(type: CatalogueType) {
@@ -176,16 +194,40 @@ export function useCatalogueDraft(type: CatalogueType) {
       name: base?.name ?? "",
       ...(type === "expense-categories"
         ? {}
-        : { format: base && "format" in base ? base.format : "phone" }),
+        : {
+            format: base && "format" in base ? base.format : "phone",
+            ...(type === "contact-kinds"
+              ? {
+                  icon: readContactIcon(
+                    base && "format" in base ? base.icon : undefined,
+                    base && "format" in base ? base.format : "phone",
+                  ),
+                  conversion: readContactConversion(
+                    base && "format" in base ? base.conversion : undefined,
+                    base && "format" in base ? base.format : "phone",
+                  ),
+                }
+              : {}),
+          }),
     };
     setDraft(next);
     setOpen(true);
     persist(next);
   }
 
-  function update(patch: Partial<Pick<Draft, "name" | "format">>) {
+  function update(patch: Partial<Pick<Draft, "name" | "format" | "conversion" | "icon">>) {
     if (!draft || !ready || !loaded) return;
     const next = { ...draft, ...patch };
+    if (
+      type === "contact-kinds" &&
+      patch.format &&
+      patch.format !== draft.format &&
+      !isContactConversionCompatible(
+        patch.format,
+        readContactConversion(next.conversion, patch.format),
+      )
+    )
+      next.conversion = patch.format;
     setDraft(next);
     persist(next);
   }

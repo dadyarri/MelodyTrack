@@ -37,15 +37,20 @@ import {
   contactKindState,
   isCatalogueEntry,
   isCatalogueQueue,
+  matchesCatalogueCommandPayload,
   projectCatalogueEntries,
+  sameCatalogueDraft,
   samePayload,
   validateCatalogueCommandInput,
 } from "@/entities/catalogues/model/catalogueOffline";
 import type { ContactKind } from "@/entities/catalogues/model/catalogues";
+import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import { isAbortError, isObject, toApiError } from "@/shared/api";
 import { emitDataChange } from "@/shared/api/live-data";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { readContactConversion } from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 
 type CatalogueOfflineContextValue = {
@@ -100,13 +105,32 @@ function isKnownDraft(
 } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const draft = value as Record<string, unknown>;
-  const expectedKeys =
+  const requiredKeys =
     type === "expense-categories"
       ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
       : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
+  const allowedKeys =
+    type === "contact-kinds" ? [...requiredKeys, "icon", "conversion"] : requiredKeys;
+  let iconValid = true;
+  let conversionValid = true;
+  if (type === "contact-kinds") {
+    try {
+      readContactIcon(draft.icon, draft.format as "phone" | "email" | "link");
+    } catch {
+      iconValid = false;
+    }
+    try {
+      conversionValid = isContactConversionCompatible(
+        draft.format as "phone" | "email" | "link",
+        readContactConversion(draft.conversion, draft.format as "phone" | "email" | "link"),
+      );
+    } catch {
+      conversionValid = false;
+    }
+  }
   return (
-    Object.keys(draft).every((key) => expectedKeys.includes(key)) &&
-    Object.keys(draft).length === expectedKeys.length &&
+    Object.keys(draft).every((key) => allowedKeys.includes(key)) &&
+    requiredKeys.every((key) => key in draft) &&
     draft.schemaVersion === 1 &&
     draft.ownerStaffId === ownerStaffId &&
     draft.type === type &&
@@ -119,6 +143,8 @@ function isKnownDraft(
       draft.format === "phone" ||
       draft.format === "email" ||
       draft.format === "link") &&
+    iconValid &&
+    conversionValid &&
     (type !== "expense-categories" || draft.format === undefined) &&
     (draft.base === null || (isCatalogueEntry(draft.base, type) && draft.base.id === draft.id))
   );
@@ -444,6 +470,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
             id,
             name: entry.name,
             format: entry.format,
+            conversion: readContactConversion(entry.conversion, entry.format),
+            icon: readContactIcon(entry.icon, entry.format),
             commandId: command.commandId,
           });
         if (!base) throw new Error("Отсутствует исходное состояние записи справочника.");
@@ -452,6 +480,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
             id,
             name: entry.name,
             format: entry.format,
+            conversion: readContactConversion(entry.conversion, entry.format),
+            icon: readContactIcon(entry.icon, entry.format),
             commandId: command.commandId,
             expectedState: contactKindState(base as ContactKind),
           });
@@ -631,7 +661,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
         if (!access.current.canQueue) throw new DOMException("Access changed", "AbortError");
         if (expectedDraft !== undefined) {
           const savedDraft = await storageGet?.(`catalogue-work:draft:${input.type}`);
-          if (JSON.stringify(savedDraft) !== JSON.stringify(expectedDraft))
+          if (!sameCatalogueDraft(savedDraft, expectedDraft, input.type))
             throw new Error(
               "Черновик изменён в другой вкладке. Обновите страницу перед продолжением.",
             );
@@ -646,7 +676,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
         }
         const acceptedPayload = queue.acceptedPayloads[commandId];
         if (acceptedPayload !== undefined) {
-          if (acceptedPayload !== payload)
+          if (!matchesCatalogueCommandPayload(acceptedPayload, input))
             throw new Error("Идентификатор команды уже использован для другого изменения.");
           return;
         }

@@ -38,15 +38,6 @@
   cursor: default;
 }
 
-.loading {
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin var(--motion-spinner-duration, 0.8s) linear infinite;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .button {
     transition:
@@ -58,11 +49,5 @@
 
   .button:active:not(:disabled) {
     transform: translateY(1px);
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }

@@ -25,7 +25,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     {
         var rows = await database.Query("""
             SELECT id AS "Id", name AS "Name", format::text AS "Format", is_archived AS "IsArchived",
-                has_been_used AS "HasBeenUsed"
+                has_been_used AS "HasBeenUsed", icon::text AS "Icon", conversion AS "Conversion"
             FROM public.contact_kinds ORDER BY is_archived, name, id
             """).GetAllAsync<ContactKindEntry>(cancellationToken);
         return rows;
@@ -110,13 +110,20 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     /// <param name="command">The replay identity, author, target and request fingerprint.</param>
     /// <param name="name">The requested kind name.</param>
     /// <param name="format">The kind's contact format.</param>
+    /// <param name="icon">The kind's selected icon.</param>
+    /// <param name="conversion"></param>
     /// <param name="cancellationToken">Cancels database work.</param>
-    public async Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name, ContactFormat format,
+    public async Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name,
+        ContactFormat format,
+        ContactIcon icon,
+        ContactConversion conversion,
         CancellationToken cancellationToken)
     {
         var id = command.TargetId;
-        var kind = ContactKindRules.Create(new ContactKindId(id), name, format);
+        var kind = ContactKindRules.Create(new ContactKindId(id), name, format, icon: icon);
         if (kind.IsFailure) return kind.Error;
+        var converted = kind.Value.ChangeConversion(conversion);
+        if (converted.IsFailure) return converted.Error;
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
         var replay = await ReplayAsync(tx, command, cancellationToken);
         if (replay.IsFailure) return replay.Error;
@@ -125,8 +132,9 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var exists = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.contact_kinds WHERE id=@id)")
             .WithParameter("id", id).GetSingleAsync<bool>(cancellationToken);
         if (exists) return Conflict();
-        await tx.Query("INSERT INTO public.contact_kinds(id,name,format) VALUES (@id,@name,@format::public.contact_format)")
+        await tx.Query("INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES (@id,@name,@format::public.contact_format,@icon::text,@conversion)")
             .WithParameter("id", id).WithParameter("name", kind.Value.Name).WithParameter("format", ToDatabaseFormat(format))
+            .WithParameter("icon", ToDatabaseIcon(icon)).WithParameter("conversion", ContactConversionRules.ToKey(conversion))
             .ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
         await tx.CommitAsync(cancellationToken);
@@ -138,8 +146,13 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     /// <param name="expectedState">The kind state observed before editing.</param>
     /// <param name="name">The requested replacement name.</param>
     /// <param name="format">The requested contact format.</param>
+    /// <param name="icon">The requested replacement icon.</param>
+    /// <param name="conversion"></param>
     /// <param name="cancellationToken">Cancels database work.</param>
-    public async Task<UnitResult<ErrorList>> UpdateContactKindAsync(CatalogueCommand command, ContactKindExpectedState expectedState, string? name, ContactFormat format,
+    public async Task<UnitResult<ErrorList>> UpdateContactKindAsync(CatalogueCommand command,
+        ContactKindExpectedState expectedState, string? name, ContactFormat format,
+        ContactIcon icon,
+        ContactConversion conversion,
         CancellationToken cancellationToken)
     {
         var id = command.TargetId;
@@ -150,14 +163,20 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var row = await ReadKindAsync(tx, id, lockRow: true, cancellationToken);
         if (row is null) return NotFound();
         if (!Matches(row, expectedState)) return Conflict();
-        var kind = ContactKindRules.Create(new ContactKindId(id), row.Name, ReadFormat(row.Format), row.IsArchived, row.HasBeenUsed);
+        var kind = ContactKindRules.Create(new ContactKindId(id), row.Name, ReadFormat(row.Format), row.IsArchived, row.HasBeenUsed,
+            ReadIcon(row.Icon));
         if (kind.IsFailure) return kind.Error;
         var renamed = kind.Value.Rename(name);
         if (renamed.IsFailure) return renamed.Error;
         var changed = renamed.Value.ChangeFormat(row.HasBeenUsed, format);
         if (changed.IsFailure) return changed.Error;
-        await tx.Query("UPDATE public.contact_kinds SET name=@name, format=@format::public.contact_format WHERE id=@id")
-            .WithParameter("id", id).WithParameter("name", changed.Value.Name).WithParameter("format", ToDatabaseFormat(format))
+        var iconChanged = changed.Value.ChangeIcon(icon);
+        if (iconChanged.IsFailure) return iconChanged.Error;
+        var conversionChanged = iconChanged.Value.ChangeConversion(conversion);
+        if (conversionChanged.IsFailure) return conversionChanged.Error;
+        await tx.Query("UPDATE public.contact_kinds SET name=@name, format=@format::public.contact_format, icon=@icon::text, conversion=@conversion WHERE id=@id")
+            .WithParameter("id", id).WithParameter("name", conversionChanged.Value.Name).WithParameter("format", ToDatabaseFormat(format))
+            .WithParameter("icon", ToDatabaseIcon(icon)).WithParameter("conversion", ContactConversionRules.ToKey(conversion))
             .ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
         await tx.CommitAsync(cancellationToken);
@@ -218,7 +237,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     private static Task<ContactKindRow?> ReadKindAsync(DatabaseTransaction tx, Guid id, bool lockRow,
         CancellationToken cancellationToken) => tx.Query($"""
             SELECT id AS "Id", name AS "Name", format::text AS "Format", is_archived AS "IsArchived",
-                has_been_used AS "HasBeenUsed"
+                has_been_used AS "HasBeenUsed", icon::text AS "Icon", conversion AS "Conversion"
             FROM public.contact_kinds WHERE id=@id{(lockRow ? " FOR UPDATE" : "")}
             """).WithParameter("id", id).GetSingleOrDefaultAsync<ContactKindRow?>(cancellationToken);
 
@@ -260,6 +279,8 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     private static bool Matches(ContactKindRow row, ContactKindExpectedState expected) =>
         string.Equals(row.Name, expected.Name, StringComparison.Ordinal)
         && string.Equals(row.Format, expected.Format, StringComparison.Ordinal)
+        && string.Equals(row.Icon, expected.Icon ?? ToDatabaseIcon(ContactIconRules.Default(ReadFormat(expected.Format))), StringComparison.Ordinal)
+        && string.Equals(row.Conversion, expected.Conversion ?? ContactConversionRules.ToKey(ContactConversionRules.Default(ReadFormat(expected.Format))), StringComparison.Ordinal)
         && row.IsArchived == expected.IsArchived;
 
     private static ContactFormat ReadFormat(string value) => value switch
@@ -270,10 +291,37 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         _ => throw new InvalidOperationException("Unknown contact format in database.")
     };
 
+    private static string ToDatabaseIcon(ContactIcon icon) => icon switch
+    {
+        ContactIcon.Telegram => "telegram",
+        ContactIcon.Vk => "vk",
+        ContactIcon.Whatsapp => "whatsapp",
+        ContactIcon.Instagram => "instagram",
+        ContactIcon.Phone => "phone",
+        ContactIcon.Mail => "mail",
+        ContactIcon.Viber => "viber",
+        ContactIcon.Link => "link",
+        _ => throw new ArgumentOutOfRangeException(nameof(icon))
+    };
+
+    private static ContactIcon ReadIcon(string value) => value switch
+    {
+        "telegram" => ContactIcon.Telegram,
+        "vk" => ContactIcon.Vk,
+        "whatsapp" => ContactIcon.Whatsapp,
+        "instagram" => ContactIcon.Instagram,
+        "phone" => ContactIcon.Phone,
+        "mail" => ContactIcon.Mail,
+        "viber" => ContactIcon.Viber,
+        "link" => ContactIcon.Link,
+        _ => throw new InvalidOperationException("Unknown contact icon in database.")
+    };
+
     private static UnitResult<ErrorList> NotFound() =>
         UnitResult.Failure(ErrorList.Single(new ModelError.NotFound()));
     private static UnitResult<ErrorList> Conflict() =>
         UnitResult.Failure(ErrorList.Single(new ModelError.InvalidState()));
-    private sealed record ContactKindRow(Guid Id, string Name, string Format, bool IsArchived, bool HasBeenUsed);
+    private sealed record ContactKindRow(Guid Id, string Name, string Format, bool IsArchived, bool HasBeenUsed, string Icon,
+        string Conversion);
     private sealed record CommandRow(Guid AuthorId, string Operation, Guid TargetId, byte[] Fingerprint);
 }

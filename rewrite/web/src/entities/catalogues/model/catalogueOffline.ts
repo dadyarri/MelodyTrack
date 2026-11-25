@@ -1,4 +1,12 @@
-import type { ClientSource, ContactFormat, ContactKind, ExpenseCategory } from "./catalogues";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { readContactConversion } from "@/shared/lib/contact-links";
+import {
+  type ClientSource,
+  type ContactFormat,
+  type ContactKind,
+  type ExpenseCategory,
+  isContactConversionCompatible,
+} from "./catalogues";
 
 export type CatalogueType = "client-sources" | "contact-kinds" | "expense-categories";
 export type CatalogueEntry = ClientSource | ContactKind | ExpenseCategory;
@@ -32,6 +40,11 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const ownKeys = (value: object, allowed: string[]) =>
   Object.keys(value).every((key) => allowed.includes(key));
 
+export const contactKindIcon = (entry: Pick<ContactKind, "icon" | "format">) =>
+  readContactIcon(entry.icon, entry.format);
+export const contactKindConversion = (entry: Pick<ContactKind, "conversion" | "format">) =>
+  readContactConversion(entry.conversion, entry.format);
+
 export function isCatalogueEntry(value: unknown, type: CatalogueType): value is CatalogueEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
@@ -43,12 +56,31 @@ export function isCatalogueEntry(value: unknown, type: CatalogueType): value is 
       entry.name.trim().length > 0 &&
       typeof entry.isUsed === "boolean"
     );
+  let iconValid = false;
+  let conversionValid = false;
+  if (entry.format === "phone" || entry.format === "email" || entry.format === "link") {
+    try {
+      readContactIcon(entry.icon, entry.format);
+      iconValid = true;
+    } catch {
+      iconValid = false;
+    }
+    try {
+      conversionValid = isContactConversionCompatible(
+        entry.format,
+        readContactConversion(entry.conversion, entry.format),
+      );
+    } catch {
+      conversionValid = false;
+    }
+  }
   return (
-    ownKeys(entry, ["id", "name", "format", "isArchived", "hasBeenUsed"]) &&
+    ownKeys(entry, ["id", "name", "format", "conversion", "icon", "isArchived", "hasBeenUsed"]) &&
     UUID.test(String(entry.id)) &&
     typeof entry.name === "string" &&
     entry.name.trim().length > 0 &&
-    (entry.format === "phone" || entry.format === "email" || entry.format === "link") &&
+    iconValid &&
+    conversionValid &&
     typeof entry.isArchived === "boolean" &&
     typeof entry.hasBeenUsed === "boolean"
   );
@@ -124,8 +156,10 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       (command.createdAt as number) <= 0 ||
       !["pending", "conflict", "rejected"].includes(String(command.status)) ||
       (command.error !== undefined && typeof command.error !== "string") ||
-      (queue.acceptedPayloads as Record<string, unknown>)[command.commandId] !==
-        JSON.stringify([command.type, command.operation, command.entry, command.base])
+      !matchesCatalogueCommandPayload(
+        (queue.acceptedPayloads as Record<string, string>)[command.commandId],
+        command as unknown as CatalogueCommandInput,
+      )
     )
       return false;
     if (command.base && command.base.id !== command.entry.id) return false;
@@ -152,12 +186,20 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
 }
 
 function samePayload(left: CatalogueCommand, right: CatalogueCommandInput): boolean {
-  return (
-    left.type === right.type &&
-    left.operation === right.operation &&
-    JSON.stringify(left.entry) === JSON.stringify(right.entry) &&
-    JSON.stringify(left.base) === JSON.stringify(right.base)
-  );
+  return catalogueCommandPayload(left) === catalogueCommandPayload(right);
+}
+
+export function sameCatalogueDraft(left: unknown, right: unknown, type: CatalogueType): boolean {
+  const canonical = (value: unknown) => {
+    if (type !== "contact-kinds" || !value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    const draft = value as Record<string, unknown>;
+    const normalized = canonicalContactKindValue(draft) as Record<string, unknown>;
+    return normalized.base && typeof normalized.base === "object" && !Array.isArray(normalized.base)
+      ? { ...normalized, base: canonicalContactKindValue(normalized.base) }
+      : normalized;
+  };
+  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
 }
 
 /** Applies queued intentions over the last authorized server snapshot. */
@@ -180,7 +222,52 @@ export function projectCatalogueEntries<T extends CatalogueEntry>(
 }
 
 export function catalogueCommandPayload(input: CatalogueCommandInput): string {
-  return JSON.stringify([input.type, input.operation, input.entry, input.base]);
+  const entry = payloadEntry(input.type, input.entry);
+  const base = input.base === null ? null : payloadEntry(input.type, input.base);
+  return JSON.stringify([input.type, input.operation, entry, base]);
+}
+
+export function matchesCatalogueCommandPayload(
+  receipt: string | undefined,
+  input: CatalogueCommandInput,
+): boolean {
+  const payload = catalogueCommandPayload(input);
+  if (receipt === payload) return true;
+  if (input.type !== "contact-kinds" || receipt === undefined) return false;
+  try {
+    const stored: unknown = JSON.parse(receipt);
+    if (!Array.isArray(stored) || stored.length !== 4) return false;
+    const [type, operation, entry, base] = stored;
+    if (
+      type !== input.type ||
+      operation !== input.operation ||
+      !isCatalogueEntry(entry, type) ||
+      !(base === null || isCatalogueEntry(base, type))
+    )
+      return false;
+    return catalogueCommandPayload({ type, operation, entry, base }) === payload;
+  } catch {
+    return false;
+  }
+}
+
+function payloadEntry(type: CatalogueType, value: CatalogueEntry): CatalogueEntry {
+  return type === "contact-kinds" ? (canonicalContactKindValue(value) as ContactKind) : value;
+}
+
+function canonicalContactKindValue(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const entry = value as Record<string, unknown>;
+  if (entry.format !== "phone" && entry.format !== "email" && entry.format !== "link") return value;
+  const defaultIcon = readContactIcon(undefined, entry.format);
+  const defaultConversion = readContactConversion(undefined, entry.format);
+  const keepIcon = entry.icon !== undefined && entry.icon !== defaultIcon;
+  const keepConversion = entry.conversion !== undefined && entry.conversion !== defaultConversion;
+  if (keepIcon && keepConversion) return value;
+  const canonicalEntry = { ...entry };
+  if (!keepIcon) delete canonicalEntry.icon;
+  if (!keepConversion) delete canonicalEntry.conversion;
+  return canonicalEntry;
 }
 
 export function validateCatalogueCommandInput(input: CatalogueCommandInput): void {
@@ -223,6 +310,8 @@ export const catalogueNoLockError =
 export const contactKindState = (entry: ContactKind) => ({
   name: entry.name,
   format: entry.format as ContactFormat,
+  conversion: contactKindConversion(entry),
+  icon: contactKindIcon(entry),
   isArchived: entry.isArchived,
 });
 export { samePayload };

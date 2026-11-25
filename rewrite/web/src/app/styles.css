@@ -77,8 +77,3 @@ h3,
 p {
   margin: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-spinner-duration: 0s;
-  }
-}

@@ -42,6 +42,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
         Assert.True(created.IsSuccess);
         Assert.True(created.Value.HasDuplicateContacts);
         Assert.Equal(clientId.Value, created.Value.Client!.Id);
+        Assert.Equal("whatsapp", Assert.Single(created.Value.Client.Contacts).Icon);
         Assert.Equal(2, await database.Query("SELECT count(*) FROM public.clients").GetSingleAsync<long>(Token));
         await database.Query("DELETE FROM public.clients WHERE id=@id").WithParameter("id", existingId.Value).ExecuteAsync(Token);
         var replayed = await store.CreateAsync(commandId, Author, clientId, values, fingerprint, Now, Token);
@@ -132,7 +133,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
         await using var changeKind = await database.BeginTransactionAsync(Token);
         await changeKind.Query("SELECT id FROM public.contact_kinds WHERE id=@id FOR UPDATE")
             .WithParameter("id", FirstPhoneKind).GetSingleAsync<Guid>(Token);
-        await changeKind.Query("UPDATE public.contact_kinds SET format='email' WHERE id=@id")
+        await changeKind.Query("UPDATE public.contact_kinds SET format='email', conversion='email' WHERE id=@id")
             .WithParameter("id", FirstPhoneKind).ExecuteAsync(Token);
         var lockerPid = await changeKind.Query("SELECT pg_backend_pid()").GetSingleAsync<int>(Token);
         var clientId = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009050"));
@@ -155,7 +156,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql" })
+        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
@@ -170,7 +171,8 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
         await database.Query("INSERT INTO public.client_sources(id,name) VALUES (@id,'Reference')")
             .WithParameter("id", Source).ExecuteAsync(Token);
         await database.Query("""
-            INSERT INTO public.contact_kinds(id,name,format) VALUES (@first,'Phone','phone'),(@second,'Mobile','phone')
+            DELETE FROM public.contact_kinds;
+            INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES (@first,'Phone','phone','phone','phone'),(@second,'Mobile','phone','whatsapp','phone')
             """).WithParameter("first", FirstPhoneKind).WithParameter("second", SecondPhoneKind).ExecuteAsync(Token);
         await scenario(new ClientCardsStore(database, protection), database, protection);
     }

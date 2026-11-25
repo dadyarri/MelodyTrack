@@ -104,7 +104,16 @@ describe("client directory API decoding", () => {
 
     expect(result).toEqual({
       sources: [],
-      contactKinds: [{ id: kindId, name: "Почта", format: "email", isArchived: false }],
+      contactKinds: [
+        {
+          id: kindId,
+          name: "Почта",
+          format: "email",
+          conversion: "email",
+          icon: "mail",
+          isArchived: false,
+        },
+      ],
     });
   });
 

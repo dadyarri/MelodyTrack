@@ -16,6 +16,26 @@ public sealed class ContactKindTests
         Assert.Contains(result.Error.Issues, issue => issue.Field == "format");
     }
 
+    [Theory]
+    [InlineData(ContactFormat.Phone, ContactIcon.Phone)]
+    [InlineData(ContactFormat.Email, ContactIcon.Mail)]
+    [InlineData(ContactFormat.Link, ContactIcon.Link)]
+    public void Create_MissingIcon_UsesFormatDefault(ContactFormat format, ContactIcon expected)
+    {
+        var kind = ContactKindRules.Create(new(Guid(21)), "Контакт", format);
+
+        Assert.Equal(expected, kind.Value.Icon);
+    }
+
+    [Fact]
+    public void ChangeIcon_UnknownIcon_RejectsUnsupportedValue()
+    {
+        var result = PhoneKind.ChangeIcon((ContactIcon)99);
+
+        AssertError(new ModelError.InvalidValue(), result);
+        Assert.Contains(result.Error.Issues, issue => issue.Field == "icon");
+    }
+
     [Fact]
     public void ChangeFormat_UnknownFormat_RejectsUnsupportedStorageValue()
     {

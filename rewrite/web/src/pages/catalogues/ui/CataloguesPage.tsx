@@ -3,9 +3,15 @@ import { useLocation } from "react-router";
 import {
   type CatalogueEntry,
   type CatalogueType,
+  contactKindConversion,
+  contactKindIcon,
   projectCatalogueEntries,
 } from "@/entities/catalogues/model/catalogueOffline";
-import type { ContactFormat } from "@/entities/catalogues/model/catalogues";
+import type {
+  ContactConversion,
+  ContactFormat,
+  ContactIcon,
+} from "@/entities/catalogues/model/catalogues";
 import { useStaffSession } from "@/entities/session";
 import { useCatalogueOffline } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { useEmployeeTraining } from "@/features/employee-training";
@@ -16,6 +22,7 @@ import {
   type DataViewSort,
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
@@ -35,6 +42,36 @@ const formats: { value: ContactFormat; label: string }[] = [
   { value: "email", label: "Email" },
   { value: "link", label: "Ссылка" },
 ];
+const contactIconOptions: { value: ContactIcon; label: string }[] = [
+  { value: "telegram", label: "Telegram" },
+  { value: "vk", label: "ВКонтакте" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "instagram", label: "Instagram" },
+  { value: "phone", label: "Телефон" },
+  { value: "mail", label: "Почта" },
+  { value: "viber", label: "Viber" },
+  { value: "link", label: "Ссылка" },
+];
+const contactConversionOptions: Record<
+  ContactFormat,
+  { value: ContactConversion; label: string }[]
+> = {
+  phone: [
+    { value: "phone", label: "Телефон" },
+    { value: "telegram", label: "Telegram" },
+    { value: "whatsapp", label: "WhatsApp" },
+    { value: "viber", label: "Viber" },
+  ],
+  email: [{ value: "email", label: "Email" }],
+  link: [
+    { value: "link", label: "Ссылка" },
+    { value: "telegram", label: "Telegram" },
+    { value: "vk", label: "ВКонтакте" },
+    { value: "whatsapp", label: "WhatsApp" },
+    { value: "instagram", label: "Instagram" },
+    { value: "viber", label: "Viber" },
+  ],
+};
 
 export function CataloguesPage() {
   const { pathname } = useLocation();
@@ -168,6 +205,10 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             id: draft.id,
             name: draft.name.trim(),
             format: draft.format ?? "phone",
+            conversion: draft.conversion ?? draft.format ?? "phone",
+            icon:
+              draft.icon ??
+              (draft.format === "email" ? "mail" : draft.format === "link" ? "link" : "phone"),
             isArchived: draft.base && "isArchived" in draft.base ? draft.base.isArchived : false,
             hasBeenUsed: draft.base && "hasBeenUsed" in draft.base ? draft.base.hasBeenUsed : false,
           }
@@ -198,8 +239,11 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       render: (entry) => {
         const pending = commands.find((command) => command.entry.id === entry.id);
         return (
-          <span>
-            {entry.name}
+          <span className={isContactKinds ? styles.contactKindName : undefined}>
+            {isContactKinds && "format" in entry ? (
+              <Icon name={contactKindIcon(entry)} size={18} />
+            ) : null}
+            <span>{entry.name}</span>
             {pending ? (
               <span className={styles.pending}>
                 {pending.status === "pending"
@@ -232,6 +276,16 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               ) : (
                 "Активен"
               ),
+          },
+          {
+            key: "conversion",
+            title: "Преобразование",
+            render: (entry: CatalogueEntry) =>
+              "format" in entry
+                ? contactConversionOptions[entry.format].find(
+                    (option) => option.value === contactKindConversion(entry),
+                  )?.label
+                : null,
           },
         ]
       : []),
@@ -361,8 +415,15 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         <p role="alert">Список загружен с сервера, но не сохранён для работы без сети.</p>
       ) : null}
       {!offline.ready ? (
-        <p role="status">
-          {offline.error ?? "Подготавливаем локальные данные. Изменения пока недоступны."}
+        <p>
+          {offline.error ? (
+            <span role="status">{offline.error}</span>
+          ) : (
+            <LoadingState
+              label="Подготавливаем локальные данные. Изменения пока недоступны."
+              inline
+            />
+          )}
         </p>
       ) : null}
       <div className={styles.collection} data-guide-target="catalogue-table">
@@ -546,39 +607,68 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               />
             </label>
             {isContactKinds ? (
-              <label className={recordStyles.field} htmlFor={`${formId}-format`}>
-                <span>
-                  Формат контакта
-                  <span className={recordStyles.required} aria-hidden="true">
-                    *
+              <>
+                <label className={recordStyles.field} htmlFor={`${formId}-format`}>
+                  <span>
+                    Формат контакта
+                    <span className={recordStyles.required} aria-hidden="true">
+                      *
+                    </span>
                   </span>
-                </span>
-                <PaperSelect
-                  id={`${formId}-format`}
-                  aria-label="Формат контакта"
-                  aria-required="true"
-                  value={editor.draft?.format ?? "phone"}
-                  options={formats}
-                  disabled={
-                    saving ||
-                    !canMutate ||
-                    acceptedDraft ||
-                    Boolean(
-                      editor.draft?.base &&
-                        "hasBeenUsed" in editor.draft.base &&
-                        editor.draft.base.hasBeenUsed,
-                    )
-                  }
-                  onValueChange={(value) => editor.update({ format: value as ContactFormat })}
-                />
-                {editor.draft?.base &&
-                "hasBeenUsed" in editor.draft.base &&
-                editor.draft.base.hasBeenUsed ? (
-                  <span className={styles.hint}>
-                    Формат нельзя менять после первого использования.
+                  <PaperSelect
+                    id={`${formId}-format`}
+                    aria-label="Формат контакта"
+                    aria-required="true"
+                    value={editor.draft?.format ?? "phone"}
+                    options={formats}
+                    disabled={
+                      saving ||
+                      !canMutate ||
+                      acceptedDraft ||
+                      Boolean(
+                        editor.draft?.base &&
+                          "hasBeenUsed" in editor.draft.base &&
+                          editor.draft.base.hasBeenUsed,
+                      )
+                    }
+                    onValueChange={(value) => editor.update({ format: value as ContactFormat })}
+                  />
+                  {editor.draft?.base &&
+                  "hasBeenUsed" in editor.draft.base &&
+                  editor.draft.base.hasBeenUsed ? (
+                    <span className={styles.hint}>
+                      Формат нельзя менять после первого использования.
+                    </span>
+                  ) : null}
+                </label>
+                <label className={recordStyles.field} htmlFor={`${formId}-conversion`}>
+                  <span>Преобразование</span>
+                  <PaperSelect
+                    id={`${formId}-conversion`}
+                    aria-label="Преобразование контакта"
+                    value={editor.draft?.conversion ?? editor.draft?.format ?? "phone"}
+                    options={contactConversionOptions[editor.draft?.format ?? "phone"]}
+                    disabled={saving || !canMutate || acceptedDraft}
+                    onValueChange={(value) =>
+                      editor.update({ conversion: value as ContactConversion })
+                    }
+                  />
+                </label>
+                <label className={recordStyles.field} htmlFor={`${formId}-icon`}>
+                  <span>Иконка</span>
+                  <span className={styles.iconPreview}>
+                    <Icon name={editor.draft?.icon ?? "phone"} size={22} />
+                    <PaperSelect
+                      id={`${formId}-icon`}
+                      aria-label="Иконка типа контакта"
+                      value={editor.draft?.icon ?? "phone"}
+                      options={contactIconOptions}
+                      disabled={saving || !canMutate || acceptedDraft}
+                      onValueChange={(value) => editor.update({ icon: value as ContactIcon })}
+                    />
                   </span>
-                ) : null}
-              </label>
+                </label>
+              </>
             ) : null}
           </fieldset>
         </form>

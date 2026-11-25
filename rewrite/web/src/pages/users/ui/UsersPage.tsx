@@ -9,7 +9,6 @@ import {
   projectStaffEntries,
   readStaffDirectory,
   roleLabel,
-  type StaffContact,
   type StaffDirectoryEntry,
   type StaffRole,
   staffDisplayName,
@@ -23,6 +22,8 @@ import {
 } from "@/entities/users/api/usersApi";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { ApiError, isAbortError, subscribeDataChanges } from "@/shared/api";
+import { readContactIcon } from "@/shared/lib/contact-icons";
+import { contactHref } from "@/shared/lib/contact-links";
 import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
 import {
   type DataViewColumn,
@@ -42,21 +43,6 @@ import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import { type StaffProfileDraft, StaffProfileDrawer } from "./StaffProfileDrawer";
 import styles from "./users.module.css";
 
-function contactHref(contact: StaffContact): string | undefined {
-  if (contact.format === "phone") {
-    const number = contact.value.replace(/[^+\d]/g, "");
-    return /\d/.test(number) ? `tel:${number}` : undefined;
-  }
-  if (contact.format === "email") return `mailto:${encodeURIComponent(contact.value)}`;
-  try {
-    const url = new URL(contact.value);
-    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
-  } catch {
-    // Ignore malformed historical values and unsafe schemes.
-  }
-  return undefined;
-}
-
 function ContactActions({ entry }: { entry: StaffDirectoryEntry }) {
   const contacts = entry.contacts
     .filter((contact) => contact.isPrimary)
@@ -75,18 +61,9 @@ function ContactActions({ entry }: { entry: StaffDirectoryEntry }) {
             className={styles.contactAction}
             href={href}
             aria-label={`${contact.kindName}: ${contact.value}`}
-            {...(contact.format === "link" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            {...(/^https?:/.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
-            <Icon
-              name={
-                contact.format === "phone"
-                  ? "phone"
-                  : contact.format === "email"
-                    ? "email"
-                    : "contactKinds"
-              }
-              size={18}
-            />
+            <Icon name={readContactIcon(contact.icon, contact.format)} size={18} />
           </a>
         </PaperTooltip>
       ))}

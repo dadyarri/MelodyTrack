@@ -25,6 +25,33 @@ const entries = [
 ];
 
 describe("staff directory projection", () => {
+  it("keeps independent conversion and icon metadata for contact actions", () => {
+    const staff = readStaffDirectory([
+      {
+        ...entries[0],
+        contacts: [
+          {
+            id: "contact-a",
+            kindId: "kind-a",
+            kindName: "Рабочий Telegram",
+            format: "link",
+            icon: "phone",
+            conversion: "telegram",
+            value: "@someone",
+            comment: null,
+            isPrimary: true,
+          },
+        ],
+      },
+    ]);
+
+    expect(staff[0]?.contacts[0]).toMatchObject({
+      icon: "phone",
+      conversion: "telegram",
+      value: "@someone",
+    });
+  });
+
   it("filters by login, full name, and applies the selected sort", () => {
     expect(
       projectStaffEntries(entries, "Zoy", [{ key: "login", direction: "asc" }]).map(

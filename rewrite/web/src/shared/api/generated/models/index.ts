@@ -58,9 +58,17 @@ export interface ClientCardContact extends AdditionalDataHolder, Parsable {
      */
     comment?: string | null | undefined;
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -220,9 +228,17 @@ export interface ClientDirectoryContact extends AdditionalDataHolder, Parsable {
      */
     comment?: string | null | undefined;
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -246,9 +262,17 @@ export interface ClientDirectoryContact extends AdditionalDataHolder, Parsable {
 }
 export interface ClientDirectoryContactKind extends AdditionalDataHolder, Parsable {
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -428,6 +452,10 @@ export interface ClientSourceEntry extends AdditionalDataHolder, Parsable {
 }
 export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
@@ -435,6 +463,10 @@ export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
      * The hasBeenUsed property
      */
     hasBeenUsed?: boolean | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -450,9 +482,17 @@ export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
 }
 export interface ContactKindExpectedState extends AdditionalDataHolder, Parsable {
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The isArchived property
      */
@@ -717,9 +757,17 @@ export interface CreateContactKindRequest extends AdditionalDataHolder, Parsable
      */
     commandId?: Guid | null | undefined;
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -1182,7 +1230,9 @@ export function deserializeIntoClientCard(clientCard: Partial<ClientCard> | unde
 export function deserializeIntoClientCardContact(clientCardContact: Partial<ClientCardContact> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "comment": n => { clientCardContact.comment = n.getStringValue(); },
+        "conversion": n => { clientCardContact.conversion = n.getStringValue(); },
         "format": n => { clientCardContact.format = n.getStringValue(); },
+        "icon": n => { clientCardContact.icon = n.getStringValue(); },
         "id": n => { clientCardContact.id = n.getGuidValue(); },
         "isPrimary": n => { clientCardContact.isPrimary = n.getBooleanValue(); },
         "kindId": n => { clientCardContact.kindId = n.getGuidValue(); },
@@ -1289,7 +1339,9 @@ export function deserializeIntoClientCardValuesRequest(clientCardValuesRequest: 
 export function deserializeIntoClientDirectoryContact(clientDirectoryContact: Partial<ClientDirectoryContact> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "comment": n => { clientDirectoryContact.comment = n.getStringValue(); },
+        "conversion": n => { clientDirectoryContact.conversion = n.getStringValue(); },
         "format": n => { clientDirectoryContact.format = n.getStringValue(); },
+        "icon": n => { clientDirectoryContact.icon = n.getStringValue(); },
         "id": n => { clientDirectoryContact.id = n.getGuidValue(); },
         "isPrimary": n => { clientDirectoryContact.isPrimary = n.getBooleanValue(); },
         "kindId": n => { clientDirectoryContact.kindId = n.getGuidValue(); },
@@ -1305,7 +1357,9 @@ export function deserializeIntoClientDirectoryContact(clientDirectoryContact: Pa
 // @ts-ignore
 export function deserializeIntoClientDirectoryContactKind(clientDirectoryContactKind: Partial<ClientDirectoryContactKind> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "conversion": n => { clientDirectoryContactKind.conversion = n.getStringValue(); },
         "format": n => { clientDirectoryContactKind.format = n.getStringValue(); },
+        "icon": n => { clientDirectoryContactKind.icon = n.getStringValue(); },
         "id": n => { clientDirectoryContactKind.id = n.getGuidValue(); },
         "isArchived": n => { clientDirectoryContactKind.isArchived = n.getBooleanValue(); },
         "name": n => { clientDirectoryContactKind.name = n.getStringValue(); },
@@ -1474,8 +1528,10 @@ export function deserializeIntoClientSourceEntry(clientSourceEntry: Partial<Clie
 // @ts-ignore
 export function deserializeIntoContactKindEntry(contactKindEntry: Partial<ContactKindEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "conversion": n => { contactKindEntry.conversion = n.getStringValue(); },
         "format": n => { contactKindEntry.format = n.getStringValue(); },
         "hasBeenUsed": n => { contactKindEntry.hasBeenUsed = n.getBooleanValue(); },
+        "icon": n => { contactKindEntry.icon = n.getStringValue(); },
         "id": n => { contactKindEntry.id = n.getGuidValue(); },
         "isArchived": n => { contactKindEntry.isArchived = n.getBooleanValue(); },
         "name": n => { contactKindEntry.name = n.getStringValue(); },
@@ -1489,7 +1545,9 @@ export function deserializeIntoContactKindEntry(contactKindEntry: Partial<Contac
 // @ts-ignore
 export function deserializeIntoContactKindExpectedState(contactKindExpectedState: Partial<ContactKindExpectedState> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "conversion": n => { contactKindExpectedState.conversion = n.getStringValue(); },
         "format": n => { contactKindExpectedState.format = n.getStringValue(); },
+        "icon": n => { contactKindExpectedState.icon = n.getStringValue(); },
         "isArchived": n => { contactKindExpectedState.isArchived = n.getBooleanValue(); },
         "name": n => { contactKindExpectedState.name = n.getStringValue(); },
     }
@@ -1528,7 +1586,9 @@ export function deserializeIntoCreateClientSourceRequest(createClientSourceReque
 export function deserializeIntoCreateContactKindRequest(createContactKindRequest: Partial<CreateContactKindRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "commandId": n => { createContactKindRequest.commandId = n.getGuidValue(); },
+        "conversion": n => { createContactKindRequest.conversion = n.getStringValue(); },
         "format": n => { createContactKindRequest.format = n.getStringValue(); },
+        "icon": n => { createContactKindRequest.icon = n.getStringValue(); },
         "id": n => { createContactKindRequest.id = n.getGuidValue(); },
         "name": n => { createContactKindRequest.name = n.getStringValue(); },
     }
@@ -1763,7 +1823,9 @@ export function deserializeIntoStaffCredentialResponse(staffCredentialResponse: 
 export function deserializeIntoStaffDirectoryContact(staffDirectoryContact: Partial<StaffDirectoryContact> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "comment": n => { staffDirectoryContact.comment = n.getStringValue(); },
+        "conversion": n => { staffDirectoryContact.conversion = n.getStringValue(); },
         "format": n => { staffDirectoryContact.format = n.getStringValue(); },
+        "icon": n => { staffDirectoryContact.icon = n.getStringValue(); },
         "id": n => { staffDirectoryContact.id = n.getGuidValue(); },
         "isPrimary": n => { staffDirectoryContact.isPrimary = n.getBooleanValue(); },
         "kindId": n => { staffDirectoryContact.kindId = n.getGuidValue(); },
@@ -1967,8 +2029,10 @@ export function deserializeIntoUpdateClientSourceRequest(updateClientSourceReque
 export function deserializeIntoUpdateContactKindRequest(updateContactKindRequest: Partial<UpdateContactKindRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "commandId": n => { updateContactKindRequest.commandId = n.getGuidValue(); },
+        "conversion": n => { updateContactKindRequest.conversion = n.getStringValue(); },
         "expectedState": n => { updateContactKindRequest.expectedState = n.getObjectValue<ContactKindExpectedState>(createContactKindExpectedStateFromDiscriminatorValue); },
         "format": n => { updateContactKindRequest.format = n.getStringValue(); },
+        "icon": n => { updateContactKindRequest.icon = n.getStringValue(); },
         "name": n => { updateContactKindRequest.name = n.getStringValue(); },
     }
 }
@@ -2180,7 +2244,9 @@ export function serializeClientCard(writer: SerializationWriter, clientCard: Par
 export function serializeClientCardContact(writer: SerializationWriter, clientCardContact: Partial<ClientCardContact> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientCardContact || isSerializingDerivedType) { return; }
     writer.writeStringValue("comment", clientCardContact.comment);
+    writer.writeStringValue("conversion", clientCardContact.conversion);
     writer.writeStringValue("format", clientCardContact.format);
+    writer.writeStringValue("icon", clientCardContact.icon);
     writer.writeGuidValue("id", clientCardContact.id);
     writer.writeBooleanValue("isPrimary", clientCardContact.isPrimary);
     writer.writeGuidValue("kindId", clientCardContact.kindId);
@@ -2294,7 +2360,9 @@ export function serializeClientCardValuesRequest(writer: SerializationWriter, cl
 export function serializeClientDirectoryContact(writer: SerializationWriter, clientDirectoryContact: Partial<ClientDirectoryContact> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientDirectoryContact || isSerializingDerivedType) { return; }
     writer.writeStringValue("comment", clientDirectoryContact.comment);
+    writer.writeStringValue("conversion", clientDirectoryContact.conversion);
     writer.writeStringValue("format", clientDirectoryContact.format);
+    writer.writeStringValue("icon", clientDirectoryContact.icon);
     writer.writeGuidValue("id", clientDirectoryContact.id);
     writer.writeBooleanValue("isPrimary", clientDirectoryContact.isPrimary);
     writer.writeGuidValue("kindId", clientDirectoryContact.kindId);
@@ -2311,7 +2379,9 @@ export function serializeClientDirectoryContact(writer: SerializationWriter, cli
 // @ts-ignore
 export function serializeClientDirectoryContactKind(writer: SerializationWriter, clientDirectoryContactKind: Partial<ClientDirectoryContactKind> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientDirectoryContactKind || isSerializingDerivedType) { return; }
+    writer.writeStringValue("conversion", clientDirectoryContactKind.conversion);
     writer.writeStringValue("format", clientDirectoryContactKind.format);
+    writer.writeStringValue("icon", clientDirectoryContactKind.icon);
     writer.writeGuidValue("id", clientDirectoryContactKind.id);
     writer.writeBooleanValue("isArchived", clientDirectoryContactKind.isArchived);
     writer.writeStringValue("name", clientDirectoryContactKind.name);
@@ -2493,8 +2563,10 @@ export function serializeClientSourceEntry(writer: SerializationWriter, clientSo
 // @ts-ignore
 export function serializeContactKindEntry(writer: SerializationWriter, contactKindEntry: Partial<ContactKindEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!contactKindEntry || isSerializingDerivedType) { return; }
+    writer.writeStringValue("conversion", contactKindEntry.conversion);
     writer.writeStringValue("format", contactKindEntry.format);
     writer.writeBooleanValue("hasBeenUsed", contactKindEntry.hasBeenUsed);
+    writer.writeStringValue("icon", contactKindEntry.icon);
     writer.writeGuidValue("id", contactKindEntry.id);
     writer.writeBooleanValue("isArchived", contactKindEntry.isArchived);
     writer.writeStringValue("name", contactKindEntry.name);
@@ -2509,7 +2581,9 @@ export function serializeContactKindEntry(writer: SerializationWriter, contactKi
 // @ts-ignore
 export function serializeContactKindExpectedState(writer: SerializationWriter, contactKindExpectedState: Partial<ContactKindExpectedState> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!contactKindExpectedState || isSerializingDerivedType) { return; }
+    writer.writeStringValue("conversion", contactKindExpectedState.conversion);
     writer.writeStringValue("format", contactKindExpectedState.format);
+    writer.writeStringValue("icon", contactKindExpectedState.icon);
     writer.writeBooleanValue("isArchived", contactKindExpectedState.isArchived);
     writer.writeStringValue("name", contactKindExpectedState.name);
     writer.writeAdditionalData(contactKindExpectedState.additionalData);
@@ -2551,7 +2625,9 @@ export function serializeCreateClientSourceRequest(writer: SerializationWriter, 
 export function serializeCreateContactKindRequest(writer: SerializationWriter, createContactKindRequest: Partial<CreateContactKindRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!createContactKindRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", createContactKindRequest.commandId);
+    writer.writeStringValue("conversion", createContactKindRequest.conversion);
     writer.writeStringValue("format", createContactKindRequest.format);
+    writer.writeStringValue("icon", createContactKindRequest.icon);
     writer.writeGuidValue("id", createContactKindRequest.id);
     writer.writeStringValue("name", createContactKindRequest.name);
     writer.writeAdditionalData(createContactKindRequest.additionalData);
@@ -2803,7 +2879,9 @@ export function serializeStaffCredentialResponse(writer: SerializationWriter, st
 export function serializeStaffDirectoryContact(writer: SerializationWriter, staffDirectoryContact: Partial<StaffDirectoryContact> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffDirectoryContact || isSerializingDerivedType) { return; }
     writer.writeStringValue("comment", staffDirectoryContact.comment);
+    writer.writeStringValue("conversion", staffDirectoryContact.conversion);
     writer.writeStringValue("format", staffDirectoryContact.format);
+    writer.writeStringValue("icon", staffDirectoryContact.icon);
     writer.writeGuidValue("id", staffDirectoryContact.id);
     writer.writeBooleanValue("isPrimary", staffDirectoryContact.isPrimary);
     writer.writeGuidValue("kindId", staffDirectoryContact.kindId);
@@ -3023,8 +3101,10 @@ export function serializeUpdateClientSourceRequest(writer: SerializationWriter, 
 export function serializeUpdateContactKindRequest(writer: SerializationWriter, updateContactKindRequest: Partial<UpdateContactKindRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!updateContactKindRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", updateContactKindRequest.commandId);
+    writer.writeStringValue("conversion", updateContactKindRequest.conversion);
     writer.writeObjectValue<ContactKindExpectedState>("expectedState", updateContactKindRequest.expectedState, serializeContactKindExpectedState);
     writer.writeStringValue("format", updateContactKindRequest.format);
+    writer.writeStringValue("icon", updateContactKindRequest.icon);
     writer.writeStringValue("name", updateContactKindRequest.name);
     writer.writeAdditionalData(updateContactKindRequest.additionalData);
 }
@@ -3092,9 +3172,17 @@ export interface StaffDirectoryContact extends AdditionalDataHolder, Parsable {
      */
     comment?: string | null | undefined;
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The id property
      */
@@ -3300,6 +3388,10 @@ export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable
      */
     commandId?: Guid | null | undefined;
     /**
+     * The conversion property
+     */
+    conversion?: string | null | undefined;
+    /**
      * The expectedState property
      */
     expectedState?: ContactKindExpectedState | null | undefined;
@@ -3307,6 +3399,10 @@ export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable
      * The format property
      */
     format?: string | null | undefined;
+    /**
+     * The icon property
+     */
+    icon?: string | null | undefined;
     /**
      * The name property
      */

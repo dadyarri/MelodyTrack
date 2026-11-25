@@ -11,6 +11,7 @@ import {
   toApiError,
 } from "@/shared/api";
 import { createPasskeyRegistration, supportsPasskeys } from "@/shared/lib/passkeys";
+import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperInput, PaperPasswordInput } from "@/shared/ui/paper";
 import {
@@ -247,9 +248,8 @@ export function StaffInvitationForm({
 
   if (preview.kind === "loading")
     return (
-      <div role="status" className={styles.loading}>
-        <span className={styles.spinner} aria-hidden="true" />
-        <span>Проверка приглашения…</span>
+      <div className={styles.loading}>
+        <LoadingState label="Проверка приглашения…" inline />
       </div>
     );
   if (preview.kind === "invalid")

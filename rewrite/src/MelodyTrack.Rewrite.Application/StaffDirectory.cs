@@ -25,6 +25,8 @@ public interface ICurrentStaffProfileName
 public sealed record StaffDirectoryContact(Guid Id, Guid KindId, string KindName, string Format,
     string Value, string? Comment, bool IsPrimary)
 {
+    public string Icon { get; init; } = "";
+    public string Conversion { get; init; } = "";
     /// <summary>Returns a type-only diagnostic label without exposing contact data.</summary>
     public override string ToString() => nameof(StaffDirectoryContact);
 }

@@ -143,4 +143,28 @@ describe("Catalogue drafts", () => {
       readCatalogueDraft({ ...draft, format: "phone" }, "expense-categories", "staff-a"),
     ).toThrow();
   });
+
+  it("defaults legacy contact icon and conversion from format and rejects unknown values", () => {
+    const draft = {
+      schemaVersion: 1,
+      ownerStaffId: "staff-a",
+      type: "contact-kinds",
+      commandId: "019a0000-0000-7000-8000-000000000001",
+      id: "20000000-0000-4000-8000-000000000001",
+      base: null,
+      name: "Почта",
+      format: "email",
+    };
+
+    expect(readCatalogueDraft(draft, "contact-kinds", "staff-a")).toMatchObject({
+      icon: "mail",
+      conversion: "email",
+    });
+    expect(() =>
+      readCatalogueDraft({ ...draft, icon: "unknown" }, "contact-kinds", "staff-a"),
+    ).toThrow();
+    expect(() =>
+      readCatalogueDraft({ ...draft, conversion: "phone" }, "contact-kinds", "staff-a"),
+    ).toThrow();
+  });
 });

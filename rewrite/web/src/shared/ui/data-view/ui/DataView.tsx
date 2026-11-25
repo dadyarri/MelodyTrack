@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadingIndicator } from "@/shared/ui/loading";
 import { PaperButton, PaperPagination } from "@/shared/ui/paper";
 import styles from "./data-view.module.css";
 
@@ -122,6 +123,7 @@ export function CollectionDataView<T>({
       <div className={styles.results} aria-busy={loading}>
         {loading && items.length > 0 && (
           <div className={styles.updating} role="status">
+            <LoadingIndicator size="small" />
             <span className={styles.srOnly}>Обновление…</span>
           </div>
         )}
@@ -196,7 +198,7 @@ export function CollectionDataView<T>({
                     <div className={styles.state} role="status">
                       {loading ? (
                         <>
-                          <span className={styles.spinner} aria-hidden="true" />
+                          <LoadingIndicator />
                           <span>Загрузка…</span>
                         </>
                       ) : (
