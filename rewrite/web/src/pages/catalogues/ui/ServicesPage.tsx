@@ -363,7 +363,7 @@ export function ServicesPage() {
                 disabled={disabled || entry.isConsultation}
                 onClick={() => (draft ? editor.resume() : editor.begin(entry, "price"))}
               >
-                <Icon name="plus" size={18} />
+                <Icon name="editPrice" size={18} />
               </button>
             </PaperTooltip>
             {entry.isArchived ? (
