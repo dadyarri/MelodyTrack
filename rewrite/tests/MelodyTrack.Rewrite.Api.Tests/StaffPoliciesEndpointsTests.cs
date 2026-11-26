@@ -28,8 +28,6 @@ public sealed class StaffPoliciesEndpointsTests
         using var response = await host.SendAsync(HttpMethod.Put, RolePath, new
         {
             commandId,
-            authorId = StaffApiHost.OtherStaff.Value,
-            role = "superuser",
             grant = new { allowed = true, dataScope = "own", timeScope = "today" }
         }, Token);
 
@@ -41,6 +39,22 @@ public sealed class StaffPoliciesEndpointsTests
         Assert.Null(written.TargetId);
         Assert.Equal(StaffPermission.ClientNotesWrite, written.Permission);
         Assert.Equal(new PermissionGrant(true, PermissionDataScope.Own, PermissionTimeScope.Today), written.Grant);
+    }
+
+    [Fact]
+    public async Task PutRole_UnknownJsonMember_IsRejectedWithoutWriting()
+    {
+        await using var host = await StaffApiHost.StartAsync(Superuser, Token);
+
+        using var response = await host.SendAsync(HttpMethod.Put, RolePath, new
+        {
+            commandId = Guid.NewGuid(),
+            role = "superuser",
+            grant = new { allowed = true, dataScope = "own", timeScope = "today" }
+        }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(host.Access.Writes);
     }
 
     [Fact]

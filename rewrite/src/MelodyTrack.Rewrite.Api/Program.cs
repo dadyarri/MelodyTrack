@@ -12,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 var isOpenApiGeneration = string.Equals(Assembly.GetEntryAssembly()?.GetName().Name,
     "GetDocument.Insider", StringComparison.Ordinal);
 builder.Services.AddRewriteOpenApi();
+builder.Services.AddRewriteExceptionHandling();
 builder.Services.AddReleaseChangelog();
 builder.Services.AddSingleton<NpgsqlDataSource>(services =>
 {
@@ -57,6 +58,8 @@ builder.Services.AddScoped<IClientAuthenticationStore, ClientAuthenticationStore
 builder.Services.AddClientAuthentication();
 builder.Services.AddDataChangeEvents();
 var app = builder.Build();
+
+app.UseRewriteExceptionHandling();
 
 if (app.Environment.IsDevelopment())
 {

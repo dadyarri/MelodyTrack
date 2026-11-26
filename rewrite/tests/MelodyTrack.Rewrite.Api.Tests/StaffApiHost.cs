@@ -48,6 +48,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
+        builder.Services.AddRewriteExceptionHandling();
         var access = new AccessState(actor);
         var tokens = new TokenState();
         var logins = new LoginState();
@@ -83,6 +84,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         builder.Services.AddDataChangeEvents();
         builder.Services.AddSingleton(new DataChangeEventOptions(TimeSpan.FromMilliseconds(100)));
         var app = builder.Build();
+        app.UseRewriteExceptionHandling();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseDataChangeEvents();
