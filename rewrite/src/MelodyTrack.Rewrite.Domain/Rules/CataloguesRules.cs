@@ -84,6 +84,19 @@ public static class ServiceRules
 
     public static Service SetPublic(this Service model, bool visible) => model with { IsPublic = visible };
 
+    public static Result<Service, ErrorList> UpdateMetadata(this Service model, string? name,
+        string? publicName, LessonDuration duration)
+    {
+        var validName = Validation.Required("name", name);
+        if (validName.IsFailure) return validName.Error;
+        return model with
+        {
+            Name = validName.Value,
+            PublicNameOverride = Validation.OptionalText(publicName),
+            Duration = duration
+        };
+    }
+
     public static Service SetPublicName(this Service model, string? name) => model with { PublicNameOverride = Validation.OptionalText(name) };
 
     public static Result<Service, ErrorList> SetPublicPrice(this Service model, decimal amount)
@@ -98,6 +111,14 @@ public static class ServiceRules
 
     public static decimal? PriceAt(this Service model, DateTimeOffset instant) => model.Prices.Where(price => price.EffectiveFrom <= instant)
         .OrderByDescending(price => price.EffectiveFrom).Select(price => (decimal?)price.Amount).FirstOrDefault();
+
+    public static Result<Service, ErrorList> SetConsultation(this Service model, bool isConsultation,
+        DateTimeOffset now)
+    {
+        if (isConsultation && !model.IsConsultation && model.PriceAt(now) != 0)
+            return ErrorList.Single(new ModelError.InvalidValue(), "isConsultation");
+        return model with { IsConsultation = isConsultation };
+    }
 
     public static Result<Service, ErrorList> SchedulePrice(this Service model, DateTimeOffset now, ServicePrice price)
     {

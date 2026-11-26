@@ -144,6 +144,61 @@ describe("Catalogue drafts", () => {
     ).toThrow();
   });
 
+  it("reads create, update, and price drafts for services", () => {
+    const id = "30000000-0000-4000-8000-000000000001";
+    const common = {
+      schemaVersion: 1,
+      ownerStaffId: "staff-a",
+      type: "services",
+      commandId: "019a0000-0000-7000-8000-000000000001",
+      id,
+      name: "Массаж",
+      publicName: "Massage",
+      durationMinutes: 60,
+      isConsultation: false,
+    };
+    const base = {
+      id,
+      name: "Массаж",
+      publicName: "Massage",
+      durationMinutes: 60,
+      isConsultation: false,
+      isArchived: false,
+      revision: 4,
+      prices: [{ effectiveFrom: "2026-01-01T00:00:00Z", amount: 3500 }],
+    };
+
+    expect(
+      readCatalogueDraft(
+        { ...common, base: null, operation: "create", initialPrice: 0 },
+        "services",
+        "staff-a",
+      ),
+    ).toMatchObject({ operation: "create", initialPrice: 0 });
+    expect(
+      readCatalogueDraft({ ...common, base, operation: "update" }, "services", "staff-a"),
+    ).toMatchObject({ operation: "update", base: { revision: 4 } });
+    expect(
+      readCatalogueDraft(
+        {
+          ...common,
+          base,
+          operation: "price",
+          price: { amount: 4000, effectiveFrom: null },
+        },
+        "services",
+        "staff-a",
+      ),
+    ).toMatchObject({ operation: "price", price: { amount: 4000, effectiveFrom: null } });
+    expect(() =>
+      readCatalogueDraft(
+        { ...common, base: null, operation: "create", initialPrice: 100, isConsultation: true },
+        "services",
+        "staff-a",
+      ),
+    ).toThrow();
+  });
+
   it("defaults legacy contact icon and conversion from format and rejects unknown values", () => {
     const draft = {
       schemaVersion: 1,

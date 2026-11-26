@@ -1,0 +1,124 @@
+.history {
+  display: grid;
+  gap: 28px;
+}
+
+.current {
+  display: grid;
+  gap: 8px;
+  padding-block: 4px 24px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.caption,
+.period,
+.empty {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.amount {
+  font-size: clamp(24px, 6vw, 32px);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.heading {
+  margin: 0 0 20px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.heading span {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  --price-line-height: 26px;
+  --point-center: calc(var(--price-line-height) / 2);
+  position: relative;
+  margin-inline-start: 5px;
+  padding: 0 0 24px 22px;
+}
+
+.item:last-child {
+  padding-bottom: 0;
+}
+
+.item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: var(--point-center);
+  bottom: calc(0px - var(--point-center));
+  width: 1px;
+  background: var(--color-line);
+}
+
+.item::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  inset-inline-start: -4px;
+  top: calc(var(--point-center) - 4.5px);
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-elevated);
+}
+
+.active::before {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 6px;
+}
+
+.row strong {
+  font-size: 17px;
+  line-height: var(--price-line-height);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge,
+.planned {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.badge {
+  color: var(--color-primary);
+  background: var(--color-soft);
+}
+
+.planned {
+  border: 1px solid var(--color-line);
+  color: var(--color-muted);
+}
+
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+}

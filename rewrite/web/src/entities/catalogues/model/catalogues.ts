@@ -18,6 +18,24 @@ export interface ExpenseCategory {
   isUsed: boolean;
 }
 
+export interface ServicePrice {
+  effectiveFrom: string;
+  amount: number;
+}
+
+export interface ServiceCatalogueEntry {
+  id: string;
+  name: string;
+  publicName: string | null;
+  durationMinutes: 30 | 45 | 60 | 90 | 120;
+  isConsultation: boolean;
+  isArchived: boolean;
+  canArchive?: boolean;
+  archiveBlockedReason?: string;
+  revision: number;
+  prices: ServicePrice[];
+}
+
 export interface ContactKind {
   id: string;
   name: string;

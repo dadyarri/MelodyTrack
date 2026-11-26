@@ -66,7 +66,7 @@ public sealed record Service
 
     public ServiceId Id { get; }
 
-    public string Name { get; }
+    public string Name { get; internal init; }
 
     public string PublicName => PublicNameOverride ?? Name;
 
@@ -74,7 +74,7 @@ public sealed record Service
 
     public LessonDuration Duration { get; internal init; }
 
-    public bool IsConsultation { get; }
+    public bool IsConsultation { get; internal init; }
 
     public bool IsPublic { get; internal init; }
 

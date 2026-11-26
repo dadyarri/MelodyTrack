@@ -15,6 +15,16 @@ const original = {
   name: "Рекомендация",
   isUsed: false,
 };
+const service = {
+  id: "30000000-0000-4000-8000-000000000001",
+  name: "Массаж",
+  publicName: null,
+  durationMinutes: 60 as const,
+  isConsultation: false,
+  isArchived: false,
+  revision: 7,
+  prices: [{ effectiveFrom: "2026-01-01T00:00:00Z", amount: 3500 }],
+};
 function change(patch: Partial<CatalogueCommand> = {}): CatalogueCommand {
   return {
     schemaVersion: 1,
@@ -41,6 +51,26 @@ function queue(command = change()): CatalogueQueue {
 }
 
 describe("Catalogue offline commands", () => {
+  it("replays a legacy contact kind creation after default icon normalization", () => {
+    const entry = {
+      id: "20000000-0000-4000-8000-000000000001",
+      name: "Телефон",
+      format: "phone" as const,
+      isArchived: false,
+      hasBeenUsed: false,
+    };
+    const receipt = JSON.stringify(["contact-kinds", "create", entry, null]);
+
+    expect(
+      matchesCatalogueCommandPayload(receipt, {
+        type: "contact-kinds",
+        operation: "create",
+        base: null,
+        entry: { ...entry, icon: "phone", conversion: "phone" },
+      }),
+    ).toBe(true);
+  });
+
   it("reads a persisted pending edit of an imported UUIDv4 entry", () => {
     expect(isCatalogueQueue(queue(), "staff-a")).toBe(true);
   });
@@ -262,6 +292,100 @@ describe("Catalogue offline commands", () => {
         ...deletion,
         operation: "archive",
       }),
+    ).toThrow();
+  });
+
+  it("queues a scheduled service price separately without inventing server history", () => {
+    const command = change({
+      type: "services",
+      operation: "price",
+      aggregateId: service.id,
+      base: service,
+      entry: service,
+      servicePrice: { amount: 4000, effectiveFrom: "2027-01-01T00:00:00Z" },
+    });
+    const saved = queue(command);
+
+    expect(isCatalogueQueue(saved, "staff-a")).toBe(true);
+    expect(projectCatalogueEntries("services", [service], [command])).toEqual([service]);
+    expect(service.prices).toEqual([{ effectiveFrom: "2026-01-01T00:00:00Z", amount: 3500 }]);
+    expect(matchesCatalogueCommandPayload(saved.acceptedPayloads[command.commandId], command)).toBe(
+      true,
+    );
+  });
+
+  it("projects and validates only restoration for an archived service", () => {
+    const archived = {
+      ...service,
+      isArchived: true,
+      canArchive: false,
+      archiveBlockedReason: "Архив недоступен",
+    };
+    const restored = { ...archived, isArchived: false };
+    const command = change({
+      type: "services",
+      operation: "restore",
+      aggregateId: service.id,
+      base: archived,
+      entry: restored,
+    });
+
+    expect(() => validateCatalogueCommandInput(command)).not.toThrow();
+    expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
+    expect(projectCatalogueEntries("services", [archived], [command])).toEqual([restored]);
+    expect(() =>
+      validateCatalogueCommandInput({ ...command, operation: "archive", entry: archived }),
+    ).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({ ...command, entry: { ...restored, prices: [] } }),
+    ).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...command,
+        entry: { ...restored, name: "Подменённое имя" },
+      }),
+    ).toThrow();
+  });
+
+  it("accepts a local service at revision zero only for a create with its initial price", () => {
+    const entry = { ...service, revision: 0, prices: [] };
+    const command = change({
+      type: "services",
+      operation: "create",
+      aggregateId: entry.id,
+      base: null,
+      entry,
+      initialPrice: 3500,
+    });
+
+    expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
+    const { initialPrice: _initialPrice, ...withoutInitialPrice } = command;
+    expect(() => validateCatalogueCommandInput(withoutInitialPrice)).toThrow();
+    expect(() =>
+      validateCatalogueCommandInput({
+        ...command,
+        entry: { ...entry, isConsultation: true },
+      }),
+    ).toThrow();
+  });
+
+  it("persists a consultation flag edit with paid history without changing price facts", () => {
+    const base = {
+      ...service,
+      prices: [...service.prices, { effectiveFrom: "2026-02-01T00:00:00Z", amount: 0 }],
+    };
+    const command = change({
+      type: "services",
+      operation: "update",
+      aggregateId: base.id,
+      base,
+      entry: { ...base, isConsultation: true },
+    });
+
+    expect(() => validateCatalogueCommandInput(command)).not.toThrow();
+    expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
+    expect(() =>
+      validateCatalogueCommandInput({ ...command, entry: { ...command.entry, prices: [] } }),
     ).toThrow();
   });
 

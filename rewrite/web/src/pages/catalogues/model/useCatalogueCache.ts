@@ -3,8 +3,10 @@ import {
   getClientSources,
   getContactKinds,
   getExpenseCategories,
+  getServices,
   readContactKinds,
   readExpenseCategories,
+  readServices,
   readSources,
 } from "@/entities/catalogues/api/cataloguesApi";
 import type { CatalogueType } from "@/entities/catalogues/model/catalogueOffline";
@@ -12,6 +14,7 @@ import type {
   ClientSource,
   ContactKind,
   ExpenseCategory,
+  ServiceCatalogueEntry,
 } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
@@ -32,9 +35,13 @@ export function useCatalogueCache(type: CatalogueType) {
           ? readContactKinds
           : type === "expense-categories"
             ? readExpenseCategories
-            : readSources;
+            : type === "services"
+              ? readServices
+              : readSources;
       const readSnapshot = () =>
-        readWithServerCache<(ClientSource | ContactKind | ExpenseCategory)[]>(
+        readWithServerCache<
+          (ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry)[]
+        >(
           ready && get && put ? { get, put } : null,
           `server-cache:catalogues:${type}`,
           () => {
@@ -43,7 +50,9 @@ export function useCatalogueCache(type: CatalogueType) {
               ? request(getContactKinds, requestSignal)
               : type === "expense-categories"
                 ? request(getExpenseCategories, requestSignal)
-                : request(getClientSources, requestSignal);
+                : type === "services"
+                  ? request(getServices, requestSignal)
+                  : request(getClientSources, requestSignal);
           },
           read,
           signal,

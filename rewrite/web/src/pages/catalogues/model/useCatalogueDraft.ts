@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   readContactKinds,
   readExpenseCategories,
+  readServices,
   readSources,
 } from "@/entities/catalogues/api/cataloguesApi";
 import {
   type CatalogueType,
   catalogueOfflineKey,
   isCatalogueQueue,
+  isServicePriceCommand,
+  type ServicePriceCommand,
 } from "@/entities/catalogues/model/catalogueOffline";
 import type {
   ClientSource,
@@ -16,6 +19,7 @@ import type {
   ContactIcon,
   ContactKind,
   ExpenseCategory,
+  ServiceCatalogueEntry,
 } from "@/entities/catalogues/model/catalogues";
 import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
@@ -31,8 +35,14 @@ type Draft = {
   type: CatalogueType;
   commandId: string;
   id: string;
-  base: ClientSource | ContactKind | ExpenseCategory | null;
+  base: ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry | null;
   name: string;
+  operation?: "create" | "update" | "price";
+  publicName?: string;
+  durationMinutes?: ServiceCatalogueEntry["durationMinutes"];
+  isConsultation?: boolean;
+  initialPrice?: number;
+  price?: ServicePriceCommand;
   format?: ContactFormat;
   conversion?: ContactConversion;
   icon?: ContactIcon;
@@ -71,8 +81,31 @@ export function readCatalogueDraft(
         ? readContactKinds([value.base])[0]
         : type === "expense-categories"
           ? readExpenseCategories([value.base])[0]
-          : readSources([value.base])[0];
+          : type === "services"
+            ? readServices([value.base])[0]
+            : readSources([value.base])[0];
     if (!base || base.id !== value.id) throw new Error("Некорректный черновик справочника.");
+  }
+  if (type === "services") {
+    if (
+      !["create", "update", "price"].includes(String(value.operation)) ||
+      (value.operation === "create") !== (value.base === null) ||
+      (value.operation === "price" && value.base === null) ||
+      typeof value.publicName !== "string" ||
+      typeof value.durationMinutes !== "number" ||
+      ![30, 45, 60, 90, 120].includes(value.durationMinutes) ||
+      typeof value.isConsultation !== "boolean" ||
+      (value.operation === "create" &&
+        (typeof value.initialPrice !== "number" ||
+          !Number.isFinite(value.initialPrice) ||
+          value.initialPrice < 0 ||
+          (value.isConsultation && value.initialPrice !== 0))) ||
+      (value.operation !== "create" && value.initialPrice !== undefined) ||
+      (value.operation === "price" && !isServicePriceCommand(value.price)) ||
+      (value.operation !== "price" && value.price !== undefined)
+    )
+      throw new Error("Не удалось прочитать черновик услуги. Данные сохранены без изменений.");
+    return value as Draft;
   }
   if (type !== "contact-kinds") return value as Draft;
   const contactFormat = value.format as ContactFormat;
@@ -178,7 +211,10 @@ export function useCatalogueDraft(type: CatalogueType) {
     [put, get, ready, loaded, key],
   );
 
-  function begin(base: ClientSource | ContactKind | ExpenseCategory | null) {
+  function begin(
+    base: ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry | null,
+    serviceOperation?: "create" | "update" | "price",
+  ) {
     if (!loaded || !ready || !owner) return;
     if (draft) {
       setOpen(true);
@@ -192,7 +228,26 @@ export function useCatalogueDraft(type: CatalogueType) {
       id: base?.id ?? uuidv7(),
       base,
       name: base?.name ?? "",
-      ...(type === "expense-categories"
+      ...(type === "services"
+        ? {
+            operation: serviceOperation ?? (base === null ? "create" : "update"),
+            publicName: base && "publicName" in base ? (base.publicName ?? "") : "",
+            durationMinutes: base && "durationMinutes" in base ? base.durationMinutes : 60,
+            isConsultation: base && "isConsultation" in base ? base.isConsultation : false,
+            ...((serviceOperation ?? (base === null ? "create" : "update")) === "create"
+              ? { initialPrice: base && "prices" in base ? (base.prices[0]?.amount ?? 0) : 0 }
+              : {}),
+            ...(serviceOperation === "price"
+              ? {
+                  price: {
+                    amount: base && "prices" in base ? (base.prices[0]?.amount ?? 0) : 0,
+                    effectiveFrom: null,
+                  },
+                }
+              : {}),
+          }
+        : {}),
+      ...(type === "expense-categories" || type === "services"
         ? {}
         : {
             format: base && "format" in base ? base.format : "phone",
@@ -210,12 +265,30 @@ export function useCatalogueDraft(type: CatalogueType) {
               : {}),
           }),
     };
+    if (type === "services" && serviceOperation === "price" && base && "prices" in base) {
+      next.price = { amount: currentServicePrice(base.prices), effectiveFrom: null };
+    }
     setDraft(next);
     setOpen(true);
     persist(next);
   }
 
-  function update(patch: Partial<Pick<Draft, "name" | "format" | "conversion" | "icon">>) {
+  function update(
+    patch: Partial<
+      Pick<
+        Draft,
+        | "name"
+        | "format"
+        | "conversion"
+        | "icon"
+        | "publicName"
+        | "durationMinutes"
+        | "isConsultation"
+        | "initialPrice"
+        | "price"
+      >
+    >,
+  ) {
     if (!draft || !ready || !loaded) return;
     const next = { ...draft, ...patch };
     if (
@@ -282,4 +355,18 @@ export function useCatalogueDraft(type: CatalogueType) {
       if (draft && ready) setOpen(true);
     },
   };
+}
+
+function currentServicePrice(prices: ServiceCatalogueEntry["prices"]): number {
+  const now = Date.now();
+  return (
+    prices.reduce(
+      (current, price) =>
+        Date.parse(price.effectiveFrom) <= now &&
+        (!current || Date.parse(price.effectiveFrom) > Date.parse(current.effectiveFrom))
+          ? price
+          : current,
+      undefined as ServiceCatalogueEntry["prices"][number] | undefined,
+    )?.amount ?? 0
+  );
 }

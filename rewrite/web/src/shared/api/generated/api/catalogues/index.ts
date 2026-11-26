@@ -8,6 +8,8 @@ import { ContactKindsRequestBuilderNavigationMetadata, ContactKindsRequestBuilde
 // @ts-ignore
 import { ExpenseCategoriesRequestBuilderNavigationMetadata, ExpenseCategoriesRequestBuilderRequestsMetadata, type ExpenseCategoriesRequestBuilder } from './expenseCategories/index.js';
 // @ts-ignore
+import { ServicesRequestBuilderNavigationMetadata, ServicesRequestBuilderRequestsMetadata, type ServicesRequestBuilder } from './services/index.js';
+// @ts-ignore
 import { type UsersRequestBuilder, UsersRequestBuilderNavigationMetadata, UsersRequestBuilderRequestsMetadata } from './users/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
@@ -28,6 +30,10 @@ export interface CataloguesRequestBuilder extends BaseRequestBuilder<CataloguesR
      * The expenseCategories property
      */
     get expenseCategories(): ExpenseCategoriesRequestBuilder;
+    /**
+     * The services property
+     */
+    get services(): ServicesRequestBuilder;
     /**
      * The users property
      */
@@ -52,6 +58,10 @@ export const CataloguesRequestBuilderNavigationMetadata: Record<Exclude<keyof Ca
     expenseCategories: {
         requestsMetadata: ExpenseCategoriesRequestBuilderRequestsMetadata,
         navigationMetadata: ExpenseCategoriesRequestBuilderNavigationMetadata,
+    },
+    services: {
+        requestsMetadata: ServicesRequestBuilderRequestsMetadata,
+        navigationMetadata: ServicesRequestBuilderNavigationMetadata,
     },
     users: {
         requestsMetadata: UsersRequestBuilderRequestsMetadata,

@@ -8,6 +8,43 @@ namespace MelodyTrack.Rewrite.Domain.Tests;
 public sealed class ServiceTests
 {
     [Fact]
+    public void SetConsultation_CurrentZeroPrice_PreservesPaidHistoryAndFuturePrices()
+    {
+        var service = Ok(MakeService().SchedulePrice(Now, Ok(ServicePrice.Create(Utc(2, 0), 0m))));
+        service = Ok(service.SchedulePrice(Now, Ok(ServicePrice.Create(Utc(10, 0), 1500m))));
+
+        var updated = Ok(service.SetConsultation(true, Utc(2, 0)));
+
+        Assert.True(updated.IsConsultation);
+        Assert.Equal(service.Prices, updated.Prices);
+        Assert.Equal(0m, updated.PriceAt(Utc(2, 0)));
+        Assert.Equal(1000m, updated.PriceAt(Now));
+    }
+
+    [Fact]
+    public void SetConsultation_CurrentPaidPrice_RejectsEnabling()
+    {
+        AssertError(new ModelError.InvalidValue(), MakeService().SetConsultation(true, Now));
+    }
+
+    [Fact]
+    public void SetConsultation_NoCurrentPrice_RejectsEnabling()
+    {
+        AssertError(new ModelError.InvalidValue(), MakeService(0m).SetConsultation(true, Now.AddTicks(-1)));
+    }
+
+    [Fact]
+    public void SetConsultation_Disabling_PreservesPrices()
+    {
+        var service = MakeService(0m, true);
+
+        var updated = Ok(service.SetConsultation(false, Now));
+
+        Assert.False(updated.IsConsultation);
+        Assert.Equal(service.Prices, updated.Prices);
+    }
+
+    [Fact]
     public void PriceAt_NewPriceBoundary_UsesNewPriceAndPreservesHistory()
     {
         var service = MakeService();

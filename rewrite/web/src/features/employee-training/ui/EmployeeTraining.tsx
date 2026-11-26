@@ -11,7 +11,13 @@ interface TourStep {
   title: string;
   text: string;
   selector: string;
-  page?: "clients" | "client-sources" | "contact-kinds" | "expense-categories" | "users";
+  page?:
+    | "clients"
+    | "client-sources"
+    | "contact-kinds"
+    | "expense-categories"
+    | "services"
+    | "users";
 }
 
 const shellSteps: TourStep[] = [
@@ -206,10 +212,80 @@ const usersSteps: TourStep[] = [
   },
 ];
 
+const serviceSteps: TourStep[] = [
+  {
+    title: "Справочник услуг",
+    text: "Услуга задаёт название и длительность для новых занятий и серий. Уже созданные занятия и серии сохраняют свои параметры.",
+    selector: '[data-guide-target="services-page"] h1',
+    page: "services",
+  },
+  {
+    title: "Название услуги",
+    text: "Обычное название обязательно. Публичное название необязательно: если его не задать, используется обычное.",
+    selector: '[data-guide-target="services-table"] [data-column="name"]',
+    page: "services",
+  },
+  {
+    title: "Длительность",
+    text: "Можно выбрать 30, 45, 60, 90 или 120 минут. Для новой услуги по умолчанию установлено 60 минут.",
+    selector: '[data-guide-target="services-table"] [data-column="duration"]',
+    page: "services",
+  },
+  {
+    title: "Консультация",
+    text: "Консультация отмечается отдельным флагом и бесплатна. Включить флаг можно при текущей нулевой цене; прежние цены сохраняются. Нулевая цена сама по себе не делает услугу консультацией.",
+    selector: '[data-guide-target="services-create"]',
+    page: "services",
+  },
+  {
+    title: "Изменить услугу",
+    text: "Изменение названия, публичного названия или длительности влияет на новые занятия и серии. Ранее созданные сохраняют прежние параметры.",
+    selector: '[data-guide-action="edit"]',
+    page: "services",
+  },
+  {
+    title: "Назначить цену",
+    text: "Новая цена действует с текущего момента или с будущей даты. Начало действия в прошлом запрещено; сохранённые записи истории цен не переписываются.",
+    selector: '[data-guide-action="price"]',
+    page: "services",
+  },
+  {
+    title: "История цен",
+    text: "Откройте историю, чтобы увидеть цены услуги и даты начала их действия. У клиента может сохраняться оплаченный остаток по прежней цене.",
+    selector: '[data-guide-action="history"]',
+    page: "services",
+  },
+  {
+    title: "Архив услуг",
+    text: "Выберите архивные или все услуги, чтобы восстановить запись кнопкой в строке. История сохранится. Архивирование временно заблокировано до подключения проверок занятий, серий и оплат.",
+    selector: '[data-guide-target="services-table"] [aria-label="Состояние услуг"]',
+    page: "services",
+  },
+  {
+    title: "Работа без сети",
+    text: "Доступен ранее загруженный список. Черновики сохраняются на устройстве, а подтверждённые изменения отправляются из очереди после подключения. При конфликте проверьте актуальные данные и разберите спорную команду.",
+    selector: '[data-guide-target="services-table"]',
+    page: "services",
+  },
+  {
+    title: "Обновить услуги",
+    text: "Повторно загружает актуальный список с сервера.",
+    selector: '[data-guide-target="services-refresh"]',
+    page: "services",
+  },
+  {
+    title: "Помощь по услугам",
+    text: "Открывает инструкцию по параметрам услуг, ценам, черновикам и очереди изменений.",
+    selector: '[data-guide-target="services-help"]',
+    page: "services",
+  },
+];
+
 const catalogueTitles = {
   "client-sources": "Источники клиентов",
   "contact-kinds": "Виды контактов",
   "expense-categories": "Категории расходов",
+  services: "Услуги",
   users: "Пользователи",
 };
 
@@ -335,6 +411,7 @@ const catalogueSteps: TourStep[] = [
     page: "contact-kinds",
   },
   ...expenseCategorySteps,
+  ...serviceSteps,
   ...usersSteps,
 ];
 
@@ -346,7 +423,7 @@ interface TrainingContextValue {
   openGuide: () => void;
   openClientGuide: () => void;
   openCatalogueGuide: (
-    page: "client-sources" | "contact-kinds" | "expense-categories" | "users",
+    page: "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users",
   ) => void;
 }
 
@@ -403,7 +480,7 @@ function AccountTraining({
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<"clients" | "catalogues">("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
-    "client-sources" | "contact-kinds" | "expense-categories" | "users"
+    "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users"
   >("client-sources");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -548,11 +625,13 @@ function AccountTraining({
   useEffect(() => {
     const page = location.pathname.endsWith("/expense-categories")
       ? "expense-categories"
-      : location.pathname.endsWith("/contact-kinds")
-        ? "contact-kinds"
-        : location.pathname.endsWith("/users")
-          ? "users"
-          : "client-sources";
+      : location.pathname.endsWith("/services")
+        ? "services"
+        : location.pathname.endsWith("/contact-kinds")
+          ? "contact-kinds"
+          : location.pathname.endsWith("/users")
+            ? "users"
+            : "client-sources";
     if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
       setResolvedCatalogueSteps(null);
       return;
@@ -919,6 +998,54 @@ function AccountTraining({
                     Без связи доступен ранее загруженный список. При конфликте откажитесь от спорной
                     команды и зависимых изменений, затем отредактируйте актуальную запись.
                     Отклонённую команду можно повторить в исходном виде.
+                  </p>
+                </section>
+              </>
+            ) : catalogueArticlePage === "services" ? (
+              <>
+                <section>
+                  <h3>Услуги и занятия</h3>
+                  <p>
+                    Услуга задаёт обычное название и длительность для новых занятий и серий. Можно
+                    выбрать 30, 45, 60, 90 или 120 минут; при создании выбрано 60 минут. Публичное
+                    название необязательно: если оно пустое, используется обычное название. Уже
+                    созданные занятия и серии сохраняют прежнюю длительность.
+                  </p>
+                </section>
+                <section>
+                  <h3>Консультации</h3>
+                  <p>
+                    Консультация задаётся отдельным флагом и бесплатна. Включить флаг можно при
+                    текущей нулевой цене; прежние цены сохраняются. Снять флаг можно независимо от
+                    цены. Нулевая цена сама по себе не превращает услугу в консультацию.
+                  </p>
+                </section>
+                <section>
+                  <h3>Цены</h3>
+                  <p>
+                    Новую цену можно назначить с текущего момента или с будущей даты. Дата начала в
+                    прошлом запрещена. История цен сохраняется; уже заданные цены не редактируются.
+                    После повышения у клиента может оставаться оплаченный резерв занятий по прежней
+                    цене до его исчерпания.
+                  </p>
+                </section>
+                <section>
+                  <h3>Архив</h3>
+                  <p>
+                    Фильтр состояния показывает активные, архивные или все услуги. Архивирование
+                    временно недоступно до подключения проверок занятий, серий и оплат. Архивную
+                    услугу можно восстановить кнопкой в строке: подтверждение открывается под ней.
+                    Цены и история сохраняются; отменённые занятия и завершённые серии не
+                    возобновляются.
+                  </p>
+                </section>
+                <section>
+                  <h3>Черновики и работа без сети</h3>
+                  <p>
+                    Незавершённый ввод сохраняется в черновике. Сохранённое изменение попадает в
+                    очередь и отправляется после подключения при открытом приложении. Без сети
+                    доступен ранее загруженный список. При конфликте проверьте актуальные данные и
+                    разберите спорную команду перед повторным изменением.
                   </p>
                 </section>
               </>

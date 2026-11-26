@@ -42,9 +42,9 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The location must be a static schema path, never a response value or record identifier. */
-export function invalidResponse(location?: string): ApiError {
-  return new ApiError(
+/** Location and expected must be static schema descriptions, never response values or identifiers. */
+export function invalidResponse(location?: string, expected?: string): ApiError {
+  const error = new ApiError(
     location && import.meta.env.DEV
       ? `Не удалось прочитать ответ сервера. Поле: ${location}.`
       : "Не удалось прочитать ответ сервера.",
@@ -53,6 +53,16 @@ export function invalidResponse(location?: string): ApiError {
     undefined,
     false,
   );
+  // Schema paths and expectations are static; never log the rejected payload.
+  console.error(
+    "[API parser] Invalid response",
+    {
+      location: location ?? "unknown",
+      expected: expected ?? "valid API response",
+    },
+    error,
+  );
+  return error;
 }
 
 class BrowserRequestOption implements RequestOption {

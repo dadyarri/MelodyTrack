@@ -12,16 +12,21 @@ import {
   createClientSource,
   createContactKind,
   createExpenseCategory,
+  createService,
   deleteClientSource,
   deleteContactKind,
   deleteExpenseCategory,
+  getServices,
   readContactKinds,
   readExpenseCategories,
   readSources,
+  restoreService,
+  scheduleServicePrice,
   setContactKindArchived,
   updateClientSource,
   updateContactKind,
   updateExpenseCategory,
+  updateService,
 } from "@/entities/catalogues/api/cataloguesApi";
 import {
   type CatalogueCommand,
@@ -37,13 +42,14 @@ import {
   contactKindState,
   isCatalogueEntry,
   isCatalogueQueue,
+  isServicePriceCommand,
   matchesCatalogueCommandPayload,
   projectCatalogueEntries,
   sameCatalogueDraft,
   samePayload,
   validateCatalogueCommandInput,
 } from "@/entities/catalogues/model/catalogueOffline";
-import type { ContactKind } from "@/entities/catalogues/model/catalogues";
+import type { ContactKind, ServiceCatalogueEntry } from "@/entities/catalogues/model/catalogues";
 import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
@@ -91,6 +97,7 @@ const catalogueRecords = [
   "server-cache:catalogues:client-sources",
   "server-cache:catalogues:contact-kinds",
   "server-cache:catalogues:expense-categories",
+  "server-cache:catalogues:services",
 ];
 
 function isKnownDraft(
@@ -106,11 +113,29 @@ function isKnownDraft(
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const draft = value as Record<string, unknown>;
   const requiredKeys =
-    type === "expense-categories"
-      ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
-      : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
+    type === "services"
+      ? [
+          "schemaVersion",
+          "ownerStaffId",
+          "type",
+          "commandId",
+          "id",
+          "base",
+          "name",
+          "operation",
+          "publicName",
+          "durationMinutes",
+          "isConsultation",
+        ]
+      : type === "expense-categories"
+        ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
+        : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
   const allowedKeys =
-    type === "contact-kinds" ? [...requiredKeys, "icon", "conversion"] : requiredKeys;
+    type === "contact-kinds"
+      ? [...requiredKeys, "icon", "conversion"]
+      : type === "services"
+        ? [...requiredKeys, "price", "initialPrice"]
+        : requiredKeys;
   let iconValid = true;
   let conversionValid = true;
   if (type === "contact-kinds") {
@@ -139,7 +164,25 @@ function isKnownDraft(
     typeof draft.id === "string" &&
     uuid.test(draft.id) &&
     typeof draft.name === "string" &&
-    (type === "expense-categories" ||
+    (type !== "services" ||
+      ((draft.operation === "create" ||
+        draft.operation === "update" ||
+        draft.operation === "price") &&
+        (draft.operation === "create") === (draft.base === null) &&
+        (draft.operation !== "price" || draft.base !== null) &&
+        typeof draft.publicName === "string" &&
+        [30, 45, 60, 90, 120].includes(Number(draft.durationMinutes)) &&
+        typeof draft.isConsultation === "boolean" &&
+        (draft.operation === "create") === (typeof draft.initialPrice === "number") &&
+        (draft.initialPrice === undefined ||
+          (typeof draft.initialPrice === "number" &&
+            Number.isFinite(draft.initialPrice) &&
+            draft.initialPrice >= 0 &&
+            (!draft.isConsultation || draft.initialPrice === 0))) &&
+        (draft.operation === "price") === (draft.price !== undefined) &&
+        (draft.price === undefined || isServicePriceCommand(draft.price)))) &&
+    (type === "services" ||
+      type === "expense-categories" ||
       draft.format === "phone" ||
       draft.format === "email" ||
       draft.format === "link") &&
@@ -203,15 +246,27 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     async <T,>(ownerStaffId: string, work: () => Promise<T>): Promise<T> => {
       const locks = requireLocks();
       const epoch = generation.current;
-      return locks.request(safeLockName(ownerStaffId), { mode: "exclusive" }, async () => {
-        if (
-          !alive.current ||
-          currentStaffId.current !== ownerStaffId ||
-          generation.current !== epoch
-        )
-          throw new DOMException("Account changed", "AbortError");
-        return work();
-      });
+      // Keep callback promises fulfilled: cancellation must be handled by the
+      // caller, without a rejected promise escaping the native Web Locks callback.
+      const outcome = await locks.request(
+        safeLockName(ownerStaffId),
+        { mode: "exclusive" },
+        async () => {
+          if (
+            !alive.current ||
+            currentStaffId.current !== ownerStaffId ||
+            generation.current !== epoch
+          )
+            return { ok: false as const, cause: new DOMException("Account changed", "AbortError") };
+          try {
+            return { ok: true as const, value: await work() };
+          } catch (cause) {
+            return { ok: false as const, cause };
+          }
+        },
+      );
+      if (!outcome.ok) throw outcome.cause;
+      return outcome.value;
     },
     [],
   );
@@ -231,7 +286,12 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       if (!storagePut || storageStatus !== "unlocked" || storageStaffId !== queue.ownerStaffId)
         throw new DOMException("Local vault changed", "AbortError");
       const draftIds = new Set<string>();
-      for (const type of ["client-sources", "contact-kinds", "expense-categories"] as const) {
+      for (const type of [
+        "client-sources",
+        "contact-kinds",
+        "expense-categories",
+        "services",
+      ] as const) {
         const draft = await storageGet?.(`catalogue-work:draft:${type}`);
         if (draft === undefined) continue;
         if (!isKnownDraft(draft, type, queue.ownerStaffId)) {
@@ -257,15 +317,37 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   );
 
   const updateCachedSnapshot = useCallback(
-    async (command: CatalogueCommand) => {
+    async (command: CatalogueCommand, signal: AbortSignal) => {
       if (
         !storageGet ||
         !storagePut ||
         storageStatus !== "unlocked" ||
-        storageStaffId !== command.ownerStaffId
+        storageStaffId !== command.ownerStaffId ||
+        signal.aborted
       )
         throw new Error(cacheConfirmError);
       const key = `server-cache:catalogues:${command.type}`;
+      if (command.type === "services") {
+        const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+        const entries = await session.request(
+          (api, requestSignal) => getServices(api, requestSignal),
+          refreshSignal,
+        );
+        if (
+          refreshSignal.aborted ||
+          !alive.current ||
+          currentStaffId.current !== command.ownerStaffId ||
+          storageStatus !== "unlocked" ||
+          storageStaffId !== command.ownerStaffId
+        )
+          throw new Error(cacheConfirmError);
+        await storagePut(
+          key,
+          { schemaVersion: 1, receivedAt: Date.now(), value: entries },
+          "cache",
+        );
+        return;
+      }
       const saved = await storageGet(key);
       if (saved === undefined) return;
       if (
@@ -289,7 +371,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       const value = projectCatalogueEntries<CatalogueEntry>(command.type, entries, [command]);
       await storagePut(key, { schemaVersion: 1, receivedAt: saved.receivedAt, value }, "cache");
     },
-    [storageGet, storagePut, storageStatus, storageStaffId],
+    [session, storageGet, storagePut, storageStatus, storageStaffId],
   );
 
   const publishQueue = useCallback((queue: CatalogueQueue) => {
@@ -425,6 +507,48 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     async (command: CatalogueCommand, signal: AbortSignal) => {
       await session.request(async (api, requestSignal) => {
         const id = command.entry.id;
+        if (command.type === "services") {
+          const entry = command.entry as ServiceCatalogueEntry;
+          const base = command.base as ServiceCatalogueEntry | null;
+          if (command.operation === "create") {
+            if (command.initialPrice === undefined)
+              throw new Error("Отсутствует начальная цена услуги.");
+            return createService(api, requestSignal, {
+              id,
+              commandId: command.commandId,
+              name: entry.name,
+              publicName: entry.publicName,
+              durationMinutes: entry.durationMinutes,
+              isConsultation: entry.isConsultation,
+              initialPrice: command.initialPrice,
+            });
+          }
+          if (!base) throw new Error("Отсутствует исходное состояние записи справочника.");
+          if (command.operation === "update")
+            return updateService(api, requestSignal, {
+              id,
+              commandId: command.commandId,
+              expectedRevision: base.revision,
+              name: entry.name,
+              publicName: entry.publicName,
+              durationMinutes: entry.durationMinutes,
+              ...(entry.isConsultation !== base.isConsultation
+                ? { isConsultation: entry.isConsultation }
+                : {}),
+            });
+          if (command.operation === "price") {
+            if (!command.servicePrice) throw new Error("Отсутствует новая цена услуги.");
+            return scheduleServicePrice(api, requestSignal, id, {
+              commandId: command.commandId,
+              expectedRevision: base.revision,
+              amount: command.servicePrice.amount,
+              effectiveFrom: command.servicePrice.effectiveFrom,
+            });
+          }
+          if (command.operation === "restore")
+            return restoreService(api, requestSignal, id, command.commandId, base.revision);
+          throw new Error("Неизвестная операция услуги.");
+        }
         if (command.type === "expense-categories") {
           const entry = command.entry as Extract<CatalogueEntry, { isUsed: boolean }>;
           const base = command.base as Extract<CatalogueEntry, { isUsed: boolean }> | null;
@@ -543,7 +667,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
               generation.current !== epoch
             )
               return;
-            await updateCachedSnapshot(candidate);
+            await updateCachedSnapshot(candidate, abort.signal);
             autoRetryPaused.current.delete(candidate.commandId);
             const next = {
               ...queue,
@@ -691,6 +815,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
           aggregateId: input.entry.id,
           createdAt: Date.now(),
           status: "pending",
+          ...(input.servicePrice !== undefined ? { servicePrice: input.servicePrice } : {}),
+          ...(input.initialPrice !== undefined ? { initialPrice: input.initialPrice } : {}),
         };
         const next: CatalogueQueue = {
           ...queue,

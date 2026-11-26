@@ -18,6 +18,10 @@ public static class ImportCommand
         var categories = await ExpenseCategoryImportCommand.RunAsync(configuration, target, logger, cancellationToken);
         if (categories is not (0 or 2)) return categories;
 
-        return clients == 2 || categories == 2 ? 2 : 0;
+        cancellationToken.ThrowIfCancellationRequested();
+        var services = await ServiceImportCommand.RunAsync(configuration, target, logger, cancellationToken);
+        if (services is not (0 or 2)) return services;
+
+        return clients == 2 || categories == 2 || services == 2 ? 2 : 0;
     }
 }

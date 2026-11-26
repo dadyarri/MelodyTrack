@@ -6,16 +6,20 @@ import {
   type ContactKind,
   type ExpenseCategory,
   isContactConversionCompatible,
+  type ServiceCatalogueEntry,
 } from "./catalogues";
 
-export type CatalogueType = "client-sources" | "contact-kinds" | "expense-categories";
-export type CatalogueEntry = ClientSource | ContactKind | ExpenseCategory;
-export type CatalogueOperation = "create" | "update" | "delete" | "archive" | "restore";
+export type CatalogueType = "client-sources" | "contact-kinds" | "expense-categories" | "services";
+export type CatalogueEntry = ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry;
+export type CatalogueOperation = "create" | "update" | "delete" | "archive" | "restore" | "price";
+export type ServicePriceCommand = { amount: number; effectiveFrom: string | null };
 export type CatalogueCommandInput = {
   type: CatalogueType;
   operation: CatalogueOperation;
   entry: CatalogueEntry;
   base: CatalogueEntry | null;
+  servicePrice?: ServicePriceCommand;
+  initialPrice?: number;
   commandId?: string;
 };
 export type CatalogueCommand = CatalogueCommandInput & {
@@ -48,6 +52,46 @@ export const contactKindConversion = (entry: Pick<ContactKind, "conversion" | "f
 export function isCatalogueEntry(value: unknown, type: CatalogueType): value is CatalogueEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
+  if (type === "services")
+    return (
+      ownKeys(entry, [
+        "id",
+        "name",
+        "publicName",
+        "durationMinutes",
+        "isConsultation",
+        "isArchived",
+        "canArchive",
+        "archiveBlockedReason",
+        "revision",
+        "prices",
+      ]) &&
+      UUID.test(String(entry.id)) &&
+      typeof entry.name === "string" &&
+      entry.name.trim().length > 0 &&
+      (entry.publicName === null || typeof entry.publicName === "string") &&
+      [30, 45, 60, 90, 120].includes(Number(entry.durationMinutes)) &&
+      typeof entry.isConsultation === "boolean" &&
+      typeof entry.isArchived === "boolean" &&
+      (entry.canArchive === undefined || typeof entry.canArchive === "boolean") &&
+      (entry.archiveBlockedReason === undefined ||
+        typeof entry.archiveBlockedReason === "string") &&
+      Number.isSafeInteger(entry.revision) &&
+      Number(entry.revision) >= 0 &&
+      Array.isArray(entry.prices) &&
+      entry.prices.every(
+        (price) =>
+          !!price &&
+          typeof price === "object" &&
+          !Array.isArray(price) &&
+          ownKeys(price, ["effectiveFrom", "amount"]) &&
+          typeof price.effectiveFrom === "string" &&
+          Number.isFinite(Date.parse(price.effectiveFrom)) &&
+          typeof price.amount === "number" &&
+          Number.isFinite(price.amount) &&
+          price.amount >= 0,
+      )
+    );
   if (type === "client-sources" || type === "expense-categories")
     return (
       ownKeys(entry, ["id", "name", "isUsed"]) &&
@@ -134,6 +178,8 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       "createdAt",
       "status",
       "error",
+      "servicePrice",
+      "initialPrice",
     ];
     if (
       !ownKeys(command, allowed) ||
@@ -145,8 +191,11 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       !accepted.has(command.commandId) ||
       (command.type !== "client-sources" &&
         command.type !== "contact-kinds" &&
-        command.type !== "expense-categories") ||
-      !["create", "update", "delete", "archive", "restore"].includes(String(command.operation)) ||
+        command.type !== "expense-categories" &&
+        command.type !== "services") ||
+      !["create", "update", "delete", "archive", "restore", "price"].includes(
+        String(command.operation),
+      ) ||
       !isCatalogueEntry(command.entry, command.type) ||
       !(command.base === null || isCatalogueEntry(command.base, command.type)) ||
       (command.base === null) !== (command.operation === "create") ||
@@ -164,7 +213,31 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       return false;
     if (command.base && command.base.id !== command.entry.id) return false;
     if (
+      (command.type === "services" &&
+        ((command.operation === "price") !== (command.servicePrice !== undefined) ||
+          (command.operation === "create") !== (command.initialPrice !== undefined) ||
+          !["create", "update", "price", "restore"].includes(String(command.operation)) ||
+          (command.servicePrice !== undefined && !isServicePriceCommand(command.servicePrice)) ||
+          (command.initialPrice !== undefined &&
+            (typeof command.initialPrice !== "number" ||
+              !Number.isFinite(command.initialPrice) ||
+              command.initialPrice < 0 ||
+              ((command.entry as ServiceCatalogueEntry).isConsultation &&
+                command.initialPrice !== 0))) ||
+          !validServiceFacts(
+            command.entry as ServiceCatalogueEntry,
+            command.base as ServiceCatalogueEntry | null,
+            command.operation as CatalogueOperation,
+          ))) ||
+      (command.type !== "services" &&
+        (command.operation === "price" ||
+          command.servicePrice !== undefined ||
+          command.initialPrice !== undefined))
+    )
+      return false;
+    if (
       command.type !== "contact-kinds" &&
+      !(command.type === "services" && command.operation === "restore") &&
       (command.operation === "archive" || command.operation === "restore")
     )
       return false;
@@ -214,6 +287,9 @@ export function projectCatalogueEntries<T extends CatalogueEntry>(
     if (command.operation === "delete") {
       if (command.status === "pending") result.delete(command.aggregateId);
       else if (command.base) result.set(command.aggregateId, command.base as T);
+    } else if (type === "services" && command.operation === "price") {
+      const entry = command.entry as ServiceCatalogueEntry;
+      result.set(command.aggregateId, entry as T);
     } else {
       result.set(command.aggregateId, command.entry as T);
     }
@@ -224,7 +300,10 @@ export function projectCatalogueEntries<T extends CatalogueEntry>(
 export function catalogueCommandPayload(input: CatalogueCommandInput): string {
   const entry = payloadEntry(input.type, input.entry);
   const base = input.base === null ? null : payloadEntry(input.type, input.base);
-  return JSON.stringify([input.type, input.operation, entry, base]);
+  const payload: unknown[] = [input.type, input.operation, entry, base];
+  if (input.type === "services" && input.operation === "price") payload.push(input.servicePrice);
+  if (input.type === "services" && input.operation === "create") payload.push(input.initialPrice);
+  return JSON.stringify(payload);
 }
 
 export function matchesCatalogueCommandPayload(
@@ -233,19 +312,42 @@ export function matchesCatalogueCommandPayload(
 ): boolean {
   const payload = catalogueCommandPayload(input);
   if (receipt === payload) return true;
-  if (input.type !== "contact-kinds" || receipt === undefined) return false;
+  if ((input.type !== "contact-kinds" && input.type !== "services") || receipt === undefined)
+    return false;
   try {
     const stored: unknown = JSON.parse(receipt);
-    if (!Array.isArray(stored) || stored.length !== 4) return false;
-    const [type, operation, entry, base] = stored;
+    if (!Array.isArray(stored) || (stored.length !== 4 && stored.length !== 5)) return false;
+    const [type, operation, entry, base, servicePrice] = stored;
     if (
       type !== input.type ||
       operation !== input.operation ||
       !isCatalogueEntry(entry, type) ||
-      !(base === null || isCatalogueEntry(base, type))
+      !(base === null || isCatalogueEntry(base, type)) ||
+      (stored.length === 5 &&
+        (type !== "services" ||
+          (operation === "price" && !isServicePriceCommand(servicePrice)) ||
+          (operation === "create" &&
+            (typeof servicePrice !== "number" ||
+              !Number.isFinite(servicePrice) ||
+              servicePrice < 0)) ||
+          !["create", "price"].includes(String(operation)))) ||
+      (type === "services" &&
+        ["price", "create"].includes(String(operation)) !== (stored.length === 5))
     )
       return false;
-    return catalogueCommandPayload({ type, operation, entry, base }) === payload;
+    return (
+      catalogueCommandPayload({
+        type,
+        operation,
+        entry,
+        base,
+        ...(stored.length === 5
+          ? operation === "price"
+            ? { servicePrice }
+            : { initialPrice: servicePrice }
+          : {}),
+      }) === payload
+    );
   } catch {
     return false;
   }
@@ -275,13 +377,15 @@ export function validateCatalogueCommandInput(input: CatalogueCommandInput): voi
     !input ||
     (input.type !== "client-sources" &&
       input.type !== "contact-kinds" &&
-      input.type !== "expense-categories") ||
-    !["create", "update", "delete", "archive", "restore"].includes(input.operation) ||
+      input.type !== "expense-categories" &&
+      input.type !== "services") ||
+    !["create", "update", "delete", "archive", "restore", "price"].includes(input.operation) ||
     !isCatalogueEntry(input.entry, input.type) ||
     !(input.base === null || isCatalogueEntry(input.base, input.type)) ||
     (input.base === null) !== (input.operation === "create") ||
     (input.base !== null && input.base.id !== input.entry.id) ||
     (input.type !== "contact-kinds" &&
+      !(input.type === "services" && input.operation === "restore") &&
       (input.operation === "archive" || input.operation === "restore")) ||
     (input.type === "expense-categories" &&
       input.operation === "delete" &&
@@ -292,9 +396,83 @@ export function validateCatalogueCommandInput(input: CatalogueCommandInput): voi
     (input.type === "contact-kinds" &&
       input.operation === "restore" &&
       (input.entry as ContactKind).isArchived) ||
-    (input.commandId !== undefined && !UUID_V7.test(input.commandId))
+    (input.commandId !== undefined && !UUID_V7.test(input.commandId)) ||
+    (input.type === "services" &&
+      ((input.operation === "price") !== (input.servicePrice !== undefined) ||
+        (input.operation === "create") !== (input.initialPrice !== undefined) ||
+        !["create", "update", "price", "restore"].includes(input.operation) ||
+        (input.servicePrice !== undefined && !isServicePriceCommand(input.servicePrice)) ||
+        (input.initialPrice !== undefined &&
+          (typeof input.initialPrice !== "number" ||
+            !Number.isFinite(input.initialPrice) ||
+            input.initialPrice < 0 ||
+            ((input.entry as ServiceCatalogueEntry).isConsultation && input.initialPrice !== 0))) ||
+        (input.servicePrice &&
+          (input.entry as ServiceCatalogueEntry).isConsultation &&
+          input.servicePrice.amount !== 0) ||
+        !validServiceFacts(
+          input.entry as ServiceCatalogueEntry,
+          input.base as ServiceCatalogueEntry | null,
+          input.operation,
+        ))) ||
+    (input.type !== "services" &&
+      (input.operation === "price" ||
+        input.servicePrice !== undefined ||
+        input.initialPrice !== undefined))
   )
     throw new Error("Некорректная команда справочника.");
+}
+
+export function isServicePriceCommand(value: unknown): value is ServicePriceCommand {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const price = value as Record<string, unknown>;
+  return (
+    ownKeys(price, ["amount", "effectiveFrom"]) &&
+    typeof price.amount === "number" &&
+    Number.isFinite(price.amount) &&
+    price.amount >= 0 &&
+    (price.effectiveFrom === null ||
+      (typeof price.effectiveFrom === "string" && Number.isFinite(Date.parse(price.effectiveFrom))))
+  );
+}
+
+function validServiceFacts(
+  entry: ServiceCatalogueEntry,
+  base: ServiceCatalogueEntry | null,
+  operation: CatalogueOperation,
+): boolean {
+  if (operation === "create")
+    return base === null && entry.revision === 0 && !entry.isArchived && entry.prices.length === 0;
+  if (
+    !base ||
+    entry.revision !== base.revision ||
+    (operation !== "update" && entry.isConsultation !== base.isConsultation)
+  )
+    return false;
+  const validArchiveState =
+    operation === "restore"
+      ? base.isArchived && !entry.isArchived
+      : entry.isArchived === base.isArchived;
+  if (
+    !validArchiveState ||
+    entry.prices.length !== base.prices.length ||
+    entry.canArchive !== base.canArchive ||
+    entry.archiveBlockedReason !== base.archiveBlockedReason
+  )
+    return false;
+  if (
+    operation === "restore" &&
+    (entry.name !== base.name ||
+      entry.publicName !== base.publicName ||
+      entry.durationMinutes !== base.durationMinutes ||
+      entry.isConsultation !== base.isConsultation)
+  )
+    return false;
+  return entry.prices.every(
+    (price, index) =>
+      price.effectiveFrom === base.prices[index]?.effectiveFrom &&
+      price.amount === base.prices[index]?.amount,
+  );
 }
 
 export const catalogueOfflineKey = "catalogue-work:queue";
@@ -302,6 +480,7 @@ export const catalogueDraftKeys = [
   "catalogue-work:draft:client-sources",
   "catalogue-work:draft:contact-kinds",
   "catalogue-work:draft:expense-categories",
+  "catalogue-work:draft:services",
 ] as const;
 export const catalogueOfflineError =
   "Не удалось прочитать локальную очередь справочников. Она сохранена без изменений.";

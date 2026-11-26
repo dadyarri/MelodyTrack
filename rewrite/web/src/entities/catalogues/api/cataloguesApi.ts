@@ -6,18 +6,20 @@ import type {
   ContactFormat,
   ContactKind,
   ExpenseCategory,
+  ServiceCatalogueEntry,
 } from "../model/catalogues";
 import { isContactConversionCompatible } from "../model/catalogues";
 
 type Api = ReturnType<typeof applicationApi>;
 
-function text(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) throw invalidResponse();
+function text(value: unknown, location?: string): string {
+  if (typeof value !== "string" || !value.trim())
+    throw invalidResponse(location, "non-empty string");
   return value;
 }
 
-function boolean(value: unknown): boolean {
-  if (typeof value !== "boolean") throw invalidResponse();
+function boolean(value: unknown, location?: string): boolean {
+  if (typeof value !== "boolean") throw invalidResponse(location, "boolean");
   return value;
 }
 
@@ -61,12 +63,150 @@ export function readExpenseCategories(value: unknown): ExpenseCategory[] {
   });
 }
 
+export function readServices(value: unknown): ServiceCatalogueEntry[] {
+  if (!Array.isArray(value)) throw invalidResponse("services", "array");
+  return value.map((item: unknown) => {
+    if (!isObject(item)) throw invalidResponse("services[]", "object");
+    if (!Array.isArray(item.prices)) throw invalidResponse("services[].prices", "array");
+    const durationMinutes = item.durationMinutes;
+    if (typeof durationMinutes !== "number" || ![30, 45, 60, 90, 120].includes(durationMinutes))
+      throw invalidResponse("services[].durationMinutes", "number: 30, 45, 60, 90 or 120");
+    if (!Number.isSafeInteger(item.revision) || Number(item.revision) <= 0)
+      throw invalidResponse("services[].revision", "positive safe integer");
+    const prices = item.prices.map((candidate: unknown) => {
+      if (!isObject(candidate)) throw invalidResponse("services[].prices[]", "object");
+      const effectiveFromValue = candidate.effectiveFrom;
+      let effectiveFrom: string;
+      if (effectiveFromValue instanceof Date) {
+        if (!Number.isFinite(effectiveFromValue.getTime()))
+          throw invalidResponse("services[].prices[].effectiveFrom", "valid Date");
+        effectiveFrom = effectiveFromValue.toISOString();
+      } else {
+        effectiveFrom = text(effectiveFromValue, "services[].prices[].effectiveFrom");
+      }
+      const amount = candidate.amount;
+      if (!Number.isFinite(Date.parse(effectiveFrom)))
+        throw invalidResponse("services[].prices[].effectiveFrom", "valid date string");
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0)
+        throw invalidResponse("services[].prices[].amount", "finite non-negative number");
+      return { effectiveFrom, amount };
+    });
+    const isConsultation = boolean(item.isConsultation, "services[].isConsultation");
+    // Kiota reads a JSON null string as undefined; local snapshots use null.
+    const publicName = item.publicName ?? null;
+    if (publicName !== null && typeof publicName !== "string")
+      throw invalidResponse("services[].publicName", "string or null");
+    return {
+      id: text(item.id, "services[].id"),
+      name: text(item.name, "services[].name"),
+      publicName,
+      durationMinutes: durationMinutes as ServiceCatalogueEntry["durationMinutes"],
+      isConsultation,
+      isArchived: boolean(item.isArchived, "services[].isArchived"),
+      canArchive:
+        item.canArchive === undefined ? false : boolean(item.canArchive, "services[].canArchive"),
+      archiveBlockedReason:
+        item.archiveBlockedReason === undefined
+          ? "Архивирование недоступно до подключения занятий, серий и оплат."
+          : text(item.archiveBlockedReason, "services[].archiveBlockedReason"),
+      revision: Number(item.revision),
+      prices,
+    };
+  });
+}
+
 export async function getClientSources(api: Api, signal: AbortSignal) {
   return readSources(await api.catalogues.clientSources.get(apiOptions(signal)));
 }
 
 export async function getExpenseCategories(api: Api, signal: AbortSignal) {
   return readExpenseCategories(await api.catalogues.expenseCategories.get(apiOptions(signal)));
+}
+
+export async function getServices(api: Api, signal: AbortSignal) {
+  return readServices(await api.catalogues.services.get(apiOptions(signal)));
+}
+
+export async function createService(
+  api: Api,
+  signal: AbortSignal,
+  service: {
+    id: string;
+    commandId: string;
+    name: string;
+    publicName: string | null;
+    durationMinutes: number;
+    isConsultation: boolean;
+    initialPrice: number;
+  },
+) {
+  await api.catalogues.services.post(service, apiOptions(signal));
+}
+
+export async function updateService(
+  api: Api,
+  signal: AbortSignal,
+  service: {
+    id: string;
+    commandId: string;
+    expectedRevision: number;
+    name: string;
+    publicName: string | null;
+    durationMinutes: number;
+    isConsultation?: boolean;
+  },
+) {
+  await api.catalogues.services.byId(service.id).put(
+    {
+      commandId: service.commandId,
+      expectedRevision: service.expectedRevision,
+      name: service.name,
+      publicName: service.publicName,
+      durationMinutes: service.durationMinutes,
+      ...(service.isConsultation !== undefined ? { isConsultation: service.isConsultation } : {}),
+    },
+    apiOptions(signal),
+  );
+}
+
+export async function scheduleServicePrice(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  price: {
+    commandId: string;
+    expectedRevision: number;
+    amount: number;
+    effectiveFrom: string | null;
+  },
+) {
+  await api.catalogues.services.byId(id).prices.post(
+    {
+      commandId: price.commandId,
+      expectedRevision: price.expectedRevision,
+      amount: price.amount,
+      effectiveFrom:
+        price.effectiveFrom === null ? null : new Date(requireIsoDate(price.effectiveFrom)),
+    },
+    apiOptions(signal),
+  );
+}
+
+export async function restoreService(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedRevision: number,
+) {
+  await api.catalogues.services
+    .byId(id)
+    .restore.post({ commandId, expectedRevision }, apiOptions(signal));
+}
+
+function requireIsoDate(value: string): string {
+  if (!Number.isFinite(Date.parse(value))) throw new Error("Некорректная дата новой цены.");
+  return value;
 }
 
 export async function createExpenseCategory(

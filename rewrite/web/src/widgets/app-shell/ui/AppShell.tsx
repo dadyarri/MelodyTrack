@@ -124,6 +124,14 @@ function ShellContent({
               <span className={styles.navigationLabel}>Категории расходов</span>
             </NavLink>
             <NavLink
+              to="/catalogues/services"
+              title={collapsed ? "Услуги" : undefined}
+              aria-label="Услуги"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Icon name="services" /> <span className={styles.navigationLabel}>Услуги</span>
+            </NavLink>
+            <NavLink
               to="/catalogues/users"
               title={collapsed ? "Пользователи" : undefined}
               aria-label="Пользователи"

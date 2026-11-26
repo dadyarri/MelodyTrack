@@ -816,6 +816,15 @@ export function createCreateExpenseCategoryRequestFromDiscriminatorValue(parseNo
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateServiceRequest}
+ */
+// @ts-ignore
+export function createCreateServiceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateServiceRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CurrentReleaseResponse}
  */
 // @ts-ignore
@@ -943,6 +952,72 @@ export function createReleaseResponseFromDiscriminatorValue(parseNode: ParseNode
 // @ts-ignore
 export function createReleasesResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoReleasesResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ScheduleServicePriceRequest}
+ */
+// @ts-ignore
+export function createScheduleServicePriceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoScheduleServicePriceRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ServiceArchiveRequest}
+ */
+// @ts-ignore
+export function createServiceArchiveRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoServiceArchiveRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ServiceCatalogueEntry}
+ */
+// @ts-ignore
+export function createServiceCatalogueEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoServiceCatalogueEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ServicePriceEntry}
+ */
+// @ts-ignore
+export function createServicePriceEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoServicePriceEntry;
+}
+export interface CreateServiceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The durationMinutes property
+     */
+    durationMinutes?: number | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The initialPrice property
+     */
+    initialPrice?: number | null | undefined;
+    /**
+     * The isConsultation property
+     */
+    isConsultation?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+    /**
+     * The publicName property
+     */
+    publicName?: string | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1123,6 +1198,15 @@ export function createUpdateContactKindRequestFromDiscriminatorValue(parseNode: 
 // @ts-ignore
 export function createUpdateExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoUpdateExpenseCategoryRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {UpdateServiceRequest}
+ */
+// @ts-ignore
+export function createUpdateServiceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoUpdateServiceRequest;
 }
 export interface CurrentReleaseResponse extends AdditionalDataHolder, Parsable {
     /**
@@ -1608,6 +1692,23 @@ export function deserializeIntoCreateExpenseCategoryRequest(createExpenseCategor
 }
 /**
  * The deserialization information for the current model
+ * @param CreateServiceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateServiceRequest(createServiceRequest: Partial<CreateServiceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createServiceRequest.commandId = n.getGuidValue(); },
+        "durationMinutes": n => { createServiceRequest.durationMinutes = n.getNumberValue(); },
+        "id": n => { createServiceRequest.id = n.getGuidValue(); },
+        "initialPrice": n => { createServiceRequest.initialPrice = n.getNumberValue(); },
+        "isConsultation": n => { createServiceRequest.isConsultation = n.getBooleanValue(); },
+        "name": n => { createServiceRequest.name = n.getStringValue(); },
+        "publicName": n => { createServiceRequest.publicName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CurrentReleaseResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1782,6 +1883,64 @@ export function deserializeIntoReleasesResponse(releasesResponse: Partial<Releas
         "releases": n => { releasesResponse.releases = n.getCollectionOfObjectValues<ReleaseResponse>(createReleaseResponseFromDiscriminatorValue); },
         "totalCount": n => { releasesResponse.totalCount = n.getNumberValue(); },
         "totalPages": n => { releasesResponse.totalPages = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ScheduleServicePriceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoScheduleServicePriceRequest(scheduleServicePriceRequest: Partial<ScheduleServicePriceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { scheduleServicePriceRequest.amount = n.getNumberValue(); },
+        "commandId": n => { scheduleServicePriceRequest.commandId = n.getGuidValue(); },
+        "effectiveFrom": n => { scheduleServicePriceRequest.effectiveFrom = n.getDateValue(); },
+        "expectedRevision": n => { scheduleServicePriceRequest.expectedRevision = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ServiceArchiveRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoServiceArchiveRequest(serviceArchiveRequest: Partial<ServiceArchiveRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { serviceArchiveRequest.commandId = n.getGuidValue(); },
+        "expectedRevision": n => { serviceArchiveRequest.expectedRevision = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ServiceCatalogueEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoServiceCatalogueEntry(serviceCatalogueEntry: Partial<ServiceCatalogueEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "archiveBlockedReason": n => { serviceCatalogueEntry.archiveBlockedReason = n.getStringValue(); },
+        "canArchive": n => { serviceCatalogueEntry.canArchive = n.getBooleanValue(); },
+        "durationMinutes": n => { serviceCatalogueEntry.durationMinutes = n.getNumberValue(); },
+        "id": n => { serviceCatalogueEntry.id = n.getGuidValue(); },
+        "isArchived": n => { serviceCatalogueEntry.isArchived = n.getBooleanValue(); },
+        "isConsultation": n => { serviceCatalogueEntry.isConsultation = n.getBooleanValue(); },
+        "name": n => { serviceCatalogueEntry.name = n.getStringValue(); },
+        "prices": n => { serviceCatalogueEntry.prices = n.getCollectionOfObjectValues<ServicePriceEntry>(createServicePriceEntryFromDiscriminatorValue); },
+        "publicName": n => { serviceCatalogueEntry.publicName = n.getStringValue(); },
+        "revision": n => { serviceCatalogueEntry.revision = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ServicePriceEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoServicePriceEntry(servicePriceEntry: Partial<ServicePriceEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { servicePriceEntry.amount = n.getNumberValue(); },
+        "effectiveFrom": n => { servicePriceEntry.effectiveFrom = n.getDateValue(); },
     }
 }
 /**
@@ -2049,6 +2208,22 @@ export function deserializeIntoUpdateExpenseCategoryRequest(updateExpenseCategor
         "name": n => { updateExpenseCategoryRequest.name = n.getStringValue(); },
     }
 }
+/**
+ * The deserialization information for the current model
+ * @param UpdateServiceRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoUpdateServiceRequest(updateServiceRequest: Partial<UpdateServiceRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { updateServiceRequest.commandId = n.getGuidValue(); },
+        "durationMinutes": n => { updateServiceRequest.durationMinutes = n.getNumberValue(); },
+        "expectedRevision": n => { updateServiceRequest.expectedRevision = n.getNumberValue(); },
+        "isConsultation": n => { updateServiceRequest.isConsultation = n.getBooleanValue(); },
+        "name": n => { updateServiceRequest.name = n.getStringValue(); },
+        "publicName": n => { updateServiceRequest.publicName = n.getStringValue(); },
+    }
+}
 export interface ExpenseCategoryEntry extends AdditionalDataHolder, Parsable {
     /**
      * The id property
@@ -2200,6 +2375,24 @@ export interface ReleasesResponse extends AdditionalDataHolder, Parsable {
      * The totalPages property
      */
     totalPages?: number | null | undefined;
+}
+export interface ScheduleServicePriceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The effectiveFrom property
+     */
+    effectiveFrom?: Date | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
 }
 /**
  * Serializes information the current object
@@ -2648,6 +2841,24 @@ export function serializeCreateExpenseCategoryRequest(writer: SerializationWrite
 }
 /**
  * Serializes information the current object
+ * @param CreateServiceRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateServiceRequest(writer: SerializationWriter, createServiceRequest: Partial<CreateServiceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createServiceRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createServiceRequest.commandId);
+    writer.writeNumberValue("durationMinutes", createServiceRequest.durationMinutes);
+    writer.writeGuidValue("id", createServiceRequest.id);
+    writer.writeNumberValue("initialPrice", createServiceRequest.initialPrice);
+    writer.writeBooleanValue("isConsultation", createServiceRequest.isConsultation);
+    writer.writeStringValue("name", createServiceRequest.name);
+    writer.writeStringValue("publicName", createServiceRequest.publicName);
+    writer.writeAdditionalData(createServiceRequest.additionalData);
+}
+/**
+ * Serializes information the current object
  * @param CurrentReleaseResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -2836,6 +3047,68 @@ export function serializeReleasesResponse(writer: SerializationWriter, releasesR
     writer.writeNumberValue("totalCount", releasesResponse.totalCount);
     writer.writeNumberValue("totalPages", releasesResponse.totalPages);
     writer.writeAdditionalData(releasesResponse.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ScheduleServicePriceRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeScheduleServicePriceRequest(writer: SerializationWriter, scheduleServicePriceRequest: Partial<ScheduleServicePriceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!scheduleServicePriceRequest || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", scheduleServicePriceRequest.amount);
+    writer.writeGuidValue("commandId", scheduleServicePriceRequest.commandId);
+    writer.writeDateValue("effectiveFrom", scheduleServicePriceRequest.effectiveFrom);
+    writer.writeNumberValue("expectedRevision", scheduleServicePriceRequest.expectedRevision);
+    writer.writeAdditionalData(scheduleServicePriceRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ServiceArchiveRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeServiceArchiveRequest(writer: SerializationWriter, serviceArchiveRequest: Partial<ServiceArchiveRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!serviceArchiveRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", serviceArchiveRequest.commandId);
+    writer.writeNumberValue("expectedRevision", serviceArchiveRequest.expectedRevision);
+    writer.writeAdditionalData(serviceArchiveRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ServiceCatalogueEntry The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeServiceCatalogueEntry(writer: SerializationWriter, serviceCatalogueEntry: Partial<ServiceCatalogueEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!serviceCatalogueEntry || isSerializingDerivedType) { return; }
+    writer.writeStringValue("archiveBlockedReason", serviceCatalogueEntry.archiveBlockedReason);
+    writer.writeBooleanValue("canArchive", serviceCatalogueEntry.canArchive);
+    writer.writeNumberValue("durationMinutes", serviceCatalogueEntry.durationMinutes);
+    writer.writeGuidValue("id", serviceCatalogueEntry.id);
+    writer.writeBooleanValue("isArchived", serviceCatalogueEntry.isArchived);
+    writer.writeBooleanValue("isConsultation", serviceCatalogueEntry.isConsultation);
+    writer.writeStringValue("name", serviceCatalogueEntry.name);
+    writer.writeCollectionOfObjectValues<ServicePriceEntry>("prices", serviceCatalogueEntry.prices, serializeServicePriceEntry);
+    writer.writeStringValue("publicName", serviceCatalogueEntry.publicName);
+    writer.writeNumberValue("revision", serviceCatalogueEntry.revision);
+    writer.writeAdditionalData(serviceCatalogueEntry.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ServicePriceEntry The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeServicePriceEntry(writer: SerializationWriter, servicePriceEntry: Partial<ServicePriceEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!servicePriceEntry || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", servicePriceEntry.amount);
+    writer.writeDateValue("effectiveFrom", servicePriceEntry.effectiveFrom);
+    writer.writeAdditionalData(servicePriceEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3121,6 +3394,85 @@ export function serializeUpdateExpenseCategoryRequest(writer: SerializationWrite
     writer.writeStringValue("expectedName", updateExpenseCategoryRequest.expectedName);
     writer.writeStringValue("name", updateExpenseCategoryRequest.name);
     writer.writeAdditionalData(updateExpenseCategoryRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param UpdateServiceRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeUpdateServiceRequest(writer: SerializationWriter, updateServiceRequest: Partial<UpdateServiceRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!updateServiceRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", updateServiceRequest.commandId);
+    writer.writeNumberValue("durationMinutes", updateServiceRequest.durationMinutes);
+    writer.writeNumberValue("expectedRevision", updateServiceRequest.expectedRevision);
+    writer.writeBooleanValue("isConsultation", updateServiceRequest.isConsultation);
+    writer.writeStringValue("name", updateServiceRequest.name);
+    writer.writeStringValue("publicName", updateServiceRequest.publicName);
+    writer.writeAdditionalData(updateServiceRequest.additionalData);
+}
+export interface ServiceArchiveRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+}
+export interface ServiceCatalogueEntry extends AdditionalDataHolder, Parsable {
+    /**
+     * The archiveBlockedReason property
+     */
+    archiveBlockedReason?: string | null | undefined;
+    /**
+     * The canArchive property
+     */
+    canArchive?: boolean | null | undefined;
+    /**
+     * The durationMinutes property
+     */
+    durationMinutes?: number | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
+     * The isConsultation property
+     */
+    isConsultation?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+    /**
+     * The prices property
+     */
+    prices?: ServicePriceEntry[] | null | undefined;
+    /**
+     * The publicName property
+     */
+    publicName?: string | null | undefined;
+    /**
+     * The revision property
+     */
+    revision?: number | null | undefined;
+}
+export interface ServicePriceEntry extends AdditionalDataHolder, Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The effectiveFrom property
+     */
+    effectiveFrom?: Date | null | undefined;
 }
 export interface StaffAccessChangeRequest extends AdditionalDataHolder, Parsable {
     /**
@@ -3421,6 +3773,32 @@ export interface UpdateExpenseCategoryRequest extends AdditionalDataHolder, Pars
      * The name property
      */
     name?: string | null | undefined;
+}
+export interface UpdateServiceRequest extends AdditionalDataHolder, Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The durationMinutes property
+     */
+    durationMinutes?: number | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+    /**
+     * The isConsultation property
+     */
+    isConsultation?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+    /**
+     * The publicName property
+     */
+    publicName?: string | null | undefined;
 }
 /* tslint:enable */
 /* eslint-enable */

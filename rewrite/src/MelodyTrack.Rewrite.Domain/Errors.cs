@@ -34,6 +34,7 @@ public closed record CatalogueError(string Code) : DomainError(Code)
 {
     public sealed record Required(string Field) : CatalogueError("catalogue.required");
     public sealed record Archived() : CatalogueError("catalogue.archived");
+    public sealed record ArchiveDependenciesNotMigrated() : CatalogueError("catalogue.archive_dependencies_not_migrated");
     public sealed record FutureAppointmentsExist() : CatalogueError("catalogue.future_appointments_exist");
     public sealed record ActiveSeriesExist() : CatalogueError("catalogue.active_series_exist");
     public sealed record HistoricalUseExists() : CatalogueError("catalogue.historical_use_exists");
