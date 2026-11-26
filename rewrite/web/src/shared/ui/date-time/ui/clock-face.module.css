@@ -1,0 +1,90 @@
+.face {
+  display: block;
+  width: min(280px, calc(100vw - 64px));
+  height: auto;
+  border-radius: 50%;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.face:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.face svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.surface {
+  fill: var(--color-soft);
+}
+.tick {
+  fill: var(--color-muted);
+  opacity: 0.45;
+}
+.hand {
+  stroke: var(--color-primary);
+  stroke-width: 1.5;
+}
+.rotor,
+.hand,
+.labels {
+  transform-origin: 140px 140px;
+}
+.labels {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+}
+.labelsActive {
+  opacity: 1;
+  transform: scale(1);
+}
+.selection,
+.pivot {
+  fill: var(--color-primary);
+}
+.number {
+  fill: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-variant-numeric: tabular-nums;
+}
+.inner {
+  font-size: 13px;
+  fill: var(--color-muted);
+}
+.selected {
+  fill: var(--color-elevated);
+  font-weight: 600;
+}
+.unavailable {
+  opacity: 0.25;
+}
+.finePoint {
+  fill: var(--color-elevated);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rotor,
+  .hand,
+  .selection {
+    transition: transform 180ms var(--motion-ease);
+  }
+  .labels {
+    transition:
+      opacity 180ms ease,
+      transform 180ms var(--motion-ease);
+  }
+  .finePoint {
+    transition:
+      transform 180ms var(--motion-ease),
+      opacity 120ms ease;
+  }
+  .number {
+    transition: fill 180ms ease;
+  }
+}

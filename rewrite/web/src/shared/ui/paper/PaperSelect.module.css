@@ -1,5 +1,6 @@
 .trigger {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -38,7 +39,29 @@
   border-color: var(--color-error);
 }
 
-.trigger > span:first-child {
+.value {
+  display: grid;
+  min-width: 0;
+}
+
+.sizing,
+.selected {
+  grid-area: 1 / 1;
+}
+
+.sizing {
+  display: grid;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sizing > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.selected {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -49,7 +72,8 @@
 }
 
 .popup {
-  width: var(--anchor-width);
+  width: max-content;
+  min-width: var(--anchor-width);
   max-width: calc(100vw - 24px);
   overflow: hidden;
   border: 1px solid var(--color-line);

@@ -822,7 +822,9 @@ async function supportsTouchScrollingInPopup(page: Page, context: BrowserContext
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollPosition);
   await page.getByRole("option", { name: "Option 40", exact: true }).tap();
   await expect(page.getByLabel("scroll selection", { exact: true })).toHaveText("39");
-  await expect(page.getByRole("combobox", { name: "Scroll options" })).toHaveText("Option 40");
+  await expect(page.getByRole("combobox", { name: "Scroll options" })).toHaveText("Option 40", {
+    useInnerText: true,
+  });
 }
 
 test("keeps the popup list scrollable and contains background scrolling", async ({

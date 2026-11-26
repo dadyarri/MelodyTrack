@@ -5,6 +5,7 @@ export { PaperConfirm } from "./PaperConfirm";
 export { PaperDialog } from "./PaperDialog";
 export { PaperDrawer } from "./PaperDrawer";
 export { PaperInput } from "./PaperInput";
+export { PaperNumberInput } from "./PaperNumberInput";
 export { PaperPagination } from "./PaperPagination";
 export { PaperPasswordInput } from "./PaperPasswordInput";
 export { PaperSelect } from "./PaperSelect";

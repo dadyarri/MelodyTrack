@@ -1,0 +1,83 @@
+.root {
+  width: 100%;
+  min-width: 0;
+}
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control-height, 44px);
+  grid-template-rows: repeat(2, minmax(22px, 1fr));
+  align-items: stretch;
+  min-height: var(--control-height, 44px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--control-radius, 6px);
+  color: var(--color-text);
+  background: var(--color-elevated);
+}
+.group:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.input {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: var(--control-font-size, 16px);
+  font-variant-numeric: tabular-nums;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  grid-column: 2;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  color: var(--color-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.button:nth-child(2) {
+  border-radius: 0 var(--control-radius, 6px) 0 0;
+}
+.button:last-child {
+  border-top: 1px solid var(--color-line);
+  border-radius: 0 0 var(--control-radius, 6px) 0;
+}
+.button:hover:not(:disabled),
+.button:active:not(:disabled) {
+  color: var(--color-primary);
+  background: var(--color-soft);
+}
+.button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -3px;
+}
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.root[data-disabled] {
+  opacity: 0.55;
+}
+.group:has(.input[aria-invalid="true"]) {
+  border-color: var(--color-error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      color var(--motion-fast) ease,
+      background-color var(--motion-fast) ease;
+  }
+}

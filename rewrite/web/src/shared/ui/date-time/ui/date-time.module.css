@@ -18,8 +18,7 @@
   color: var(--color-text);
   box-shadow: 0 8px 28px rgb(0 0 0 / 18%);
 }
-.dateTimeInput,
-.dateTimeClock {
+.dateTimeInput {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -29,8 +28,7 @@
   background: var(--color-elevated);
   color: var(--color-text);
 }
-.dateTimeInput:focus-within,
-.dateTimeClock:focus-within {
+.dateTimeInput:focus-within {
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
@@ -51,7 +49,6 @@
   color: var(--color-muted);
 }
 .dateTimeInput button,
-.dateTimeClock button,
 .dateTimeCalendar button {
   border: 0;
   background: none;
@@ -59,8 +56,7 @@
   font: inherit;
   cursor: pointer;
 }
-.dateTimeInput button,
-.dateTimeClock button {
+.dateTimeInput button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -69,8 +65,7 @@
   min-height: 44px;
   padding: 8px;
 }
-.dateTimeInput .dateTimeClear,
-.dateTimeClock .dateTimeClear {
+.dateTimeInput .dateTimeClear {
   color: var(--color-muted);
   font-size: 20px;
 }
@@ -85,26 +80,61 @@
   opacity: 0.55;
 }
 .dateTimeInput button:disabled,
-.dateTimeClock button:disabled,
 .dateTimeCalendar button:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.dateTimeClock {
-  width: fit-content;
-  margin: 0;
-  padding: 0;
+.timeInput {
+  width: 180px;
+  max-width: 100%;
 }
-.dateTimeClock select {
-  min-width: 65px;
+.timeInput input {
+  width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.timeClearEmpty {
+  visibility: hidden;
+}
+.clockPopover {
+  padding: 18px;
+}
+.clockTitle {
+  margin: 0 0 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.clockHeading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: var(--color-muted);
+  font-size: 30px;
+}
+.clockHeading button {
+  min-width: 66px;
   min-height: 44px;
-  padding: 8px;
-  border: 0;
+  padding: 2px 10px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--color-elevated);
+  background: none;
   color: inherit;
   font: inherit;
-  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.clockHeading button[aria-pressed="true"] {
+  background: var(--color-soft);
+  border-color: var(--color-line);
+  color: var(--color-primary);
+}
+.clockActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
 }
 .dateTimeCombined {
   display: flex;

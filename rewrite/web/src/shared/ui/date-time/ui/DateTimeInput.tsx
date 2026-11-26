@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseDateTime } from "../model/calendar";
 import { DateInput, type DateInputProps } from "./DateInput";
 import styles from "./date-time.module.css";
@@ -20,9 +20,16 @@ export function DateTimeInput({
   const initial = parseDateTime(value);
   const [date, setDate] = useState<string | null>(initial?.date ?? null);
   const [time, setTime] = useState<string | null>(initial?.time ?? null);
+  const emitted = useRef<string | null | undefined>(undefined);
   const lower = parseDateTime(min);
   const upper = parseDateTime(max);
   useEffect(() => {
+    // A parent's acknowledgement must not erase the remaining half of a partial input.
+    if (emitted.current === value) {
+      emitted.current = undefined;
+      return;
+    }
+    emitted.current = undefined;
     const next = parseDateTime(value);
     setDate(next?.date ?? null);
     setTime(next?.time ?? null);
@@ -30,11 +37,17 @@ export function DateTimeInput({
 
   function emit(nextDate: string | null, nextTime: string | null) {
     if (!nextDate || !nextTime) {
-      if (value !== null) onChange(null);
+      if (value !== null) {
+        emitted.current = null;
+        onChange(null);
+      }
       return;
     }
     const next = `${nextDate}T${nextTime}`;
-    if ((!lower || next >= (min ?? "")) && (!upper || next <= (max ?? ""))) onChange(next);
+    if (next !== value && (!lower || next >= (min ?? "")) && (!upper || next <= (max ?? ""))) {
+      emitted.current = next;
+      onChange(next);
+    }
   }
 
   function changeDate(next: string | null) {

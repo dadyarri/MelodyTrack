@@ -6,8 +6,14 @@ import { DateInput } from "./DateInput";
 import { DateTimeInput } from "./DateTimeInput";
 import { TimeInput } from "./TimeInput";
 
-function DateTimeForm({ onChange }: { onChange: (value: string | null) => void }) {
-  const [value, setValue] = useState<string | null>(null);
+function DateTimeForm({
+  onChange,
+  initialValue = null,
+}: {
+  onChange: (value: string | null) => void;
+  initialValue?: string | null;
+}) {
+  const [value, setValue] = useState<string | null>(initialValue);
   return (
     <DateTimeInput
       value={value}
@@ -185,35 +191,41 @@ describe("date and time inputs", () => {
         .disabled,
     ).toBe(true);
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Встреча: время: часы" }), {
-      target: { value: "08" },
+    const time = screen.getByRole("textbox", { name: "Встреча: время" });
+    fireEvent.change(time, {
+      target: { value: "08:00" },
     });
+    fireEvent.blur(time);
     expect(onChange).not.toHaveBeenCalledWith("2026-11-12T08:00");
-    fireEvent.change(screen.getByRole("combobox", { name: "Встреча: время: часы" }), {
-      target: { value: "11" },
+    fireEvent.change(time, {
+      target: { value: "11:00" },
     });
-    fireEvent.change(screen.getByRole("combobox", { name: "Встреча: время: минуты" }), {
-      target: { value: "00" },
-    });
+    fireEvent.blur(time);
     expect(onChange).toHaveBeenLastCalledWith("2026-11-12T11:00");
 
     fireEvent.click(screen.getByRole("button", { name: "Встреча: дата: очистить" }));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
-  it("selects a 24-hour time and clears it without using native date or time inputs", () => {
+  it("selects a 24-hour time on the clock and clears it without native time inputs", async () => {
     const onChange = vi.fn();
     const view = render(<TimeInput value={null} onChange={onChange} aria-label="Начало" />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Начало: часы" }), {
-      target: { value: "09" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Начало: открыть часы" }));
+    const hours = await screen.findByRole("slider", { name: "Начало: часы" });
+    fireEvent.keyDown(hours, { key: "End" });
+    fireEvent.keyDown(hours, { key: "Enter" });
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByRole("combobox", { name: "Начало: минуты" }), {
-      target: { value: "30" },
-    });
-    expect(onChange).toHaveBeenCalledWith("09:30");
+    const minutes = screen.getByRole("slider", { name: "Начало: минуты" });
+    fireEvent.keyDown(minutes, { key: "End" });
+    fireEvent.keyDown(minutes, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Выберите время" })).toBeTruthy();
+    fireEvent.keyDown(minutes, { key: "ArrowLeft" });
+    fireEvent.keyDown(minutes, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    expect(onChange).toHaveBeenCalledWith("23:59");
 
-    view.rerender(<TimeInput value="09:30" onChange={onChange} aria-label="Начало" />);
+    view.rerender(<TimeInput value="23:59" onChange={onChange} aria-label="Начало" />);
     fireEvent.click(screen.getByRole("button", { name: "Начало: очистить" }));
     expect(onChange).toHaveBeenLastCalledWith(null);
     expect(
@@ -223,6 +235,122 @@ describe("date and time inputs", () => {
     ).toBeNull();
   });
 
+  it("keeps clock selection inside the permitted range with minute precision", async () => {
+    const onChange = vi.fn();
+    render(
+      <TimeInput value="10:30" min="10:17" max="11:08" onChange={onChange} aria-label="Начало" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Начало: открыть часы" }));
+    const hours = await screen.findByRole("slider", { name: "Начало: часы" });
+    fireEvent.keyDown(hours, { key: "Home" });
+    expect(hours.getAttribute("aria-valuenow")).toBe("10");
+    fireEvent.keyDown(hours, { key: "End" });
+    expect(hours.getAttribute("aria-valuenow")).toBe("11");
+    fireEvent.keyDown(hours, { key: "Enter" });
+    const minutes = screen.getByRole("slider", { name: "Начало: минуты" });
+    fireEvent.keyDown(minutes, { key: "End" });
+    expect(minutes.getAttribute("aria-valuenow")).toBe("8");
+    fireEvent.keyDown(minutes, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("11:08");
+  });
+
+  it("discards a clock preview on Escape without dismissing its containing form", async () => {
+    const onChange = vi.fn();
+    const parentKeyDown = vi.fn();
+    render(
+      <dialog open onKeyDown={parentKeyDown} aria-label="Форма">
+        <TimeInput value="10:30" onChange={onChange} aria-label="Начало" />
+      </dialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Начало: открыть часы" }));
+    const hours = await screen.findByRole("slider", { name: "Начало: часы" });
+    fireEvent.keyDown(hours, { key: "End" });
+    parentKeyDown.mockClear();
+    fireEvent.keyDown(hours, { key: "Escape" });
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox", { name: "Начало" }) as HTMLInputElement).value).toBe(
+      "10:30",
+    );
+  });
+
+  it("rejects malformed and out-of-range manual time with native form validity", () => {
+    const onChange = vi.fn();
+    render(
+      <TimeInput value={null} min="09:15" max="18:00" onChange={onChange} aria-label="Начало" />,
+    );
+    const input = screen.getByRole("textbox", { name: "Начало" }) as HTMLInputElement;
+    for (const value of ["25:00", "09:14", "18:01"]) {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+      expect(input.validity.customError).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+    }
+    fireEvent.change(input, { target: { value: "09:15" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.validity.customError).toBe(false);
+    expect(onChange).toHaveBeenCalledWith("09:15");
+  });
+
+  it.each([
+    {
+      cleared: "дата",
+      preserved: "время",
+      remaining: "10:30",
+      replacement: "13.11.2026",
+      result: "2026-11-13T10:30",
+    },
+    {
+      cleared: "время",
+      preserved: "дата",
+      remaining: "12.11.2026",
+      replacement: "11:45",
+      result: "2026-11-12T11:45",
+    },
+  ])(
+    "preserves $preserved when clearing and refilling $cleared with a controlled parent",
+    ({ cleared, preserved, remaining, replacement, result }) => {
+      const onChange = vi.fn();
+      render(<DateTimeForm initialValue="2026-11-12T10:30" onChange={onChange} />);
+      fireEvent.click(screen.getByRole("button", { name: `Встреча: ${cleared}: очистить` }));
+      expect(onChange).toHaveBeenLastCalledWith(null);
+      expect(
+        (screen.getByRole("textbox", { name: `Встреча: ${preserved}` }) as HTMLInputElement).value,
+      ).toBe(remaining);
+      const input = screen.getByRole("textbox", { name: `Встреча: ${cleared}` });
+      expect((input as HTMLInputElement).value).toBe("");
+      fireEvent.change(input, { target: { value: replacement } });
+      fireEvent.blur(input);
+      expect(onChange).toHaveBeenLastCalledWith(result);
+    },
+  );
+
+  it("still replaces both parts when the owner changes or resets the value externally", () => {
+    const onChange = vi.fn();
+    const view = render(
+      <DateTimeInput value="2026-11-12T10:30" onChange={onChange} aria-label="Встреча" />,
+    );
+    view.rerender(
+      <DateTimeInput value="2026-11-13T11:45" onChange={onChange} aria-label="Встреча" />,
+    );
+    expect((screen.getByRole("textbox", { name: "Встреча: дата" }) as HTMLInputElement).value).toBe(
+      "13.11.2026",
+    );
+    expect(
+      (screen.getByRole("textbox", { name: "Встреча: время" }) as HTMLInputElement).value,
+    ).toBe("11:45");
+    view.rerender(<DateTimeInput value={null} onChange={onChange} aria-label="Встреча" />);
+    expect((screen.getByRole("textbox", { name: "Встреча: дата" }) as HTMLInputElement).value).toBe(
+      "",
+    );
+    expect(
+      (screen.getByRole("textbox", { name: "Встреча: время" }) as HTMLInputElement).value,
+    ).toBe("");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("combines a date and time as a local value without introducing a timezone", () => {
     const onChange = vi.fn();
     render(<DateTimeForm onChange={onChange} />);
@@ -230,12 +358,11 @@ describe("date and time inputs", () => {
     const date = within(group).getByRole("textbox", { name: "Встреча: дата" });
     fireEvent.change(date, { target: { value: "12.11.2026" } });
     fireEvent.blur(date);
-    fireEvent.change(screen.getByRole("combobox", { name: "Встреча: время: часы" }), {
-      target: { value: "09" },
+    const time = screen.getByRole("textbox", { name: "Встреча: время" });
+    fireEvent.change(time, {
+      target: { value: "09:30" },
     });
-    fireEvent.change(screen.getByRole("combobox", { name: "Встреча: время: минуты" }), {
-      target: { value: "30" },
-    });
+    fireEvent.blur(time);
 
     expect(onChange).toHaveBeenLastCalledWith("2026-11-12T09:30");
   });

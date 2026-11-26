@@ -31,7 +31,16 @@ export function PaperSelect({
       }}
     >
       <Select.Trigger {...props} className={styles.trigger}>
-        <Select.Value placeholder={placeholder} />
+        <span className={styles.value}>
+          {/* Keep intrinsic width independent of the selected label. */}
+          <span className={styles.sizing} aria-hidden="true">
+            {options.map((option) => (
+              <span key={option.value}>{option.label}</span>
+            ))}
+            {placeholder ? <span>{placeholder}</span> : null}
+          </span>
+          <Select.Value className={styles.selected} placeholder={placeholder} />
+        </span>
         <Select.Icon>
           <Icon name="chevronDown" size={16} />
         </Select.Icon>
