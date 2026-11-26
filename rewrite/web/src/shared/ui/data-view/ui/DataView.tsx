@@ -116,7 +116,15 @@ export function CollectionDataView<T>({
         <div className={styles.filterbar}>
           {filters}
           {activeFilterCount > 0 && onResetFilters && (
-            <PaperButton onClick={onResetFilters}>Сбросить ({activeFilterCount})</PaperButton>
+            <PaperButton
+              onClick={onResetFilters}
+              aria-label={`Сбросить фильтры: ${activeFilterCount}`}
+            >
+              Сбросить
+              <span className={styles.filterCount} aria-hidden="true">
+                {activeFilterCount}
+              </span>
+            </PaperButton>
           )}
         </div>
       )}

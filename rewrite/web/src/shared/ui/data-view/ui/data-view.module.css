@@ -33,6 +33,21 @@
   align-items: flex-end;
   margin-bottom: 12px;
 }
+.filterCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  color: var(--color-primary);
+  background: var(--color-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 .results {
   position: relative;
   min-height: 160px;
