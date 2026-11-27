@@ -86,21 +86,6 @@ function moscowToday(): string {
   return moscowInput(new Date().toISOString()).slice(0, 10);
 }
 
-function lessonLabel(quantity: number): string {
-  const mod100 = quantity % 100;
-  if (mod100 >= 11 && mod100 <= 14) return "занятий";
-  switch (quantity % 10) {
-    case 1:
-      return "занятие";
-    case 2:
-    case 3:
-    case 4:
-      return "занятия";
-    default:
-      return "занятий";
-  }
-}
-
 function paymentError(error: unknown): { message: string; ambiguous: boolean } {
   const apiError = toApiError(error);
   if (apiError.transient)
@@ -446,8 +431,7 @@ export function ClientPaymentsPanel({
                   {payment.quantity !== null && payment.unitPrice !== null ? (
                     <>
                       {" "}
-                      · {payment.quantity} {lessonLabel(payment.quantity)} ·{" "}
-                      {currency.format(payment.unitPrice)} за занятие
+                      · {payment.quantity} × {currency.format(payment.unitPrice)}
                     </>
                   ) : null}
                 </p>
