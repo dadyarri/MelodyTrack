@@ -44,7 +44,8 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         NotesState? notes = null, ExpenseState? expenses = null, DateTimeOffset? now = null,
         IClientDirectoryStore? directory = null, IClientCardsStore? cards = null,
         IStaffDirectoryStore? staffDirectory = null, IServicesCatalogueStore? services = null,
-        IPaymentCreationStore? payments = null, IClientPaymentsReadStore? paymentReader = null)
+        IPaymentCreationStore? payments = null, IClientPaymentsReadStore? paymentReader = null,
+        IFinanceReadStore? financeReader = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -76,6 +77,11 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         {
             builder.Services.AddSingleton(paymentReader);
             builder.Services.AddSingleton<ClientPaymentsReadService>();
+        }
+        if (financeReader is not null)
+        {
+            builder.Services.AddSingleton(financeReader);
+            builder.Services.AddSingleton<FinanceReadService>();
         }
         if (payments is null && paymentReader is not null)
         {
@@ -118,6 +124,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         app.MapClientCardEndpoints();
         app.MapExpensesEndpoints();
         if (payments is not null || paymentReader is not null) app.MapPaymentsEndpoints();
+        if (financeReader is not null) app.MapFinanceReadEndpoints();
         if (services is not null) app.MapServiceCatalogueEndpoints();
         app.MapStaffSessionEndpoints();
         app.MapStaffPoliciesEndpoints();

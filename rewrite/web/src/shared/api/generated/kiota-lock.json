@@ -1,5 +1,5 @@
 {
-  "descriptionHash": "7143C175FA829C98E30327141A3655D3258519DFD1FDF112847B0EC8BFF95FBCD75728A11BD994DB0C7D71239938CD5056733AE5B00974293204AD4080A4860D",
+  "descriptionHash": "BC3A95BFC76957E51E2091400AE746CCD4F5A68D33CD5245F5114779E84395228B1E9F5B67F8A8B80D43B9F7731E358C6CCB35AEC01A206C9933BFAAD15B5677",
   "descriptionLocation": "../../../../../src/MelodyTrack.Rewrite.Api/obj/openapi/MelodyTrack.Rewrite.Api.json",
   "lockFileVersion": "1.0.0",
   "kiotaVersion": "1.38.0",
@@ -43,8 +43,11 @@
     "/api/releases/**",
     "/api/clients",
     "/api/clients/options",
+    "/api/clients/financial-balances",
     "/api/clients/{clientId}",
     "/api/clients/{clientId}/**",
+    "/api/payments",
+    "/api/payments/options",
     "/api/catalogues/**",
     "/api/changes/events"
   ],

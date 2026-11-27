@@ -76,6 +76,22 @@ function ShellContent({
           <Icon name="users" /> <span className={styles.navigationLabel}>Клиенты</span>
         </NavLink>
       )}
+      {staff?.permissions.some(
+        (grant) =>
+          grant.permission === "financeRead" &&
+          grant.allowed &&
+          grant.dataScope === "available" &&
+          grant.timeScope === "any",
+      ) && (
+        <NavLink
+          to="/payments"
+          title={collapsed ? "Платежи" : undefined}
+          aria-label="Платежи"
+          onClick={() => setMenuOpen(false)}
+        >
+          <Icon name="history" /> <span className={styles.navigationLabel}>Платежи</span>
+        </NavLink>
+      )}
       {staff?.role === "superuser" && (
         <Collapsible.Root
           open={cataloguesOpen}

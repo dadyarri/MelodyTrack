@@ -10,6 +10,12 @@ export interface ClientArchiveRequest extends Parsable {
      */
     commandId?: Guid | null | undefined;
 }
+export interface ClientBalancesResponseDto extends Parsable {
+    /**
+     * The items property
+     */
+    items?: ClientFinancialBalanceResponse[] | null | undefined;
+}
 export interface ClientCard extends Parsable {
     /**
      * The birthdate property
@@ -370,6 +376,24 @@ export interface ClientDirectorySource extends Parsable {
      */
     name?: string | null | undefined;
 }
+export interface ClientFinancialBalanceResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The historyIsComplete property
+     */
+    historyIsComplete?: boolean | null | undefined;
+    /**
+     * The services property
+     */
+    services?: ServiceFinancialBalanceResponse[] | null | undefined;
+}
 export interface ClientLinkCommand extends Parsable {
     /**
      * The commandId property
@@ -588,6 +612,15 @@ export function createClientArchiveRequestFromDiscriminatorValue(parseNode: Pars
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientBalancesResponseDto}
+ */
+// @ts-ignore
+export function createClientBalancesResponseDtoFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientBalancesResponseDto;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ClientCardContact}
  */
 // @ts-ignore
@@ -710,6 +743,15 @@ export function createClientDirectoryPageFromDiscriminatorValue(parseNode: Parse
 // @ts-ignore
 export function createClientDirectorySourceFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoClientDirectorySource;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientFinancialBalanceResponse}
+ */
+// @ts-ignore
+export function createClientFinancialBalanceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientFinancialBalanceResponse;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1036,6 +1078,42 @@ export function createJsonElementFromDiscriminatorValue(parseNode: ParseNode | u
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentHistoryEntryResponse}
+ */
+// @ts-ignore
+export function createPaymentHistoryEntryResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentHistoryEntryResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentHistoryOptionsResponse}
+ */
+// @ts-ignore
+export function createPaymentHistoryOptionsResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentHistoryOptionsResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentHistoryPageResponse}
+ */
+// @ts-ignore
+export function createPaymentHistoryPageResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentHistoryPageResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentHistoryServiceResponse}
+ */
+// @ts-ignore
+export function createPaymentHistoryServiceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentHistoryServiceResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {PaymentOption}
  */
 // @ts-ignore
@@ -1157,6 +1235,15 @@ export function createServiceArchiveRequestFromDiscriminatorValue(parseNode: Par
 // @ts-ignore
 export function createServiceCatalogueEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoServiceCatalogueEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ServiceFinancialBalanceResponse}
+ */
+// @ts-ignore
+export function createServiceFinancialBalanceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoServiceFinancialBalanceResponse;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1465,6 +1552,17 @@ export function deserializeIntoClientArchiveRequest(clientArchiveRequest: Partia
 }
 /**
  * The deserialization information for the current model
+ * @param ClientBalancesResponseDto The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientBalancesResponseDto(clientBalancesResponseDto: Partial<ClientBalancesResponseDto> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { clientBalancesResponseDto.items = n.getCollectionOfObjectValues<ClientFinancialBalanceResponse>(createClientFinancialBalanceResponseFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ClientCard The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1684,6 +1782,20 @@ export function deserializeIntoClientDirectorySource(clientDirectorySource: Part
     return {
         "id": n => { clientDirectorySource.id = n.getGuidValue(); },
         "name": n => { clientDirectorySource.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ClientFinancialBalanceResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientFinancialBalanceResponse(clientFinancialBalanceResponse: Partial<ClientFinancialBalanceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { clientFinancialBalanceResponse.amount = n.getNumberValue(); },
+        "clientId": n => { clientFinancialBalanceResponse.clientId = n.getGuidValue(); },
+        "historyIsComplete": n => { clientFinancialBalanceResponse.historyIsComplete = n.getBooleanValue(); },
+        "services": n => { clientFinancialBalanceResponse.services = n.getCollectionOfObjectValues<ServiceFinancialBalanceResponse>(createServiceFinancialBalanceResponseFromDiscriminatorValue); },
     }
 }
 /**
@@ -2043,6 +2155,64 @@ export function deserializeIntoJsonElement(jsonElement: Partial<JsonElement> | u
 }
 /**
  * The deserialization information for the current model
+ * @param PaymentHistoryEntryResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentHistoryEntryResponse(paymentHistoryEntryResponse: Partial<PaymentHistoryEntryResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { paymentHistoryEntryResponse.amount = n.getNumberValue(); },
+        "clientId": n => { paymentHistoryEntryResponse.clientId = n.getGuidValue(); },
+        "clientName": n => { paymentHistoryEntryResponse.clientName = n.getStringValue(); },
+        "comment": n => { paymentHistoryEntryResponse.comment = n.getStringValue(); },
+        "id": n => { paymentHistoryEntryResponse.id = n.getGuidValue(); },
+        "paidAt": n => { paymentHistoryEntryResponse.paidAt = n.getDateValue(); },
+        "quantity": n => { paymentHistoryEntryResponse.quantity = n.getNumberValue(); },
+        "serviceId": n => { paymentHistoryEntryResponse.serviceId = n.getGuidValue(); },
+        "serviceName": n => { paymentHistoryEntryResponse.serviceName = n.getStringValue(); },
+        "unitPrice": n => { paymentHistoryEntryResponse.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param PaymentHistoryOptionsResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentHistoryOptionsResponse(paymentHistoryOptionsResponse: Partial<PaymentHistoryOptionsResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "services": n => { paymentHistoryOptionsResponse.services = n.getCollectionOfObjectValues<PaymentHistoryServiceResponse>(createPaymentHistoryServiceResponseFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param PaymentHistoryPageResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentHistoryPageResponse(paymentHistoryPageResponse: Partial<PaymentHistoryPageResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { paymentHistoryPageResponse.items = n.getCollectionOfObjectValues<PaymentHistoryEntryResponse>(createPaymentHistoryEntryResponseFromDiscriminatorValue); },
+        "page": n => { paymentHistoryPageResponse.page = n.getNumberValue(); },
+        "pageSize": n => { paymentHistoryPageResponse.pageSize = n.getNumberValue(); },
+        "totalCount": n => { paymentHistoryPageResponse.totalCount = n.getNumberValue(); },
+        "totalPages": n => { paymentHistoryPageResponse.totalPages = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param PaymentHistoryServiceResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentHistoryServiceResponse(paymentHistoryServiceResponse: Partial<PaymentHistoryServiceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "id": n => { paymentHistoryServiceResponse.id = n.getGuidValue(); },
+        "name": n => { paymentHistoryServiceResponse.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param PaymentOption The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2202,6 +2372,19 @@ export function deserializeIntoServiceCatalogueEntry(serviceCatalogueEntry: Part
         "prices": n => { serviceCatalogueEntry.prices = n.getCollectionOfObjectValues<ServicePriceEntry>(createServicePriceEntryFromDiscriminatorValue); },
         "publicName": n => { serviceCatalogueEntry.publicName = n.getStringValue(); },
         "revision": n => { serviceCatalogueEntry.revision = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ServiceFinancialBalanceResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoServiceFinancialBalanceResponse(serviceFinancialBalanceResponse: Partial<ServiceFinancialBalanceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { serviceFinancialBalanceResponse.amount = n.getNumberValue(); },
+        "serviceId": n => { serviceFinancialBalanceResponse.serviceId = n.getGuidValue(); },
+        "serviceName": n => { serviceFinancialBalanceResponse.serviceName = n.getStringValue(); },
     }
 }
 /**
@@ -2514,6 +2697,86 @@ export interface ExpenseCategoryEntry extends Parsable {
 }
 export interface JsonElement extends AdditionalDataHolder, Parsable {
 }
+export interface PaymentHistoryEntryResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The clientName property
+     */
+    clientName?: string | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The paidAt property
+     */
+    paidAt?: Date | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
+export interface PaymentHistoryOptionsResponse extends Parsable {
+    /**
+     * The services property
+     */
+    services?: PaymentHistoryServiceResponse[] | null | undefined;
+}
+export interface PaymentHistoryPageResponse extends Parsable {
+    /**
+     * The items property
+     */
+    items?: PaymentHistoryEntryResponse[] | null | undefined;
+    /**
+     * The page property
+     */
+    page?: number | null | undefined;
+    /**
+     * The pageSize property
+     */
+    pageSize?: number | null | undefined;
+    /**
+     * The totalCount property
+     */
+    totalCount?: number | null | undefined;
+    /**
+     * The totalPages property
+     */
+    totalPages?: number | null | undefined;
+}
+export interface PaymentHistoryServiceResponse extends Parsable {
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
 export interface PaymentOption extends Parsable {
     /**
      * The id property
@@ -2706,6 +2969,17 @@ export interface ScheduleServicePriceRequest extends Parsable {
 export function serializeClientArchiveRequest(writer: SerializationWriter, clientArchiveRequest: Partial<ClientArchiveRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientArchiveRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", clientArchiveRequest.commandId);
+}
+/**
+ * Serializes information the current object
+ * @param ClientBalancesResponseDto The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientBalancesResponseDto(writer: SerializationWriter, clientBalancesResponseDto: Partial<ClientBalancesResponseDto> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientBalancesResponseDto || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<ClientFinancialBalanceResponse>("items", clientBalancesResponseDto.items, serializeClientFinancialBalanceResponse);
 }
 /**
  * Serializes information the current object
@@ -2929,6 +3203,20 @@ export function serializeClientDirectorySource(writer: SerializationWriter, clie
     if (!clientDirectorySource || isSerializingDerivedType) { return; }
     writer.writeGuidValue("id", clientDirectorySource.id);
     writer.writeStringValue("name", clientDirectorySource.name);
+}
+/**
+ * Serializes information the current object
+ * @param ClientFinancialBalanceResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientFinancialBalanceResponse(writer: SerializationWriter, clientFinancialBalanceResponse: Partial<ClientFinancialBalanceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientFinancialBalanceResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", clientFinancialBalanceResponse.amount);
+    writer.writeGuidValue("clientId", clientFinancialBalanceResponse.clientId);
+    writer.writeBooleanValue("historyIsComplete", clientFinancialBalanceResponse.historyIsComplete);
+    writer.writeCollectionOfObjectValues<ServiceFinancialBalanceResponse>("services", clientFinancialBalanceResponse.services, serializeServiceFinancialBalanceResponse);
 }
 /**
  * Serializes information the current object
@@ -3289,6 +3577,64 @@ export function serializeJsonElement(writer: SerializationWriter, jsonElement: P
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentHistoryEntryResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentHistoryEntryResponse(writer: SerializationWriter, paymentHistoryEntryResponse: Partial<PaymentHistoryEntryResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentHistoryEntryResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", paymentHistoryEntryResponse.amount);
+    writer.writeGuidValue("clientId", paymentHistoryEntryResponse.clientId);
+    writer.writeStringValue("clientName", paymentHistoryEntryResponse.clientName);
+    writer.writeStringValue("comment", paymentHistoryEntryResponse.comment);
+    writer.writeGuidValue("id", paymentHistoryEntryResponse.id);
+    writer.writeDateValue("paidAt", paymentHistoryEntryResponse.paidAt);
+    writer.writeNumberValue("quantity", paymentHistoryEntryResponse.quantity);
+    writer.writeGuidValue("serviceId", paymentHistoryEntryResponse.serviceId);
+    writer.writeStringValue("serviceName", paymentHistoryEntryResponse.serviceName);
+    writer.writeNumberValue("unitPrice", paymentHistoryEntryResponse.unitPrice);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentHistoryOptionsResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentHistoryOptionsResponse(writer: SerializationWriter, paymentHistoryOptionsResponse: Partial<PaymentHistoryOptionsResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentHistoryOptionsResponse || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<PaymentHistoryServiceResponse>("services", paymentHistoryOptionsResponse.services, serializePaymentHistoryServiceResponse);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentHistoryPageResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentHistoryPageResponse(writer: SerializationWriter, paymentHistoryPageResponse: Partial<PaymentHistoryPageResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentHistoryPageResponse || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<PaymentHistoryEntryResponse>("items", paymentHistoryPageResponse.items, serializePaymentHistoryEntryResponse);
+    writer.writeNumberValue("page", paymentHistoryPageResponse.page);
+    writer.writeNumberValue("pageSize", paymentHistoryPageResponse.pageSize);
+    writer.writeNumberValue("totalCount", paymentHistoryPageResponse.totalCount);
+    writer.writeNumberValue("totalPages", paymentHistoryPageResponse.totalPages);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentHistoryServiceResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentHistoryServiceResponse(writer: SerializationWriter, paymentHistoryServiceResponse: Partial<PaymentHistoryServiceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentHistoryServiceResponse || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("id", paymentHistoryServiceResponse.id);
+    writer.writeStringValue("name", paymentHistoryServiceResponse.name);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param PaymentOption The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -3448,6 +3794,19 @@ export function serializeServiceCatalogueEntry(writer: SerializationWriter, serv
     writer.writeCollectionOfObjectValues<ServicePriceEntry>("prices", serviceCatalogueEntry.prices, serializeServicePriceEntry);
     writer.writeStringValue("publicName", serviceCatalogueEntry.publicName);
     writer.writeNumberValue("revision", serviceCatalogueEntry.revision);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ServiceFinancialBalanceResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeServiceFinancialBalanceResponse(writer: SerializationWriter, serviceFinancialBalanceResponse: Partial<ServiceFinancialBalanceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!serviceFinancialBalanceResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", serviceFinancialBalanceResponse.amount);
+    writer.writeGuidValue("serviceId", serviceFinancialBalanceResponse.serviceId);
+    writer.writeStringValue("serviceName", serviceFinancialBalanceResponse.serviceName);
 }
 /**
  * Serializes information the current object
@@ -3796,6 +4155,20 @@ export interface ServiceCatalogueEntry extends Parsable {
      * The revision property
      */
     revision?: number | null | undefined;
+}
+export interface ServiceFinancialBalanceResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
 }
 export interface ServicePriceEntry extends Parsable {
     /**

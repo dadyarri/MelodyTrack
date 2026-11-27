@@ -92,6 +92,8 @@ async function installApi(
     record: boolean;
     archived?: boolean;
     loseFirstResponse?: boolean;
+    balances?: boolean;
+    paymentHistoryReady?: Promise<void>;
   },
 ) {
   const server = await startCookieServer();
@@ -162,6 +164,30 @@ async function installApi(
         services: [{ id: serviceId, name: "Фортепиано", unitPrice: 1234.56 }],
       });
     }
+    if (path === "/api/clients/financial-balances" && paymentAccess?.balances) {
+      return json({
+        items: [
+          {
+            clientId: "019a2c63-8c00-7000-8000-000000000002",
+            amount: 250,
+            historyIsComplete: true,
+            services: [{ serviceId, serviceName: "Фортепиано", amount: 250 }],
+          },
+          {
+            clientId: "019a2c63-8c00-7000-8000-000000000012",
+            amount: -125,
+            historyIsComplete: true,
+            services: [{ serviceId, serviceName: "Фортепиано", amount: -125 }],
+          },
+          {
+            clientId: "019a2c63-8c00-7000-8000-000000000022",
+            amount: null,
+            historyIsComplete: false,
+            services: [],
+          },
+        ],
+      });
+    }
     if (
       path === `/api/clients/${client().id}/payments` ||
       path === `/api/clients/${client().id}/financial-history`
@@ -203,10 +229,57 @@ async function installApi(
         contactKinds: [],
       });
     if (path === `/api/clients/${client().id}`) return json(client());
+    if (path === "/api/payments/options" && paymentAccess?.balances)
+      return json({
+        services: [
+          { id: serviceId, name: "Фортепиано" },
+          { id: "019a2c63-8c00-7000-8000-000000000007", name: "Вокал" },
+        ],
+      });
+    if (path === "/api/payments" && paymentAccess?.balances) {
+      await paymentAccess.paymentHistoryReady;
+      const params = new URL(route.request().url()).searchParams;
+      const item = {
+        id: "019a2c63-8c00-7000-8000-000000000099",
+        clientId: client().id,
+        clientName: "Синтетический Клиент",
+        serviceId,
+        serviceName: "Фортепиано",
+        quantity: 2,
+        unitPrice: 1000,
+        amount: 2000,
+        paidAt: "2026-11-27T10:00:00Z",
+        comment: "Оплата",
+      };
+      const matches = !params.get("serviceId") || params.get("serviceId") === serviceId;
+      return json({
+        items: matches ? [item] : [],
+        page: Number(params.get("page") ?? 1),
+        pageSize: Number(params.get("pageSize") ?? 20),
+        totalCount: matches ? 1 : 0,
+        totalPages: matches ? 1 : 0,
+      });
+    }
     if (path.endsWith("/clients"))
       return json({
-        items: [client()],
-        totalCount: 1,
+        items: paymentAccess?.balances
+          ? [
+              client(),
+              {
+                ...client(),
+                id: "019a2c63-8c00-7000-8000-000000000012",
+                firstName: "Ирина",
+                lastName: "Минусова",
+              },
+              {
+                ...client(),
+                id: "019a2c63-8c00-7000-8000-000000000022",
+                firstName: "Ольга",
+                lastName: "Неизвестная",
+              },
+            ]
+          : [client()],
+        totalCount: paymentAccess?.balances ? 3 : 1,
         totalPages: 1,
         page: 1,
         pageSize: 10,
@@ -309,6 +382,55 @@ test("requires restoring an archived client before recording a payment", async (
     panel.getByText("Клиента нужно восстановить, прежде чем вносить платёж."),
   ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Внести платёж", exact: true })).toHaveCount(0);
+});
+
+test("shows current client balances and filters the payment history", async ({ page, context }) => {
+  let releasePayments: () => void = () => undefined;
+  const paymentHistoryReady = new Promise<void>((resolve) => {
+    releasePayments = resolve;
+  });
+  await installApi(context, { read: true, record: false, balances: true, paymentHistoryReady });
+  await openProbe(page);
+  await page.evaluate(async (id) => {
+    const storage = await import("../src/features/employee-training/model/storage.ts");
+    const model = await import("../src/features/employee-training/model/progress.ts");
+    await storage.saveTrainingProgress(
+      {
+        ...model.createProgress(id),
+        guide: { version: 1, completed: false, deferred: true, step: 0 },
+      },
+      new AbortController().signal,
+    );
+  }, staffId);
+  await page.goto("/clients");
+  await page.getByLabel("Логин", { exact: true }).fill("browser.synthetic");
+  await page.getByLabel("Пароль", { exact: true }).fill("synthetic-password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await page.goto("/clients");
+  const positive = page.getByRole("button", { name: /Баланс.*250/ });
+  const negative = page.getByRole("button", { name: /Баланс.*125/ });
+  const unknown = page.getByRole("button", { name: "Финансовая история ещё не полна" });
+  await expect(positive).toBeVisible();
+  await expect(negative).toBeVisible();
+  await expect(positive).toHaveCSS("color", "rgb(95, 123, 75)");
+  await expect(negative).toHaveCSS("color", "rgb(155, 74, 60)");
+  await positive.focus();
+  await expect(page.getByText("Фортепиано", { exact: true }).last()).toBeVisible();
+  await expect(unknown).toBeVisible();
+  await unknown.hover();
+  await expect(page.getByText("Финансовая история ещё не полна", { exact: true })).toBeVisible();
+  await page.goto("/payments");
+  await expect(page.getByRole("heading", { name: "Платежи", exact: true })).toBeVisible();
+  await expect(page.getByText("Загрузка…", { exact: true })).toBeVisible();
+  releasePayments();
+  await expect(page.getByRole("row", { name: /Синтетический Клиент.*Фортепиано/ })).toBeVisible();
+  await page.getByLabel("С даты").fill("2026-11-27");
+  await page.getByLabel("По дату").fill("2026-11-27");
+  await page.getByLabel("Фильтр по услуге").selectOption("019a2c63-8c00-7000-8000-000000000007");
+  await expect(page.getByText("Ничего не найдено")).toBeVisible();
+  await page.getByRole("button", { name: /Сбросить фильтры/ }).click();
+  await expect(page.getByRole("row", { name: /Синтетический Клиент.*Фортепиано/ })).toBeVisible();
 });
 
 async function openProbe(page: Page) {

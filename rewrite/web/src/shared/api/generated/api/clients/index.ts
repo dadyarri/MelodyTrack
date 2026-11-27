@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createClientCardCreateResponseFromDiscriminatorValue, createClientDirectoryPageFromDiscriminatorValue, createProblemDetailsFromDiscriminatorValue, serializeClientCardCreateRequest, serializeClientCardCreateResponse, type ClientCardCreateRequest, type ClientCardCreateResponse, type ClientDirectoryPage, type ProblemDetails } from '../../models/index.js';
 // @ts-ignore
+import { FinancialBalancesRequestBuilderRequestsMetadata, type FinancialBalancesRequestBuilder } from './financialBalances/index.js';
+// @ts-ignore
 import { type WithClientItemRequestBuilder, WithClientItemRequestBuilderNavigationMetadata, WithClientItemRequestBuilderRequestsMetadata } from './item/index.js';
 // @ts-ignore
 import { OptionsRequestBuilderRequestsMetadata, type OptionsRequestBuilder } from './options/index.js';
@@ -14,6 +16,10 @@ import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMeta
  * Builds and executes requests for operations under /api/clients
  */
 export interface ClientsRequestBuilder extends BaseRequestBuilder<ClientsRequestBuilder> {
+    /**
+     * The financialBalances property
+     */
+    get financialBalances(): FinancialBalancesRequestBuilder;
     /**
      * The optionsPath property
      */
@@ -72,6 +78,9 @@ export const ClientsRequestBuilderNavigationMetadata: Record<Exclude<keyof Clien
         requestsMetadata: WithClientItemRequestBuilderRequestsMetadata,
         navigationMetadata: WithClientItemRequestBuilderNavigationMetadata,
         pathParametersMappings: ["clientId"],
+    },
+    financialBalances: {
+        requestsMetadata: FinancialBalancesRequestBuilderRequestsMetadata,
     },
     optionsPath: {
         requestsMetadata: OptionsRequestBuilderRequestsMetadata,

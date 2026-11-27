@@ -24,6 +24,9 @@ const ServicesPage = lazy(() =>
 const UsersPage = lazy(() =>
   import("@/pages/users").then((module) => ({ default: module.UsersPage })),
 );
+const PaymentsPage = lazy(() =>
+  import("@/pages/payments").then((module) => ({ default: module.PaymentsPage })),
+);
 
 export default function AuthenticatedApplication(props: {
   staffId: string;
@@ -54,6 +57,15 @@ export default function AuthenticatedApplication(props: {
             (permission) => permission.permission === "clientsRead" && permission.allowed,
           ) === true
         }
+        canUsePayments={
+          staff?.permissions.some(
+            (permission) =>
+              permission.permission === "financeRead" &&
+              permission.allowed &&
+              permission.dataScope === "available" &&
+              permission.timeScope === "any",
+          ) === true
+        }
         canManageCatalogues={staff?.role === "superuser"}
       >
         <Suspense
@@ -74,6 +86,7 @@ export default function AuthenticatedApplication(props: {
             >
               <Route path="/workspace" element={<WorkspacePage />} />
               <Route path="/clients" element={<ClientsPage />} />
+              <Route path="/payments" element={<PaymentsPage />} />
               <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
               <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
               <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />

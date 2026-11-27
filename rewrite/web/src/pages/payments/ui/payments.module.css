@@ -1,0 +1,32 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.filters label {
+  display: grid;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.filters input,
+.filters select {
+  min-height: 38px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.table {
+  min-width: 900px;
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--color-muted);
+}

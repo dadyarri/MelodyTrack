@@ -10,7 +10,7 @@ Solution: [MelodyTrack.Rewrite.slnx](MelodyTrack.Rewrite.slnx). SDK зафикс
 [контракте справочников](docs/client-catalogues.md), категории расходов — в
 [отдельном контракте](docs/expense-categories.md), пользователи — в
 [описании управления аккаунтами](docs/users.md), услуги — в
-[контракте услуг](docs/services.md). Создание и список платежей клиента — в
+[контракте услуг](docs/services.md). Баланс клиентов, создание платежа и общая история — в
 [контракте платежей](docs/payments.md), импорт исходных исторических платежей —
 в [контракте переноса](docs/payment-import.md). Проверки текущих изменений
 и ограничения перечислены в [снимке задачи](docs/development/current-task.md).

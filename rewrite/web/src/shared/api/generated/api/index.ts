@@ -10,6 +10,8 @@ import { ChangesRequestBuilderNavigationMetadata, type ChangesRequestBuilder } f
 // @ts-ignore
 import { ClientsRequestBuilderNavigationMetadata, ClientsRequestBuilderRequestsMetadata, type ClientsRequestBuilder } from './clients/index.js';
 // @ts-ignore
+import { PaymentsRequestBuilderNavigationMetadata, PaymentsRequestBuilderRequestsMetadata, type PaymentsRequestBuilder } from './payments/index.js';
+// @ts-ignore
 import { ReleasesRequestBuilderNavigationMetadata, ReleasesRequestBuilderRequestsMetadata, type ReleasesRequestBuilder } from './releases/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
@@ -35,6 +37,10 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      */
     get clients(): ClientsRequestBuilder;
     /**
+     * The payments property
+     */
+    get payments(): PaymentsRequestBuilder;
+    /**
      * The releases property
      */
     get releases(): ReleasesRequestBuilder;
@@ -59,6 +65,10 @@ export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiReques
     clients: {
         requestsMetadata: ClientsRequestBuilderRequestsMetadata,
         navigationMetadata: ClientsRequestBuilderNavigationMetadata,
+    },
+    payments: {
+        requestsMetadata: PaymentsRequestBuilderRequestsMetadata,
+        navigationMetadata: PaymentsRequestBuilderNavigationMetadata,
     },
     releases: {
         requestsMetadata: ReleasesRequestBuilderRequestsMetadata,

@@ -13,6 +13,7 @@ interface TourStep {
   selector: string;
   page?:
     | "clients"
+    | "payments"
     | "client-sources"
     | "contact-kinds"
     | "expense-categories"
@@ -83,7 +84,7 @@ const clientSteps: TourStep[] = [
   },
   {
     title: "Баланс",
-    text: "Поле баланса клиента. Пока расчёт баланса не подключён, показан прочерк: он означает отсутствие данных, а не нулевой баланс. Известные платежи можно посмотреть в карточке.",
+    text: "Поле показывает общий актуальный баланс: зелёный бейдж означает положительный остаток, красный — отрицательный, нейтральный — нулевой. Наведите указатель или сфокусируйте бейдж, чтобы увидеть суммы по услугам. Если баланс недоступен, подсказка объясняет причину.",
     selector: '[data-guide-target="client-directory"] th[data-column="balance"]',
     page: "clients",
   },
@@ -143,6 +144,33 @@ const clientSteps: TourStep[] = [
     text: "Выберите услугу, количество занятий и дату в форме. Цена и итог рассчитываются по тарифу на эту дату. Сейчас доступна обычная оплата без скидки и без долга по выбранной услуге. Архивного клиента сначала восстановите.",
     selector: '[data-guide-target="payment-create"]',
     page: "clients",
+  },
+];
+
+const paymentSteps: TourStep[] = [
+  {
+    title: "Поиск платежей",
+    text: "Найдите платежи по фамилии, имени или отчеству клиента.",
+    selector: '[data-guide-target="payments-page"] input[type="search"]',
+    page: "payments",
+  },
+  {
+    title: "Фильтры истории",
+    text: "Сузьте историю по услуге и датам. Начальная и конечная даты включаются.",
+    selector: '[data-guide-target="payments-filters"]',
+    page: "payments",
+  },
+  {
+    title: "История платежей",
+    text: "Здесь отображаются платежи, в том числе клиентов в архиве. Даты показаны по Москве; известные количество и цена указаны отдельно.",
+    selector: '[data-guide-target="payments-list"]',
+    page: "payments",
+  },
+  {
+    title: "Помощь и обновление",
+    text: "Откройте текстовую инструкцию или запросите историю повторно.",
+    selector: '[data-guide-target="payments-page"] button[aria-label="Обновить"]',
+    page: "payments",
   },
 ];
 
@@ -434,6 +462,7 @@ interface TrainingContextValue {
   storageAvailable: boolean;
   openGuide: () => void;
   openClientGuide: () => void;
+  openPaymentGuide: () => void;
   openCatalogueGuide: (
     page: "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users",
   ) => void;
@@ -451,11 +480,13 @@ export function useEmployeeTraining(): TrainingContextValue {
 export function EmployeeTrainingProvider({
   staffId,
   canUseClientDirectory = false,
+  canUsePayments = false,
   canManageCatalogues = false,
   children,
 }: {
   staffId: string;
   canUseClientDirectory?: boolean;
+  canUsePayments?: boolean;
   canManageCatalogues?: boolean;
   children: ReactNode;
 }) {
@@ -464,6 +495,7 @@ export function EmployeeTrainingProvider({
       key={staffId}
       staffId={staffId}
       canUseClientDirectory={canUseClientDirectory}
+      canUsePayments={canUsePayments}
       canManageCatalogues={canManageCatalogues}
     >
       {children}
@@ -474,11 +506,13 @@ export function EmployeeTrainingProvider({
 function AccountTraining({
   staffId,
   canUseClientDirectory,
+  canUsePayments,
   canManageCatalogues,
   children,
 }: {
   staffId: string;
   canUseClientDirectory: boolean;
+  canUsePayments: boolean;
   canManageCatalogues: boolean;
   children: ReactNode;
 }) {
@@ -488,9 +522,10 @@ function AccountTraining({
   const [guideOpen, setGuideOpen] = useState(false);
   const [autoPending, setAutoPending] = useState(false);
   const [resolvedClientSteps, setResolvedClientSteps] = useState<TourStep[] | null>(null);
+  const [resolvedPaymentSteps, setResolvedPaymentSteps] = useState<TourStep[] | null>(null);
   const [resolvedCatalogueSteps, setResolvedCatalogueSteps] = useState<TourStep[] | null>(null);
   const [articleOpen, setArticleOpen] = useState(false);
-  const [articlePage, setArticlePage] = useState<"clients" | "catalogues">("clients");
+  const [articlePage, setArticlePage] = useState<"clients" | "payments" | "catalogues">("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
     "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users"
   >("client-sources");
@@ -511,6 +546,7 @@ function AccountTraining({
   const steps = [
     ...shellSteps,
     ...(canUseClientDirectory ? (resolvedClientSteps ?? clientSteps) : []),
+    ...(canUsePayments ? (resolvedPaymentSteps ?? paymentSteps) : []),
     ...(canManageCatalogues ? (resolvedCatalogueSteps ?? catalogueSteps) : []),
   ];
   const step = steps[stepIndex];
@@ -592,7 +628,12 @@ function AccountTraining({
 
   useEffect(() => {
     if (!visibleGuide || !step?.page) return;
-    const path = step.page === "clients" ? "/clients" : `/catalogues/${step.page}`;
+    const path =
+      step.page === "clients"
+        ? "/clients"
+        : step.page === "payments"
+          ? "/payments"
+          : `/catalogues/${step.page}`;
     if (location.pathname !== path) navigate(path);
   }, [visibleGuide, step, location.pathname, navigate]);
 
@@ -633,6 +674,33 @@ function AccountTraining({
     });
     return () => observer.disconnect();
   }, [visibleGuide, canUseClientDirectory, location.pathname]);
+
+  useEffect(() => {
+    if (!visibleGuide || !canUsePayments || location.pathname !== "/payments") {
+      setResolvedPaymentSteps(null);
+      return;
+    }
+    const resolve = () => {
+      const next = paymentSteps.filter((candidate) =>
+        [...document.querySelectorAll<HTMLElement>(candidate.selector)].some((element) => {
+          const rect = element.getBoundingClientRect();
+          return (
+            rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden"
+          );
+        }),
+      );
+      setResolvedPaymentSteps((previous) =>
+        previous?.length === next.length &&
+        previous.every((candidate, index) => candidate === next[index])
+          ? previous
+          : next,
+      );
+    };
+    resolve();
+    const observer = new MutationObserver(resolve);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    return () => observer.disconnect();
+  }, [visibleGuide, canUsePayments, location.pathname]);
 
   useEffect(() => {
     const page = location.pathname.endsWith("/expense-categories")
@@ -798,6 +866,10 @@ function AccountTraining({
       setArticlePage("clients");
       setArticleOpen(true);
     },
+    openPaymentGuide: () => {
+      setArticlePage("payments");
+      setArticleOpen(true);
+    },
     openCatalogueGuide: (page) => {
       setArticlePage("catalogues");
       setCatalogueArticlePage(page);
@@ -885,13 +957,42 @@ function AccountTraining({
         title={
           articlePage === "clients"
             ? "Список клиентов · инструкция"
-            : `${catalogueTitles[catalogueArticlePage]} · инструкция`
+            : articlePage === "payments"
+              ? "Платежи · инструкция"
+              : `${catalogueTitles[catalogueArticlePage]} · инструкция`
         }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
         footer={<PaperButton onClick={() => setArticleOpen(false)}>Закрыть</PaperButton>}
       >
-        {articlePage === "clients" ? (
+        {articlePage === "payments" ? (
+          <div className={styles.article}>
+            <section>
+              <h3>Поиск и фильтры</h3>
+              <p>
+                Поиск работает по ФИО клиента. Услугу и период оплаты по Москве можно указать
+                вместе; начальная и конечная даты включаются. Фильтры можно сбросить общей кнопкой.
+              </p>
+            </section>
+            <section>
+              <h3>Список</h3>
+              <p>
+                Список включает платежи клиентов, в том числе архивных. Дата отображается по Москве.
+                Количество и цена показаны, когда они известны; сумма и комментарий приводятся в
+                данных платежа. Сортировку по дате, сумме, клиенту и услуге можно менять в
+                заголовках, список постраничный.
+              </p>
+            </section>
+            <section>
+              <h3>Актуальность</h3>
+              <p>
+                Для просмотра нужны права финансового чтения без ограничения области данных и
+                периода. При потере подключения сохранённая финансовая история не подменяет
+                актуальную: восстановите связь и обновите список.
+              </p>
+            </section>
+          </div>
+        ) : articlePage === "clients" ? (
           <div className={styles.article}>
             <section>
               <h3>Поиск и фильтры</h3>
@@ -920,8 +1021,8 @@ function AccountTraining({
                 ФИО открывает карточку клиента. В статусе метка «Архив» обозначает архивную
                 карточку; у клиентов в работе ячейка пустая. Последняя запись предназначена для
                 последнего посещённого занятия, следующая — для ближайшей предстоящей записи. Баланс
-                предназначен для суммы на счету клиента. Пока занятия и расчёт баланса не
-                подключены, эти три поля содержат прочерки. Прочерк не означает нулевой баланс.
+                показывает общий остаток, а подсказка — суммы по услугам. Если баланс недоступен,
+                подсказка объясняет причину. Нейтральный бейдж показывает ровно нулевой баланс.
               </p>
             </section>
             <section>
