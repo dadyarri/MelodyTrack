@@ -34,7 +34,8 @@ public sealed class StaffDirectoryEndpointsTests
         Assert.Equal("teacher", entry.GetProperty("role").GetString());
         Assert.True(entry.GetProperty("isBlocked").GetBoolean());
         Assert.True(entry.GetProperty("isArchived").GetBoolean());
-        Assert.Equal(8, entry.EnumerateObject().Count());
+        Assert.False(entry.GetProperty("participatesInScheduling").GetBoolean());
+        Assert.Equal(9, entry.EnumerateObject().Count());
         Assert.Equal(1, store.Reads);
     }
 
@@ -78,7 +79,7 @@ public sealed class StaffDirectoryEndpointsTests
 
         using var response = await host.Client.PutAsJsonAsync($"/api/catalogues/users/{StaffApiHost.Staff.Value}/profile", new
         {
-            firstName = "  Ada ", lastName = "Lovelace", contacts = new[]
+            firstName = "  Ada ", lastName = "Lovelace", participatesInScheduling = true, contacts = new[]
             {
                 new { id = contactId, kindId, value = "ada@example.test", comment = (string?)null, isPrimary = true }
             }
@@ -86,6 +87,7 @@ public sealed class StaffDirectoryEndpointsTests
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("Ada", store.UpdatedProfile?.FirstName);
+        Assert.True(store.UpdatedProfile?.ParticipatesInScheduling);
         Assert.Equal(contactId, Assert.Single(store.UpdatedProfile!.Contacts).Id);
         Assert.Equal(StaffApiHost.Staff.Value, store.UpdatedTarget);
     }
@@ -100,7 +102,7 @@ public sealed class StaffDirectoryEndpointsTests
 
         using var response = await host.Client.PutAsJsonAsync($"/api/catalogues/users/{targetId}/profile", new
         {
-            firstName = "Ada", lastName = "Lovelace", contacts = Array.Empty<object>(), role = "administrator"
+            firstName = "Ada", lastName = "Lovelace", participatesInScheduling = false, contacts = Array.Empty<object>(), role = "administrator"
         }, Token);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -117,7 +119,7 @@ public sealed class StaffDirectoryEndpointsTests
 
         using var response = await host.Client.PutAsJsonAsync($"/api/catalogues/users/{StaffApiHost.Staff.Value}/profile", new
         {
-            firstName = "Ada", lastName = "Lovelace", contacts = Array.Empty<object>(), role = "superuser"
+            firstName = "Ada", lastName = "Lovelace", participatesInScheduling = false, contacts = Array.Empty<object>(), role = "superuser"
         }, Token);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -132,7 +134,21 @@ public sealed class StaffDirectoryEndpointsTests
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
 
         using var response = await host.Client.PutAsJsonAsync($"/api/catalogues/users/{StaffApiHost.Staff.Value}/profile",
-            new { firstName = (string?)null, lastName = (string?)null, contacts = new object?[] { null } }, Token);
+            new { firstName = (string?)null, lastName = (string?)null, participatesInScheduling = false, contacts = new object?[] { null } }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(store.UpdatedProfile);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_MissingParticipationValue_ReturnsBadRequestWithoutStoreCall()
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Superuser), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.PutAsJsonAsync($"/api/catalogues/users/{StaffApiHost.Staff.Value}/profile",
+            new { firstName = "Ada", lastName = "Lovelace", contacts = Array.Empty<object>() }, Token);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(store.UpdatedProfile);

@@ -22,6 +22,10 @@ public static class ImportCommand
         var services = await ServiceImportCommand.RunAsync(configuration, target, logger, cancellationToken);
         if (services is not (0 or 2)) return services;
 
-        return clients == 2 || categories == 2 || services == 2 ? 2 : 0;
+        cancellationToken.ThrowIfCancellationRequested();
+        var payments = await PaymentImportCommand.RunAsync(configuration, target, logger, cancellationToken);
+        if (payments is not (0 or 2)) return payments;
+
+        return clients == 2 || categories == 2 || services == 2 || payments == 2 ? 2 : 0;
     }
 }

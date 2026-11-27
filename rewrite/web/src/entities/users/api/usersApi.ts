@@ -31,6 +31,7 @@ export async function updateStaffProfile(
     role?: string;
     firstName: string;
     lastName: string;
+    participatesInScheduling: boolean;
     contacts: {
       id: string;
       kindId: string;

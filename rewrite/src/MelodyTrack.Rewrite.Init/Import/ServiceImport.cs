@@ -105,11 +105,6 @@ public static class ServiceImport
                         report.Issues.Add(new("ServicePriceHistory", sourcePrice.Row, "Price", "price_precision_requires_manual_resolution"));
                         continue;
                     }
-                    if (sourceService.IsConsultation && amount != 0)
-                    {
-                        report.Issues.Add(new("ServicePriceHistory", sourcePrice.Row, "Price", "consultation_price_requires_manual_resolution"));
-                        continue;
-                    }
                     var model = ServicePrice.Create(effectiveFrom, amount);
                     if (model.IsFailure)
                         report.Issues.Add(new("ServicePriceHistory", sourcePrice.Row, "Price", "invalid_price"));
@@ -117,6 +112,7 @@ public static class ServiceImport
                 }
             }
             if (report.Issues.Count != issueStart) continue;
+            var needsConsultationZero = sourceService.IsConsultation && validPrices.Any(price => price.Model.Amount != 0);
 
             var serviceId = new ServiceId(Guid.CreateVersion7());
             var duration = LessonDuration.Create(60).Value;
@@ -140,7 +136,7 @@ public static class ServiceImport
             else if (!exists)
             {
                 await Execute(target, transaction, "INSERT INTO public.services(id,name,public_name,duration_minutes,is_consultation,is_archived) VALUES ($1,$2,$3,60,$4,false)",
-                    cancellationToken, serviceId.Value, sourceService.Name!, Db(sourceService.PublicName), sourceService.IsConsultation);
+                    cancellationToken, serviceId.Value, sourceService.Name!, Db(sourceService.PublicName), sourceService.IsConsultation && !needsConsultationZero);
                 foreach (var price in validPrices)
                 {
                     await Execute(target, transaction, "INSERT INTO public.service_prices(service_id,effective_from,amount) VALUES ($1,$2,$3)",
@@ -154,6 +150,29 @@ public static class ServiceImport
                 }
                 await Execute(target, transaction, "INSERT INTO public.service_import_provenance(service_id,description) VALUES ($1,$2)",
                     cancellationToken, serviceId.Value, Db(sourceService.Description));
+                if (needsConsultationZero)
+                {
+                    await Execute(target, transaction, """
+                        WITH import_time AS (SELECT clock_timestamp() AS instant),
+                        candidate AS (
+                            SELECT instant + n * INTERVAL '1 microsecond' AS effective_from
+                            FROM import_time CROSS JOIN generate_series(0, $2::integer) n
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM public.service_prices
+                                WHERE service_id=$1 AND effective_from=instant + n * INTERVAL '1 microsecond'
+                            ) ORDER BY effective_from LIMIT 1
+                        ), inserted AS (
+                            INSERT INTO public.service_prices(service_id,effective_from,amount)
+                            SELECT $1,effective_from,0 FROM candidate RETURNING effective_from
+                        )
+                        UPDATE public.service_import_provenance
+                        SET consultation_zero_effective_from=(SELECT effective_from FROM inserted)
+                        WHERE service_id=$1
+                        """, cancellationToken, serviceId.Value, validPrices.Count);
+                    // Restore paid history before enabling the consultation price constraint.
+                    await Execute(target, transaction, "UPDATE public.services SET is_consultation=true WHERE id=$1",
+                        cancellationToken, serviceId.Value);
+                }
             }
 
             if (report.Issues.Count == previousIssues && !await Matches(target, transaction, sourceService, serviceId.Value, validPrices, cancellationToken))
@@ -166,6 +185,11 @@ public static class ServiceImport
                 {
                     report.ServicesInserted++;
                     report.PricesInserted += validPrices.Count;
+                    if (needsConsultationZero)
+                    {
+                        report.PricesInserted++;
+                        report.ConsultationZeroPricesAdded++;
+                    }
                 }
             }
             else await Execute(target, transaction, "ROLLBACK TO SAVEPOINT import_service", cancellationToken);
@@ -194,19 +218,32 @@ public static class ServiceImport
             if (!await descriptionReader.ReadAsync(token) || Text(descriptionReader, 0) != source.Description) return false;
         }
         var expected = prices.ToDictionary(price => price.Model.EffectiveFrom, price => price);
+        var needsConsultationZero = source.IsConsultation && prices.Any(price => price.Model.Amount != 0);
+        var resolution = await Scalar(connection, transaction,
+            "SELECT consultation_zero_effective_from FROM public.service_import_provenance WHERE service_id=$1", token, serviceId);
+        var zeroEffectiveFrom = resolution is DateTime dateValue ? new DateTimeOffset(dateValue) : (DateTimeOffset?)null;
+        if (needsConsultationZero != zeroEffectiveFrom.HasValue || zeroEffectiveFrom is { } zeroDate && expected.ContainsKey(zeroDate))
+            return false;
         var count = 0;
+        var zeroFound = false;
         await using (var commandPrices = Command(connection, transaction,
             "SELECT effective_from,amount FROM public.service_prices WHERE service_id=$1", serviceId))
         await using (var readerPrices = await commandPrices.ExecuteReaderAsync(token))
         {
             while (await readerPrices.ReadAsync(token))
             {
-                count++;
                 var date = readerPrices.GetFieldValue<DateTimeOffset>(0);
+                if (zeroEffectiveFrom == date)
+                {
+                    if (readerPrices.GetDecimal(1) != 0) return false;
+                    zeroFound = true;
+                    continue;
+                }
+                count++;
                 if (!expected.TryGetValue(date, out var price) || readerPrices.GetDecimal(1) != price.Model.Amount) return false;
             }
         }
-        if (count != expected.Count) return false;
+        if (count != expected.Count || zeroFound != needsConsultationZero) return false;
         foreach (var price in prices)
         {
             var map = await Scalar(connection, transaction,

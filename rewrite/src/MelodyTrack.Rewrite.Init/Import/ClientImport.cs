@@ -176,9 +176,10 @@ public static class ClientImport
         var kinds = new List<ContactKind>();
         foreach (var field in Fields)
         {
-            var existing = await Scalar(connection, transaction, "SELECT kind_id FROM public.import_contact_kinds WHERE source_field=$1", token, field.Field);
+            var existing = await Scalar(connection, transaction,
+                "SELECT target_id FROM public.import_id_map WHERE source_table='ContactKinds' AND source_id=decode(repeat('00',16),'hex') AND part=$1", token, field.Field);
             var reusable = existing ?? await Scalar(connection, transaction,
-                "SELECT CASE WHEN count(*)=1 THEN (array_agg(id))[1] END FROM public.contact_kinds WHERE lower(btrim(name))=lower($1) AND format::text=$2 AND conversion=$3 AND NOT EXISTS (SELECT 1 FROM public.import_contact_kinds mapping WHERE mapping.kind_id=contact_kinds.id)",
+                "SELECT CASE WHEN count(*)=1 THEN (array_agg(id))[1] END FROM public.contact_kinds WHERE lower(btrim(name))=lower($1) AND format::text=$2 AND conversion=$3 AND NOT EXISTS (SELECT 1 FROM public.import_id_map mapping WHERE mapping.source_table='ContactKinds' AND mapping.target_id=contact_kinds.id)",
                 token, field.Name, field.Label, ContactConversionRules.ToKey(field.Conversion));
             var id = reusable is Guid known ? known : Guid.CreateVersion7();
             if (reusable is null)
@@ -188,7 +189,8 @@ public static class ClientImport
             }
             if (existing is null)
             {
-                await Execute(connection, transaction, "INSERT INTO public.import_contact_kinds(source_field,kind_id) VALUES ($1,$2)", token, field.Field, id);
+                await Execute(connection, transaction,
+                    "INSERT INTO public.import_id_map(source_table,source_id,part,target_id) VALUES ('ContactKinds',decode(repeat('00',16),'hex'),$1,$2)", token, field.Field, id);
             }
             var format = await Scalar(connection, transaction, "SELECT format::text FROM public.contact_kinds WHERE id=$1", token, id);
             if (!Equals(format, field.Label)) throw new InvalidMigrationException("Изменён формат импортного вида контактов.");

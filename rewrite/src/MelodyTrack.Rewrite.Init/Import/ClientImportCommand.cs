@@ -17,13 +17,16 @@ public static class ClientImportCommand
             logger.LogError("Не задана строка подключения ConnectionStrings:OldDatabase.");
             return 1;
         }
+        logger.LogInformation("Импорт клиентов: проверка ключей защиты данных.");
         using var legacy = new LegacyPersonalDataReader(ReadKeys(configuration, "Import:LegacyKeys"));
         using var protector = new PersonalDataProtector(configuration["PersonalData:CurrentKeyVersion"] ?? "",
             ReadKeys(configuration, "PersonalData:Keys"));
         var settings = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Multiplexing = false, IncludeErrorDetail = false };
         settings.Options = (settings.Options + " -c default_transaction_read_only=on").Trim();
         await using var source = new NpgsqlConnection(settings.ConnectionString);
+        logger.LogInformation("Импорт клиентов: подключение к исходной базе (ConnectionStrings:OldDatabase, read-only).");
         await source.OpenAsync(token);
+        logger.LogInformation("Импорт клиентов: чтение, сверка и перенос.");
         var report = await ClientImport.RunAsync(source, target, legacy, new ClientDataProtection(protector), token);
         logger.LogInformation("Импорт клиентов: источников {SourceRows}, клиентов {ClientRows}, строк контактов {ContactRows}. Вставлено источников {SourcesInserted}, клиентов {ClientsInserted}, контактов {ContactsInserted}. Совпало источников {SourcesMatched}, клиентов {ClientsMatched}.",
             report.SourceRows, report.ClientRows, report.ContactRows, report.SourcesInserted, report.ClientsInserted, report.ContactsInserted, report.SourcesMatched, report.ClientsMatched);

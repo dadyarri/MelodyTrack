@@ -36,7 +36,7 @@ public sealed class ServiceImportTests(PostgreSqlFixture fixture) : IClassFixtur
     });
 
     [Fact]
-    public Task Run_DuplicateDatesAndNonFreeConsultationAreManualAndAtomic() => WithDatabases(async (source, target) =>
+    public Task Run_DuplicateDatesRemainManualWhileConsultationIsResolvedIndependently() => WithDatabases(async (source, target) =>
     {
         await AddService(source, "31", "Piano", null, null, false);
         await AddPrice(source, "41", "31", "2025-01-01T00:00:00Z", "100");
@@ -48,9 +48,59 @@ public sealed class ServiceImportTests(PostgreSqlFixture fixture) : IClassFixtur
 
         Assert.False(report.Complete);
         Assert.Contains(report.Issues, issue => issue.Code == "duplicate_effective_date");
-        Assert.Contains(report.Issues, issue => issue.Code == "consultation_price_requires_manual_resolution");
-        Assert.Equal(0L, await Scalar<long>(target, "SELECT count(*) FROM public.services"));
-        Assert.Equal(0L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map WHERE source_table IN ('Services','ServicePriceHistory')"));
+        Assert.Equal(1, report.ConsultationZeroPricesAdded);
+        Assert.Equal("Consultation", await Scalar<string>(target, "SELECT name FROM public.services"));
+        Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map WHERE source_table IN ('Services','ServicePriceHistory')"));
+        Assert.Equal(0L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map WHERE source_table='Services' AND source_id=decode(repeat('31',16),'hex')"));
+    });
+
+    [Fact]
+    public Task Run_PaidConsultationPreservesHistoryAndAddsOneStableZeroPrice() => WithDatabases(async (source, target) =>
+    {
+        await AddService(source, "33", "Consultation", null, null, true);
+        await AddPrice(source, "44", "33", "2025-01-01T00:00:00Z", "10");
+        await AddPrice(source, "45", "33", "2099-01-01T00:00:00Z", "20");
+        var before = await Scalar<DateTime>(target, "SELECT clock_timestamp()");
+
+        var first = await ServiceImport.RunAsync(source, target, Token);
+        var resolution = await Scalar<DateTime>(target, "SELECT consultation_zero_effective_from FROM public.service_import_provenance");
+        var replay = await ServiceImport.RunAsync(source, target, Token);
+
+        Assert.True(first.Complete);
+        Assert.True(replay.Complete);
+        Assert.Equal(3, first.PricesInserted);
+        Assert.Equal(1, first.ConsultationZeroPricesAdded);
+        Assert.Equal(0, replay.ConsultationZeroPricesAdded);
+        Assert.Equal(1, replay.ServicesMatched);
+        Assert.InRange(resolution, before, await Scalar<DateTime>(target, "SELECT clock_timestamp()"));
+        Assert.Equal(resolution, await Scalar<DateTime>(target, "SELECT consultation_zero_effective_from FROM public.service_import_provenance"));
+        Assert.Equal(3L, await Scalar<long>(target, "SELECT count(*) FROM public.service_prices"));
+        Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.service_price_import_provenance"));
+        Assert.Equal(0m, await Scalar<decimal>(target, "SELECT amount FROM public.service_prices WHERE effective_from<=clock_timestamp() ORDER BY effective_from DESC LIMIT 1"));
+        Assert.Equal(10m, await Scalar<decimal>(target, "SELECT amount FROM public.service_prices WHERE effective_from='2025-01-01T00:00:00Z'"));
+        Assert.Equal(20m, await Scalar<decimal>(target, "SELECT amount FROM public.service_prices WHERE effective_from='2099-01-01T00:00:00Z'"));
+        Assert.Equal(2L, await Scalar<long>(source, "SELECT count(*) FROM public.\"ServicePriceHistory\""));
+
+        await Execute(target, "UPDATE public.service_import_provenance SET consultation_zero_effective_from=NULL");
+        var changed = await ServiceImport.RunAsync(source, target, Token);
+        Assert.Contains(changed.Issues, issue => issue.Code == "target_service_differs");
+        Assert.Equal(3L, await Scalar<long>(target, "SELECT count(*) FROM public.service_prices"));
+        Assert.Equal(0m, await Scalar<decimal>(target, "SELECT amount FROM public.service_prices WHERE effective_from=$1", resolution));
+        Assert.True(await Scalar<bool>(target, "SELECT consultation_zero_effective_from IS NULL FROM public.service_import_provenance"));
+    });
+
+    [Fact]
+    public Task Run_FreeConsultationDoesNotAddSyntheticPrice() => WithDatabases(async (source, target) =>
+    {
+        await AddService(source, "34", "Consultation", null, null, true);
+        await AddPrice(source, "46", "34", "2025-01-01T00:00:00Z", "0");
+
+        var report = await ServiceImport.RunAsync(source, target, Token);
+
+        Assert.True(report.Complete);
+        Assert.Equal(0, report.ConsultationZeroPricesAdded);
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.service_prices"));
+        Assert.True(await Scalar<bool>(target, "SELECT consultation_zero_effective_from IS NULL FROM public.service_import_provenance"));
     });
 
     [Fact]
@@ -132,7 +182,7 @@ public sealed class ServiceImportTests(PostgreSqlFixture fixture) : IClassFixtur
             "0008_CreateStaffPermissions.sql", "0014_UnifyClientWorkState.sql", "0019_TrackContactKindUse.sql",
             "0020_TrackExpenseCategoryUse.sql", "0021_EnableExpenseCategoryImport.sql", "0023_CreateServicesCatalogue.sql",
             "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0026_AddServiceCatalogueCommands.sql",
-            "0027_EnableServiceImport.sql"
+            "0027_EnableServiceImport.sql", "0032_TrackConsultationImportResolution.sql"
         })
             await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
 

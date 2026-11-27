@@ -13,6 +13,10 @@ public closed record ModelError(string Code) : DomainError(Code)
 
 public closed record FinanceError(string Code) : DomainError(Code)
 {
+    public sealed record ClientArchived() : FinanceError("finance.client_archived");
+    public sealed record HistoryIncomplete() : FinanceError("finance.history_incomplete");
+    public sealed record ExistingDebt() : FinanceError("finance.existing_debt");
+    public sealed record PriceChanged() : FinanceError("finance.price_changed");
     public sealed record AlreadySettled() : FinanceError("finance.already_settled");
     public sealed record InconsistentSettlement() : FinanceError("finance.inconsistent_settlement");
     public sealed record NoCoverage() : FinanceError("finance.no_coverage");

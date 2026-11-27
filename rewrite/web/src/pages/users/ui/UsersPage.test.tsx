@@ -60,6 +60,7 @@ const directory = [
     role: "teacher" as const,
     isBlocked: false,
     isArchived: false,
+    participatesInScheduling: false,
     contacts: [
       {
         id: "contact-phone",
@@ -90,6 +91,7 @@ const selfDirectoryEntry = {
   role: "superuser" as const,
   isBlocked: false,
   isArchived: false,
+  participatesInScheduling: true,
   contacts: [],
 };
 

@@ -51,6 +51,9 @@ public sealed record StaffContactInput(Guid Id, Guid KindId, string? Value, stri
 public sealed record StaffProfileValues(string? FirstName, string? LastName, IReadOnlyList<StaffContactInput> Contacts,
     StaffRole? Role = null)
 {
+    /// <summary>Whether the staff account participates in scheduling and is shown on the public site.</summary>
+    public bool ParticipatesInScheduling { get; init; }
+
     /// <summary>Returns a type-only diagnostic label without exposing profile data.</summary>
     public override string ToString() => nameof(StaffProfileValues);
 }
@@ -67,6 +70,9 @@ public sealed record StaffProfileValues(string? FirstName, string? LastName, IRe
 public sealed record StaffDirectoryEntry(Guid Id, string Login, string Role, bool IsBlocked, bool IsArchived,
     string? FirstName, string? LastName, IReadOnlyList<StaffDirectoryContact> Contacts)
 {
+    /// <summary>Whether the staff account participates in scheduling and is shown on the public site.</summary>
+    public bool ParticipatesInScheduling { get; init; }
+
     /// <summary>Returns a type-only diagnostic label without exposing account data.</summary>
     public override string ToString() => nameof(StaffDirectoryEntry);
 }

@@ -21,7 +21,7 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
 
         Assert.Equal(0, first);
         Assert.Equal(0, replay);
-        Assert.Equal(6, ids.Length);
+        Assert.Equal(11, ids.Length);
         Assert.Equal(ids, await Scalar<Guid[]>(target, "SELECT ARRAY(SELECT target_id FROM public.import_id_map ORDER BY source_table,source_id,part)"));
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.client_sources"));
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.clients"));
@@ -29,7 +29,28 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.expense_categories WHERE name='Office' AND has_been_used"));
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.services WHERE name='Piano' AND duration_minutes=60 AND NOT is_archived"));
         Assert.Equal(1250.50m, await Scalar<decimal>(target, "SELECT amount FROM public.service_prices"));
+        Assert.Equal(2501m, await Scalar<decimal>(target, "SELECT amount FROM public.payments"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.payments WHERE quantity=2 AND unit_price=1250.50"));
     });
+
+    [Fact]
+    public Task Run_PaidConsultation_ResolvesServiceAndImportsLinkedPaymentIdempotently() =>
+        WithDatabases(async (configuration, target) =>
+        {
+            await using var source = new NpgsqlConnection(configuration.GetConnectionString("OldDatabase"));
+            await source.OpenAsync(Token);
+            await Execute(source, "UPDATE public.\"Services\" SET \"IsConsultation\"=true");
+
+            var first = await ImportCommand.RunAsync(configuration, target, NullLogger.Instance, Token);
+            var replay = await ImportCommand.RunAsync(configuration, target, NullLogger.Instance, Token);
+
+            Assert.Equal(0, first);
+            Assert.Equal(0, replay);
+            Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.payments"));
+            Assert.Equal(2501m, await Scalar<decimal>(target, "SELECT amount FROM public.payments"));
+            Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.service_prices"));
+            Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.service_import_provenance WHERE consultation_zero_effective_from IS NOT NULL"));
+        });
 
     [Fact]
     public Task Run_ClientBlockRequiresManualResolution_ImportsIndependentCategoriesAndReturnsPartial() =>
@@ -83,6 +104,9 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
                 "PublicName" text, "Description" text, "IsConsultation" boolean NOT NULL);
             CREATE TABLE public."ServicePriceHistory" ("Id" bytea PRIMARY KEY,
                 "ServiceId" bytea NOT NULL, "EffectiveDate" timestamptz NOT NULL, "Price" numeric NOT NULL);
+            CREATE TABLE public."Payments" ("Id" bytea PRIMARY KEY, "ClientId" bytea NOT NULL,
+                "ServiceId" bytea, "Amount" numeric NOT NULL, "Date" timestamptz NOT NULL,
+                "Description" varchar(200) NOT NULL);
             INSERT INTO public."ClientSources" VALUES (decode(repeat('11',16),'hex'),'Referral');
             INSERT INTO public."ClientContacts" ("Id","Email") VALUES (decode(repeat('21',16),'hex'),'person@example.test');
             INSERT INTO public."Clients" VALUES
@@ -93,6 +117,9 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
             INSERT INTO public."Services" VALUES (decode(repeat('61',16),'hex'),'Piano',null,'Legacy description',false);
             INSERT INTO public."ServicePriceHistory" VALUES
                 (decode(repeat('71',16),'hex'),decode(repeat('61',16),'hex'),'2025-01-01T12:00:00Z',1250.50);
+            INSERT INTO public."Payments" VALUES
+                (decode(repeat('81',16),'hex'),decode(repeat('31',16),'hex'),decode(repeat('61',16),'hex'),
+                 2501,'2026-01-02T12:00:00Z','Historical payment');
             """);
         await using var target = new NpgsqlConnection(await fixture.CreateDatabaseAsync(Token));
         await target.OpenAsync(Token);
@@ -102,9 +129,12 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
             "0008_CreateStaffPermissions.sql", "0014_UnifyClientWorkState.sql",
             "0019_TrackContactKindUse.sql", "0020_TrackExpenseCategoryUse.sql", "0021_EnableExpenseCategoryImport.sql",
             "0023_CreateServicesCatalogue.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
-            "0026_AddServiceCatalogueCommands.sql", "0027_EnableServiceImport.sql"
+            "0026_AddServiceCatalogueCommands.sql", "0027_EnableServiceImport.sql", "0029_CreatePayments.sql",
+            "0030_EnablePaymentImport.sql", "0032_TrackConsultationImportResolution.sql", "0033_UnifyPayments.sql",
+            "0034_UnifyContactKindImportMappings.sql", "0035_ClearOrphanPaymentImportMappings.sql"
         })
             await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
+        await Execute(target, "INSERT INTO public.staff_access_state(staff_id,role) VALUES ('11111111-1111-4111-8111-111111111111','superuser')");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:OldDatabase"] = sourceConnectionString,

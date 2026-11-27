@@ -43,7 +43,8 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
     internal static async Task<StaffApiHost> StartAsync(Actor.Staff actor, CancellationToken cancellationToken,
         NotesState? notes = null, ExpenseState? expenses = null, DateTimeOffset? now = null,
         IClientDirectoryStore? directory = null, IClientCardsStore? cards = null,
-        IStaffDirectoryStore? staffDirectory = null, IServicesCatalogueStore? services = null)
+        IStaffDirectoryStore? staffDirectory = null, IServicesCatalogueStore? services = null,
+        IPaymentCreationStore? payments = null, IClientPaymentsReadStore? paymentReader = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -66,6 +67,26 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         builder.Services.AddSingleton<ClientCardsService>();
         builder.Services.AddSingleton<IExpenseStore>(expenses ?? new ExpenseState());
         builder.Services.AddSingleton<ExpenseService>();
+        if (payments is not null)
+        {
+            builder.Services.AddSingleton(payments);
+            builder.Services.AddSingleton<PaymentCreationService>();
+        }
+        if (paymentReader is not null)
+        {
+            builder.Services.AddSingleton(paymentReader);
+            builder.Services.AddSingleton<ClientPaymentsReadService>();
+        }
+        if (payments is null && paymentReader is not null)
+        {
+            builder.Services.AddSingleton<IPaymentCreationStore, UnavailablePaymentCreationStore>();
+            builder.Services.AddSingleton<PaymentCreationService>();
+        }
+        if (paymentReader is null && payments is not null)
+        {
+            builder.Services.AddSingleton<IClientPaymentsReadStore, UnavailablePaymentReadStore>();
+            builder.Services.AddSingleton<ClientPaymentsReadService>();
+        }
         if (services is not null)
         {
             builder.Services.AddSingleton<IServicesCatalogueStore>(services);
@@ -96,6 +117,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         app.MapClientNotesEndpoints();
         app.MapClientCardEndpoints();
         app.MapExpensesEndpoints();
+        if (payments is not null || paymentReader is not null) app.MapPaymentsEndpoints();
         if (services is not null) app.MapServiceCatalogueEndpoints();
         app.MapStaffSessionEndpoints();
         app.MapStaffPoliciesEndpoints();
@@ -344,6 +366,33 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
             Current = change.After;
             Last = change;
             return Task.FromResult(Result.Success<ExpenseChange, ErrorList>(change));
+        }
+    }
+
+    private sealed class UnavailablePaymentCreationStore : IPaymentCreationStore
+    {
+        public Task<Result<Payment, ErrorList>> CreateAsync(PaymentCreationCommand command,
+            Func<PaymentCreationSnapshot, Result<Payment, ErrorList>> decide, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<Payment, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
+        }
+    }
+
+    private sealed class UnavailablePaymentReadStore : IClientPaymentsReadStore
+    {
+        public Task<Result<ClientPaymentsPage, ErrorList>> ReadAsync(ClientId clientId, StaffId readerId,
+            ClientPaymentsQuery query, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<ClientPaymentsPage, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
+        }
+
+        public Task<Result<PaymentOptions, ErrorList>> ReadOptionsAsync(ClientId clientId, StaffId readerId,
+            DateTimeOffset? paidAt, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<PaymentOptions, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
         }
     }
 }

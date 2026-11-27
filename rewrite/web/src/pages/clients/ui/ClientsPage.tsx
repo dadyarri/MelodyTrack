@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useBlocker } from "react-router";
 import {
   clientName,
   type DirectoryClient,
@@ -10,6 +11,15 @@ import {
 } from "@/entities/client-directory";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
+import {
+  type ClientPaymentPage,
+  ClientPaymentsPanel,
+  createClientPayment,
+  getClientFinancialHistory,
+  getClientPaymentOptions,
+  type NewPaymentCommand,
+  type PaymentOptions,
+} from "@/features/client-payments";
 import {
   acknowledgeNewClientAttempt,
   type ClientCardDraft,
@@ -213,6 +223,7 @@ function ClientDirectory() {
     states: cacheStates,
   } = useClientServerCache();
   const operationScope = useRef(new AbortController());
+  const paymentOptionsRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     const scope = new AbortController();
     operationScope.current = scope;
@@ -231,6 +242,15 @@ function ClientDirectory() {
   const [clientCardLoading, setClientCardLoading] = useState(false);
   const [clientCardError, setClientCardError] = useState<string | null>(null);
   const [cardReloadKey, setCardReloadKey] = useState(0);
+  const [paymentPage, setPaymentPage] = useState<ClientPaymentPage | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentOptions, setPaymentOptions] = useState<PaymentOptions | null>(null);
+  const [paymentOptionsLoading, setPaymentOptionsLoading] = useState(false);
+  const [paymentReload, setPaymentReload] = useState(() => new AbortController());
+  const [paymentPending, setPaymentPending] = useState(false);
+  const paymentPendingRef = useRef(false);
+  const navigationBlocker = useBlocker(paymentPending);
   const [editorMode, setEditorMode] = useState<"create" | "edit" | null>(null);
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
@@ -276,6 +296,7 @@ function ClientDirectory() {
   queryRef.current = query;
   dataRef.current = data;
   selectedIdRef.current = selected?.id ?? null;
+  paymentPendingRef.current = paymentPending;
   cardReloadKeyRef.current = cardReloadKey;
   editorModeRef.current = editorMode;
   const filterId = useId();
@@ -317,6 +338,38 @@ function ClientDirectory() {
     supportedScope &&
     permissionAllowed(staff, "clientNotesWrite", "available", ["any", "today", "currentMonth"]);
   canReadNotesRef.current = canReadNotes;
+  const canReadPayments = permissionAllowed(staff, "financeRead", "available", ["any"]);
+  const paymentRecordGrant = staff?.permissions.find(
+    (entry) => entry.permission === "paymentRecord",
+  );
+  const canRecordPayments =
+    paymentRecordGrant?.allowed === true &&
+    paymentRecordGrant.dataScope === "available" &&
+    (paymentRecordGrant.timeScope === "any" ||
+      paymentRecordGrant.timeScope === "today" ||
+      paymentRecordGrant.timeScope === "currentMonth");
+  const adminPaymentDateOnly = staff?.role === "administrator";
+
+  function updatePaymentPending(pending: boolean) {
+    paymentPendingRef.current = pending;
+    setPaymentPending(pending);
+  }
+
+  useEffect(() => {
+    if (!paymentPending) return;
+    const preventClose = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventClose);
+    return () => window.removeEventListener("beforeunload", preventClose);
+  }, [paymentPending]);
+
+  useEffect(() => {
+    if (paymentPending && navigationBlocker.state === "blocked") {
+      navigationBlocker.reset();
+    }
+  }, [paymentPending, navigationBlocker]);
 
   useEffect(() => {
     if (allowed && supportedScope && canWrite) return;
@@ -422,6 +475,39 @@ function ClientDirectory() {
       });
     return () => controller.abort();
   }, [selected?.id, allowed, supportedScope, loadCard, reload, cardReloadKey, editorMode]);
+
+  useEffect(() => {
+    const clientId = selected?.id;
+    if (!clientId || !canReadPayments) {
+      setPaymentPage(null);
+      setPaymentError(null);
+      setPaymentLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, reload.signal, paymentReload.signal]);
+    setPaymentPage(null);
+    setPaymentLoading(true);
+    setPaymentError(null);
+    void request(
+      (api, requestSignal) => getClientFinancialHistory(api, requestSignal, clientId, 3),
+      signal,
+    )
+      .then((page) => {
+        if (!signal.aborted && selectedIdRef.current === clientId) setPaymentPage(page);
+      })
+      .catch((failure: unknown) => {
+        if (signal.aborted || isAbortError(failure)) return;
+        setPaymentPage(null);
+        setPaymentError(toApiError(failure).message);
+      })
+      .finally(() => {
+        if (!signal.aborted) setPaymentLoading(false);
+      });
+    return () => controller.abort();
+  }, [selected?.id, canReadPayments, paymentReload, request, reload]);
+
+  useEffect(() => () => paymentOptionsRequest.current?.abort(), []);
 
   useEffect(() => {
     const clientId = selected?.id;
@@ -614,7 +700,9 @@ function ClientDirectory() {
               setSelected((previous) =>
                 previous
                   ? (result.items.find((client) => client.id === previous.id) ??
-                    (editorModeRef.current === "edit" ? previous : null))
+                    (paymentPendingRef.current || editorModeRef.current === "edit"
+                      ? previous
+                      : null))
                   : null,
               );
             }
@@ -1074,6 +1162,51 @@ function ClientDirectory() {
       !sameCardState(editorBase.current, clientCard),
   );
 
+  async function loadPaymentOptions(paidAt: string | null) {
+    if (!selected || !canRecordPayments) return;
+    paymentOptionsRequest.current?.abort();
+    const controller = new AbortController();
+    paymentOptionsRequest.current = controller;
+    setPaymentOptionsLoading(true);
+    setPaymentError(null);
+    try {
+      const result = await request(
+        (api, signal) => getClientPaymentOptions(api, signal, selected.id, paidAt),
+        controller.signal,
+      );
+      if (!controller.signal.aborted && selectedIdRef.current === selected.id)
+        setPaymentOptions(result);
+    } catch (failure) {
+      if (!controller.signal.aborted && !isAbortError(failure)) {
+        setPaymentOptions(null);
+        setPaymentError(toApiError(failure).message);
+      }
+    } finally {
+      if (paymentOptionsRequest.current === controller) {
+        paymentOptionsRequest.current = null;
+        setPaymentOptionsLoading(false);
+      }
+    }
+  }
+
+  async function saveClientPayment(command: NewPaymentCommand) {
+    await request(
+      (api, signal) => createClientPayment(api, signal, command),
+      operationScope.current.signal,
+    );
+    setPaymentReload((current) => {
+      current.abort();
+      return new AbortController();
+    });
+  }
+
+  function reloadPayments() {
+    setPaymentReload((current) => {
+      current.abort();
+      return new AbortController();
+    });
+  }
+
   return (
     <div
       className={`${recordStyles.page} ${styles["directory-page"]}`}
@@ -1216,7 +1349,9 @@ function ClientDirectory() {
           <PaperDrawer
             open={selected !== null && editorMode === null}
             title={selectedCard ? clientName(selectedCard) : "Клиент"}
-            onClose={() => setSelected(null)}
+            onClose={() => {
+              if (!paymentPending) setSelected(null);
+            }}
             className={styles.profileDrawer}
           >
             {clientCardError ? <ClientNotice tone="warning" title={clientCardError} /> : null}
@@ -1228,6 +1363,7 @@ function ClientDirectory() {
                       <PaperButton
                         aria-label="Изменить карточку"
                         icon={<Icon name="edit" />}
+                        disabled={paymentPending}
                         onClick={() => beginEdit(selectedCard)}
                       />
                     </PaperTooltip>
@@ -1239,6 +1375,7 @@ function ClientDirectory() {
                         aria-label="Вернуть в работу"
                         icon={<Icon name="restore" />}
                         loading={restoreBusy}
+                        disabled={paymentPending}
                         onClick={restoreSelected}
                       />
                     </PaperTooltip>
@@ -1307,6 +1444,25 @@ function ClientDirectory() {
                     <p className={styles["directory-muted"]}>Нет контактов</p>
                   )}
                 </section>
+                {canReadPayments || canRecordPayments ? (
+                  <ClientPaymentsPanel
+                    key={selectedCard.id}
+                    clientId={selectedCard.id}
+                    clientArchived={selectedCard.isArchived}
+                    canRead={canReadPayments}
+                    canRecord={canRecordPayments}
+                    adminTodayOnly={adminPaymentDateOnly}
+                    options={paymentOptions}
+                    optionsLoading={paymentOptionsLoading}
+                    page={paymentPage}
+                    loading={canReadPayments && paymentLoading}
+                    error={paymentError}
+                    onLoadOptions={(paidAt) => void loadPaymentOptions(paidAt)}
+                    onReload={reloadPayments}
+                    onCreate={saveClientPayment}
+                    onPendingChange={updatePaymentPending}
+                  />
+                ) : null}
                 {canReadNotes && notesForClient === selectedCard.id ? (
                   <ClientNotesSection
                     key={`${selectedCard.id}-${notesResetKey}`}

@@ -4,13 +4,13 @@
 // @ts-ignore
 import { type AdditionalDataHolder, type ApiError, type DateOnly, type Guid, type Parsable, type ParseNode, type SerializationWriter } from '@microsoft/kiota-abstractions';
 
-export interface ClientArchiveRequest extends AdditionalDataHolder, Parsable {
+export interface ClientArchiveRequest extends Parsable {
     /**
      * The commandId property
      */
     commandId?: Guid | null | undefined;
 }
-export interface ClientCard extends AdditionalDataHolder, Parsable {
+export interface ClientCard extends Parsable {
     /**
      * The birthdate property
      */
@@ -52,7 +52,7 @@ export interface ClientCard extends AdditionalDataHolder, Parsable {
      */
     sourceName?: string | null | undefined;
 }
-export interface ClientCardContact extends AdditionalDataHolder, Parsable {
+export interface ClientCardContact extends Parsable {
     /**
      * The comment property
      */
@@ -90,7 +90,7 @@ export interface ClientCardContact extends AdditionalDataHolder, Parsable {
      */
     value?: string | null | undefined;
 }
-export interface ClientCardContactRequest extends AdditionalDataHolder, Parsable {
+export interface ClientCardContactRequest extends Parsable {
     /**
      * The comment property
      */
@@ -112,7 +112,7 @@ export interface ClientCardContactRequest extends AdditionalDataHolder, Parsable
      */
     value?: string | null | undefined;
 }
-export interface ClientCardCreateRequest extends AdditionalDataHolder, Parsable {
+export interface ClientCardCreateRequest extends Parsable {
     /**
      * The birthdate property
      */
@@ -146,7 +146,7 @@ export interface ClientCardCreateRequest extends AdditionalDataHolder, Parsable 
      */
     sourceId?: Guid | null | undefined;
 }
-export interface ClientCardCreateResponse extends AdditionalDataHolder, Parsable {
+export interface ClientCardCreateResponse extends Parsable {
     /**
      * The client property
      */
@@ -156,7 +156,7 @@ export interface ClientCardCreateResponse extends AdditionalDataHolder, Parsable
      */
     hasDuplicateContacts?: boolean | null | undefined;
 }
-export interface ClientCardUpdateRequest extends AdditionalDataHolder, Parsable {
+export interface ClientCardUpdateRequest extends Parsable {
     /**
      * The birthdate property
      */
@@ -190,13 +190,13 @@ export interface ClientCardUpdateRequest extends AdditionalDataHolder, Parsable 
      */
     sourceId?: Guid | null | undefined;
 }
-export interface ClientCardUpdateResponse extends AdditionalDataHolder, Parsable {
+export interface ClientCardUpdateResponse extends Parsable {
     /**
      * The hasDuplicateContacts property
      */
     hasDuplicateContacts?: boolean | null | undefined;
 }
-export interface ClientCardValuesRequest extends AdditionalDataHolder, Parsable {
+export interface ClientCardValuesRequest extends Parsable {
     /**
      * The birthdate property
      */
@@ -222,7 +222,7 @@ export interface ClientCardValuesRequest extends AdditionalDataHolder, Parsable 
      */
     sourceId?: Guid | null | undefined;
 }
-export interface ClientDirectoryContact extends AdditionalDataHolder, Parsable {
+export interface ClientDirectoryContact extends Parsable {
     /**
      * The comment property
      */
@@ -260,7 +260,7 @@ export interface ClientDirectoryContact extends AdditionalDataHolder, Parsable {
      */
     value?: string | null | undefined;
 }
-export interface ClientDirectoryContactKind extends AdditionalDataHolder, Parsable {
+export interface ClientDirectoryContactKind extends Parsable {
     /**
      * The conversion property
      */
@@ -286,7 +286,7 @@ export interface ClientDirectoryContactKind extends AdditionalDataHolder, Parsab
      */
     name?: string | null | undefined;
 }
-export interface ClientDirectoryEntry extends AdditionalDataHolder, Parsable {
+export interface ClientDirectoryEntry extends Parsable {
     /**
      * The birthdate property
      */
@@ -328,7 +328,7 @@ export interface ClientDirectoryEntry extends AdditionalDataHolder, Parsable {
      */
     sourceName?: string | null | undefined;
 }
-export interface ClientDirectoryOptions extends AdditionalDataHolder, Parsable {
+export interface ClientDirectoryOptions extends Parsable {
     /**
      * The contactKinds property
      */
@@ -338,7 +338,7 @@ export interface ClientDirectoryOptions extends AdditionalDataHolder, Parsable {
      */
     sources?: ClientDirectorySource[] | null | undefined;
 }
-export interface ClientDirectoryPage extends AdditionalDataHolder, Parsable {
+export interface ClientDirectoryPage extends Parsable {
     /**
      * The items property
      */
@@ -360,7 +360,7 @@ export interface ClientDirectoryPage extends AdditionalDataHolder, Parsable {
      */
     totalPages?: number | null | undefined;
 }
-export interface ClientDirectorySource extends AdditionalDataHolder, Parsable {
+export interface ClientDirectorySource extends Parsable {
     /**
      * The id property
      */
@@ -370,31 +370,31 @@ export interface ClientDirectorySource extends AdditionalDataHolder, Parsable {
      */
     name?: string | null | undefined;
 }
-export interface ClientLinkCommand extends AdditionalDataHolder, Parsable {
+export interface ClientLinkCommand extends Parsable {
     /**
      * The commandId property
      */
     commandId?: Guid | null | undefined;
 }
-export interface ClientLinkSecret extends AdditionalDataHolder, Parsable {
+export interface ClientLinkSecret extends Parsable {
     /**
      * The secret property
      */
     secret?: string | null | undefined;
 }
-export interface ClientNotesCurrentResponse extends AdditionalDataHolder, Parsable {
+export interface ClientNotesCurrentResponse extends Parsable {
     /**
      * The notes property
      */
     notes?: string | null | undefined;
 }
-export interface ClientNotesExpectedState extends AdditionalDataHolder, Parsable {
+export interface ClientNotesExpectedState extends Parsable {
     /**
      * The notes property
      */
     notes?: string | null | undefined;
 }
-export interface ClientNotesHistoryEntry extends AdditionalDataHolder, Parsable {
+export interface ClientNotesHistoryEntry extends Parsable {
     /**
      * The after property
      */
@@ -416,13 +416,13 @@ export interface ClientNotesHistoryEntry extends AdditionalDataHolder, Parsable 
      */
     id?: Guid | null | undefined;
 }
-export interface ClientNotesHistoryResponse extends AdditionalDataHolder, Parsable {
+export interface ClientNotesHistoryResponse extends Parsable {
     /**
      * The items property
      */
     items?: ClientNotesHistoryEntry[] | null | undefined;
 }
-export interface ClientNotesPutRequest extends AdditionalDataHolder, Parsable {
+export interface ClientNotesPutRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -436,7 +436,71 @@ export interface ClientNotesPutRequest extends AdditionalDataHolder, Parsable {
      */
     notes?: string | null | undefined;
 }
-export interface ClientSourceEntry extends AdditionalDataHolder, Parsable {
+export interface ClientPaymentEntry extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The paidAt property
+     */
+    paidAt?: Date | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
+export interface ClientPaymentsPage extends Parsable {
+    /**
+     * The historyIsComplete property
+     */
+    historyIsComplete?: boolean | null | undefined;
+    /**
+     * The items property
+     */
+    items?: ClientPaymentEntry[] | null | undefined;
+    /**
+     * The page property
+     */
+    page?: number | null | undefined;
+    /**
+     * The pageSize property
+     */
+    pageSize?: number | null | undefined;
+    /**
+     * The totalCount property
+     */
+    totalCount?: number | null | undefined;
+    /**
+     * The totalPages property
+     */
+    totalPages?: number | null | undefined;
+}
+export interface ClientSourceEntry extends Parsable {
     /**
      * The id property
      */
@@ -450,7 +514,7 @@ export interface ClientSourceEntry extends AdditionalDataHolder, Parsable {
      */
     name?: string | null | undefined;
 }
-export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
+export interface ContactKindEntry extends Parsable {
     /**
      * The conversion property
      */
@@ -480,7 +544,7 @@ export interface ContactKindEntry extends AdditionalDataHolder, Parsable {
      */
     name?: string | null | undefined;
 }
-export interface ContactKindExpectedState extends AdditionalDataHolder, Parsable {
+export interface ContactKindExpectedState extends Parsable {
     /**
      * The conversion property
      */
@@ -502,7 +566,7 @@ export interface ContactKindExpectedState extends AdditionalDataHolder, Parsable
      */
     name?: string | null | undefined;
 }
-export interface ContactKindStateRequest extends AdditionalDataHolder, Parsable {
+export interface ContactKindStateRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -713,13 +777,31 @@ export function createClientNotesPutRequestFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientPaymentEntry}
+ */
+// @ts-ignore
+export function createClientPaymentEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientPaymentEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientPaymentsPage}
+ */
+// @ts-ignore
+export function createClientPaymentsPageFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientPaymentsPage;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ClientSourceEntry}
  */
 // @ts-ignore
 export function createClientSourceEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoClientSourceEntry;
 }
-export interface CreateClientSourceRequest extends AdditionalDataHolder, Parsable {
+export interface CreateClientSourceRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -751,7 +833,7 @@ export function createContactKindEntryFromDiscriminatorValue(parseNode: ParseNod
 export function createContactKindExpectedStateFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoContactKindExpectedState;
 }
-export interface CreateContactKindRequest extends AdditionalDataHolder, Parsable {
+export interface CreateContactKindRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -807,11 +889,29 @@ export function createCreateContactKindRequestFromDiscriminatorValue(parseNode: 
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreatedPaymentResponse}
+ */
+// @ts-ignore
+export function createCreatedPaymentResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreatedPaymentResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CreateExpenseCategoryRequest}
  */
 // @ts-ignore
 export function createCreateExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCreateExpenseCategoryRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreatePaymentRequest}
+ */
+// @ts-ignore
+export function createCreatePaymentRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreatePaymentRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -867,6 +967,40 @@ export function createDeleteContactKindRequestFromDiscriminatorValue(parseNode: 
 export function createDeleteExpenseCategoryRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoDeleteExpenseCategoryRequest;
 }
+export interface CreatedPaymentResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The paidAt property
+     */
+    paidAt?: Date | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
@@ -876,7 +1010,7 @@ export function createDeleteExpenseCategoryRequestFromDiscriminatorValue(parseNo
 export function createExpenseCategoryEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoExpenseCategoryEntry;
 }
-export interface CreateExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+export interface CreateExpenseCategoryRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -898,6 +1032,50 @@ export interface CreateExpenseCategoryRequest extends AdditionalDataHolder, Pars
 // @ts-ignore
 export function createJsonElementFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoJsonElement;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentOption}
+ */
+// @ts-ignore
+export function createPaymentOptionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentOption;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PaymentOptions}
+ */
+// @ts-ignore
+export function createPaymentOptionsFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPaymentOptions;
+}
+export interface CreatePaymentRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The expectedUnitPrice property
+     */
+    expectedUnitPrice?: number | null | undefined;
+    /**
+     * The paidAt property
+     */
+    paidAt?: Date | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -989,7 +1167,7 @@ export function createServiceCatalogueEntryFromDiscriminatorValue(parseNode: Par
 export function createServicePriceEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoServicePriceEntry;
 }
-export interface CreateServiceRequest extends AdditionalDataHolder, Parsable {
+export interface CreateServiceRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -1208,7 +1386,7 @@ export function createUpdateExpenseCategoryRequestFromDiscriminatorValue(parseNo
 export function createUpdateServiceRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoUpdateServiceRequest;
 }
-export interface CurrentReleaseResponse extends AdditionalDataHolder, Parsable {
+export interface CurrentReleaseResponse extends Parsable {
     /**
      * The codename property
      */
@@ -1222,7 +1400,7 @@ export interface CurrentReleaseResponse extends AdditionalDataHolder, Parsable {
      */
     version?: string | null | undefined;
 }
-export interface CurrentStaffResponse extends AdditionalDataHolder, Parsable {
+export interface CurrentStaffResponse extends Parsable {
     /**
      * The firstName property
      */
@@ -1244,7 +1422,7 @@ export interface CurrentStaffResponse extends AdditionalDataHolder, Parsable {
      */
     staffId?: Guid | null | undefined;
 }
-export interface DeleteClientSourceRequest extends AdditionalDataHolder, Parsable {
+export interface DeleteClientSourceRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -1254,7 +1432,7 @@ export interface DeleteClientSourceRequest extends AdditionalDataHolder, Parsabl
      */
     expectedName?: string | null | undefined;
 }
-export interface DeleteContactKindRequest extends AdditionalDataHolder, Parsable {
+export interface DeleteContactKindRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -1264,7 +1442,7 @@ export interface DeleteContactKindRequest extends AdditionalDataHolder, Parsable
      */
     expectedState?: ContactKindExpectedState | null | undefined;
 }
-export interface DeleteExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+export interface DeleteExpenseCategoryRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -1593,6 +1771,41 @@ export function deserializeIntoClientNotesPutRequest(clientNotesPutRequest: Part
 }
 /**
  * The deserialization information for the current model
+ * @param ClientPaymentEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientPaymentEntry(clientPaymentEntry: Partial<ClientPaymentEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { clientPaymentEntry.amount = n.getNumberValue(); },
+        "clientId": n => { clientPaymentEntry.clientId = n.getGuidValue(); },
+        "comment": n => { clientPaymentEntry.comment = n.getStringValue(); },
+        "id": n => { clientPaymentEntry.id = n.getGuidValue(); },
+        "paidAt": n => { clientPaymentEntry.paidAt = n.getDateValue(); },
+        "quantity": n => { clientPaymentEntry.quantity = n.getNumberValue(); },
+        "serviceId": n => { clientPaymentEntry.serviceId = n.getGuidValue(); },
+        "serviceName": n => { clientPaymentEntry.serviceName = n.getStringValue(); },
+        "unitPrice": n => { clientPaymentEntry.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ClientPaymentsPage The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientPaymentsPage(clientPaymentsPage: Partial<ClientPaymentsPage> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "historyIsComplete": n => { clientPaymentsPage.historyIsComplete = n.getBooleanValue(); },
+        "items": n => { clientPaymentsPage.items = n.getCollectionOfObjectValues<ClientPaymentEntry>(createClientPaymentEntryFromDiscriminatorValue); },
+        "page": n => { clientPaymentsPage.page = n.getNumberValue(); },
+        "pageSize": n => { clientPaymentsPage.pageSize = n.getNumberValue(); },
+        "totalCount": n => { clientPaymentsPage.totalCount = n.getNumberValue(); },
+        "totalPages": n => { clientPaymentsPage.totalPages = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ClientSourceEntry The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1679,6 +1892,24 @@ export function deserializeIntoCreateContactKindRequest(createContactKindRequest
 }
 /**
  * The deserialization information for the current model
+ * @param CreatedPaymentResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreatedPaymentResponse(createdPaymentResponse: Partial<CreatedPaymentResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { createdPaymentResponse.amount = n.getNumberValue(); },
+        "clientId": n => { createdPaymentResponse.clientId = n.getGuidValue(); },
+        "comment": n => { createdPaymentResponse.comment = n.getStringValue(); },
+        "id": n => { createdPaymentResponse.id = n.getGuidValue(); },
+        "paidAt": n => { createdPaymentResponse.paidAt = n.getDateValue(); },
+        "quantity": n => { createdPaymentResponse.quantity = n.getNumberValue(); },
+        "serviceId": n => { createdPaymentResponse.serviceId = n.getGuidValue(); },
+        "unitPrice": n => { createdPaymentResponse.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CreateExpenseCategoryRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1688,6 +1919,22 @@ export function deserializeIntoCreateExpenseCategoryRequest(createExpenseCategor
         "commandId": n => { createExpenseCategoryRequest.commandId = n.getGuidValue(); },
         "id": n => { createExpenseCategoryRequest.id = n.getGuidValue(); },
         "name": n => { createExpenseCategoryRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreatePaymentRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreatePaymentRequest(createPaymentRequest: Partial<CreatePaymentRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createPaymentRequest.commandId = n.getGuidValue(); },
+        "comment": n => { createPaymentRequest.comment = n.getStringValue(); },
+        "expectedUnitPrice": n => { createPaymentRequest.expectedUnitPrice = n.getNumberValue(); },
+        "paidAt": n => { createPaymentRequest.paidAt = n.getDateValue(); },
+        "quantity": n => { createPaymentRequest.quantity = n.getNumberValue(); },
+        "serviceId": n => { createPaymentRequest.serviceId = n.getGuidValue(); },
     }
 }
 /**
@@ -1796,6 +2043,31 @@ export function deserializeIntoJsonElement(jsonElement: Partial<JsonElement> | u
 }
 /**
  * The deserialization information for the current model
+ * @param PaymentOption The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentOption(paymentOption: Partial<PaymentOption> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "id": n => { paymentOption.id = n.getGuidValue(); },
+        "name": n => { paymentOption.name = n.getStringValue(); },
+        "unitPrice": n => { paymentOption.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param PaymentOptions The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPaymentOptions(paymentOptions: Partial<PaymentOptions> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "paidAt": n => { paymentOptions.paidAt = n.getDateValue(); },
+        "services": n => { paymentOptions.services = n.getCollectionOfObjectValues<PaymentOption>(createPaymentOptionFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ProblemDetails The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1835,6 +2107,7 @@ export function deserializeIntoProfileRequest(profileRequest: Partial<ProfileReq
         "contacts": n => { profileRequest.contacts = n.getCollectionOfObjectValues<ProfileContactRequest>(createProfileContactRequestFromDiscriminatorValue); },
         "firstName": n => { profileRequest.firstName = n.getStringValue(); },
         "lastName": n => { profileRequest.lastName = n.getStringValue(); },
+        "participatesInScheduling": n => { profileRequest.participatesInScheduling = n.getBooleanValue() ?? false; },
         "role": n => { profileRequest.role = n.getStringValue(); },
     }
 }
@@ -2007,6 +2280,7 @@ export function deserializeIntoStaffDirectoryEntry(staffDirectoryEntry: Partial<
         "isBlocked": n => { staffDirectoryEntry.isBlocked = n.getBooleanValue(); },
         "lastName": n => { staffDirectoryEntry.lastName = n.getStringValue(); },
         "login": n => { staffDirectoryEntry.login = n.getStringValue(); },
+        "participatesInScheduling": n => { staffDirectoryEntry.participatesInScheduling = n.getBooleanValue(); },
         "role": n => { staffDirectoryEntry.role = n.getStringValue(); },
     }
 }
@@ -2224,7 +2498,7 @@ export function deserializeIntoUpdateServiceRequest(updateServiceRequest: Partia
         "publicName": n => { updateServiceRequest.publicName = n.getStringValue(); },
     }
 }
-export interface ExpenseCategoryEntry extends AdditionalDataHolder, Parsable {
+export interface ExpenseCategoryEntry extends Parsable {
     /**
      * The id property
      */
@@ -2240,7 +2514,31 @@ export interface ExpenseCategoryEntry extends AdditionalDataHolder, Parsable {
 }
 export interface JsonElement extends AdditionalDataHolder, Parsable {
 }
-export interface ProblemDetails extends AdditionalDataHolder, ApiError, Parsable {
+export interface PaymentOption extends Parsable {
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
+export interface PaymentOptions extends Parsable {
+    /**
+     * The paidAt property
+     */
+    paidAt?: Date | null | undefined;
+    /**
+     * The services property
+     */
+    services?: PaymentOption[] | null | undefined;
+}
+export interface ProblemDetails extends ApiError, Parsable {
     /**
      * The detail property
      */
@@ -2262,7 +2560,7 @@ export interface ProblemDetails extends AdditionalDataHolder, ApiError, Parsable
      */
     type?: string | null | undefined;
 }
-export interface ProfileContactRequest extends AdditionalDataHolder, Parsable {
+export interface ProfileContactRequest extends Parsable {
     /**
      * The comment property
      */
@@ -2284,7 +2582,7 @@ export interface ProfileContactRequest extends AdditionalDataHolder, Parsable {
      */
     value?: string | null | undefined;
 }
-export interface ProfileRequest extends AdditionalDataHolder, Parsable {
+export interface ProfileRequest extends Parsable {
     /**
      * The contacts property
      */
@@ -2298,11 +2596,15 @@ export interface ProfileRequest extends AdditionalDataHolder, Parsable {
      */
     lastName?: string | null | undefined;
     /**
+     * The participatesInScheduling property
+     */
+    participatesInScheduling?: boolean | null | undefined;
+    /**
      * The role property
      */
     role?: string | null | undefined;
 }
-export interface ReleaseChanges extends AdditionalDataHolder, Parsable {
+export interface ReleaseChanges extends Parsable {
     /**
      * The fixed property
      */
@@ -2320,7 +2622,7 @@ export interface ReleaseChanges extends AdditionalDataHolder, Parsable {
      */
     security?: string[] | null | undefined;
 }
-export interface ReleaseResponse extends AdditionalDataHolder, Parsable {
+export interface ReleaseResponse extends Parsable {
     /**
      * The changes property
      */
@@ -2346,7 +2648,7 @@ export interface ReleaseResponse extends AdditionalDataHolder, Parsable {
      */
     version?: string | null | undefined;
 }
-export interface ReleasesResponse extends AdditionalDataHolder, Parsable {
+export interface ReleasesResponse extends Parsable {
     /**
      * The currentVersion property
      */
@@ -2376,7 +2678,7 @@ export interface ReleasesResponse extends AdditionalDataHolder, Parsable {
      */
     totalPages?: number | null | undefined;
 }
-export interface ScheduleServicePriceRequest extends AdditionalDataHolder, Parsable {
+export interface ScheduleServicePriceRequest extends Parsable {
     /**
      * The amount property
      */
@@ -2404,7 +2706,6 @@ export interface ScheduleServicePriceRequest extends AdditionalDataHolder, Parsa
 export function serializeClientArchiveRequest(writer: SerializationWriter, clientArchiveRequest: Partial<ClientArchiveRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientArchiveRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", clientArchiveRequest.commandId);
-    writer.writeAdditionalData(clientArchiveRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2425,7 +2726,6 @@ export function serializeClientCard(writer: SerializationWriter, clientCard: Par
     writer.writeStringValue("middleName", clientCard.middleName);
     writer.writeGuidValue("sourceId", clientCard.sourceId);
     writer.writeStringValue("sourceName", clientCard.sourceName);
-    writer.writeAdditionalData(clientCard.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2445,7 +2745,6 @@ export function serializeClientCardContact(writer: SerializationWriter, clientCa
     writer.writeGuidValue("kindId", clientCardContact.kindId);
     writer.writeStringValue("kindName", clientCardContact.kindName);
     writer.writeStringValue("value", clientCardContact.value);
-    writer.writeAdditionalData(clientCardContact.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2461,7 +2760,6 @@ export function serializeClientCardContactRequest(writer: SerializationWriter, c
     writer.writeBooleanValue("isPrimary", clientCardContactRequest.isPrimary);
     writer.writeGuidValue("kindId", clientCardContactRequest.kindId);
     writer.writeStringValue("value", clientCardContactRequest.value);
-    writer.writeAdditionalData(clientCardContactRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2480,7 +2778,6 @@ export function serializeClientCardCreateRequest(writer: SerializationWriter, cl
     writer.writeStringValue("lastName", clientCardCreateRequest.lastName);
     writer.writeStringValue("middleName", clientCardCreateRequest.middleName);
     writer.writeGuidValue("sourceId", clientCardCreateRequest.sourceId);
-    writer.writeAdditionalData(clientCardCreateRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2493,7 +2790,6 @@ export function serializeClientCardCreateResponse(writer: SerializationWriter, c
     if (!clientCardCreateResponse || isSerializingDerivedType) { return; }
     writer.writeObjectValue<ClientCard>("client", clientCardCreateResponse.client, serializeClientCard);
     writer.writeBooleanValue("hasDuplicateContacts", clientCardCreateResponse.hasDuplicateContacts);
-    writer.writeAdditionalData(clientCardCreateResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2512,7 +2808,6 @@ export function serializeClientCardUpdateRequest(writer: SerializationWriter, cl
     writer.writeStringValue("lastName", clientCardUpdateRequest.lastName);
     writer.writeStringValue("middleName", clientCardUpdateRequest.middleName);
     writer.writeGuidValue("sourceId", clientCardUpdateRequest.sourceId);
-    writer.writeAdditionalData(clientCardUpdateRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2524,7 +2819,6 @@ export function serializeClientCardUpdateRequest(writer: SerializationWriter, cl
 export function serializeClientCardUpdateResponse(writer: SerializationWriter, clientCardUpdateResponse: Partial<ClientCardUpdateResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientCardUpdateResponse || isSerializingDerivedType) { return; }
     writer.writeBooleanValue("hasDuplicateContacts", clientCardUpdateResponse.hasDuplicateContacts);
-    writer.writeAdditionalData(clientCardUpdateResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2541,7 +2835,6 @@ export function serializeClientCardValuesRequest(writer: SerializationWriter, cl
     writer.writeStringValue("lastName", clientCardValuesRequest.lastName);
     writer.writeStringValue("middleName", clientCardValuesRequest.middleName);
     writer.writeGuidValue("sourceId", clientCardValuesRequest.sourceId);
-    writer.writeAdditionalData(clientCardValuesRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2561,7 +2854,6 @@ export function serializeClientDirectoryContact(writer: SerializationWriter, cli
     writer.writeGuidValue("kindId", clientDirectoryContact.kindId);
     writer.writeStringValue("kindName", clientDirectoryContact.kindName);
     writer.writeStringValue("value", clientDirectoryContact.value);
-    writer.writeAdditionalData(clientDirectoryContact.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2578,7 +2870,6 @@ export function serializeClientDirectoryContactKind(writer: SerializationWriter,
     writer.writeGuidValue("id", clientDirectoryContactKind.id);
     writer.writeBooleanValue("isArchived", clientDirectoryContactKind.isArchived);
     writer.writeStringValue("name", clientDirectoryContactKind.name);
-    writer.writeAdditionalData(clientDirectoryContactKind.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2599,7 +2890,6 @@ export function serializeClientDirectoryEntry(writer: SerializationWriter, clien
     writer.writeStringValue("middleName", clientDirectoryEntry.middleName);
     writer.writeGuidValue("sourceId", clientDirectoryEntry.sourceId);
     writer.writeStringValue("sourceName", clientDirectoryEntry.sourceName);
-    writer.writeAdditionalData(clientDirectoryEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2612,7 +2902,6 @@ export function serializeClientDirectoryOptions(writer: SerializationWriter, cli
     if (!clientDirectoryOptions || isSerializingDerivedType) { return; }
     writer.writeCollectionOfObjectValues<ClientDirectoryContactKind>("contactKinds", clientDirectoryOptions.contactKinds, serializeClientDirectoryContactKind);
     writer.writeCollectionOfObjectValues<ClientDirectorySource>("sources", clientDirectoryOptions.sources, serializeClientDirectorySource);
-    writer.writeAdditionalData(clientDirectoryOptions.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2628,7 +2917,6 @@ export function serializeClientDirectoryPage(writer: SerializationWriter, client
     writer.writeNumberValue("pageSize", clientDirectoryPage.pageSize);
     writer.writeNumberValue("totalCount", clientDirectoryPage.totalCount);
     writer.writeNumberValue("totalPages", clientDirectoryPage.totalPages);
-    writer.writeAdditionalData(clientDirectoryPage.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2641,7 +2929,6 @@ export function serializeClientDirectorySource(writer: SerializationWriter, clie
     if (!clientDirectorySource || isSerializingDerivedType) { return; }
     writer.writeGuidValue("id", clientDirectorySource.id);
     writer.writeStringValue("name", clientDirectorySource.name);
-    writer.writeAdditionalData(clientDirectorySource.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2653,7 +2940,6 @@ export function serializeClientDirectorySource(writer: SerializationWriter, clie
 export function serializeClientLinkCommand(writer: SerializationWriter, clientLinkCommand: Partial<ClientLinkCommand> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientLinkCommand || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", clientLinkCommand.commandId);
-    writer.writeAdditionalData(clientLinkCommand.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2665,7 +2951,6 @@ export function serializeClientLinkCommand(writer: SerializationWriter, clientLi
 export function serializeClientLinkSecret(writer: SerializationWriter, clientLinkSecret: Partial<ClientLinkSecret> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientLinkSecret || isSerializingDerivedType) { return; }
     writer.writeStringValue("secret", clientLinkSecret.secret);
-    writer.writeAdditionalData(clientLinkSecret.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2677,7 +2962,6 @@ export function serializeClientLinkSecret(writer: SerializationWriter, clientLin
 export function serializeClientNotesCurrentResponse(writer: SerializationWriter, clientNotesCurrentResponse: Partial<ClientNotesCurrentResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientNotesCurrentResponse || isSerializingDerivedType) { return; }
     writer.writeStringValue("notes", clientNotesCurrentResponse.notes);
-    writer.writeAdditionalData(clientNotesCurrentResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2689,7 +2973,6 @@ export function serializeClientNotesCurrentResponse(writer: SerializationWriter,
 export function serializeClientNotesExpectedState(writer: SerializationWriter, clientNotesExpectedState: Partial<ClientNotesExpectedState> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientNotesExpectedState || isSerializingDerivedType) { return; }
     writer.writeStringValue("notes", clientNotesExpectedState.notes);
-    writer.writeAdditionalData(clientNotesExpectedState.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2705,7 +2988,6 @@ export function serializeClientNotesHistoryEntry(writer: SerializationWriter, cl
     writer.writeStringValue("before", clientNotesHistoryEntry.before);
     writer.writeDateValue("changedAt", clientNotesHistoryEntry.changedAt);
     writer.writeGuidValue("id", clientNotesHistoryEntry.id);
-    writer.writeAdditionalData(clientNotesHistoryEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2717,7 +2999,6 @@ export function serializeClientNotesHistoryEntry(writer: SerializationWriter, cl
 export function serializeClientNotesHistoryResponse(writer: SerializationWriter, clientNotesHistoryResponse: Partial<ClientNotesHistoryResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientNotesHistoryResponse || isSerializingDerivedType) { return; }
     writer.writeCollectionOfObjectValues<ClientNotesHistoryEntry>("items", clientNotesHistoryResponse.items, serializeClientNotesHistoryEntry);
-    writer.writeAdditionalData(clientNotesHistoryResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2731,7 +3012,41 @@ export function serializeClientNotesPutRequest(writer: SerializationWriter, clie
     writer.writeGuidValue("commandId", clientNotesPutRequest.commandId);
     writer.writeObjectValue<ClientNotesExpectedState>("expectedState", clientNotesPutRequest.expectedState, serializeClientNotesExpectedState);
     writer.writeStringValue("notes", clientNotesPutRequest.notes);
-    writer.writeAdditionalData(clientNotesPutRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ClientPaymentEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientPaymentEntry(writer: SerializationWriter, clientPaymentEntry: Partial<ClientPaymentEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientPaymentEntry || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", clientPaymentEntry.amount);
+    writer.writeGuidValue("clientId", clientPaymentEntry.clientId);
+    writer.writeStringValue("comment", clientPaymentEntry.comment);
+    writer.writeGuidValue("id", clientPaymentEntry.id);
+    writer.writeDateValue("paidAt", clientPaymentEntry.paidAt);
+    writer.writeNumberValue("quantity", clientPaymentEntry.quantity);
+    writer.writeGuidValue("serviceId", clientPaymentEntry.serviceId);
+    writer.writeStringValue("serviceName", clientPaymentEntry.serviceName);
+    writer.writeNumberValue("unitPrice", clientPaymentEntry.unitPrice);
+}
+/**
+ * Serializes information the current object
+ * @param ClientPaymentsPage The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientPaymentsPage(writer: SerializationWriter, clientPaymentsPage: Partial<ClientPaymentsPage> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientPaymentsPage || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("historyIsComplete", clientPaymentsPage.historyIsComplete);
+    writer.writeCollectionOfObjectValues<ClientPaymentEntry>("items", clientPaymentsPage.items, serializeClientPaymentEntry);
+    writer.writeNumberValue("page", clientPaymentsPage.page);
+    writer.writeNumberValue("pageSize", clientPaymentsPage.pageSize);
+    writer.writeNumberValue("totalCount", clientPaymentsPage.totalCount);
+    writer.writeNumberValue("totalPages", clientPaymentsPage.totalPages);
 }
 /**
  * Serializes information the current object
@@ -2745,7 +3060,6 @@ export function serializeClientSourceEntry(writer: SerializationWriter, clientSo
     writer.writeGuidValue("id", clientSourceEntry.id);
     writer.writeBooleanValue("isUsed", clientSourceEntry.isUsed);
     writer.writeStringValue("name", clientSourceEntry.name);
-    writer.writeAdditionalData(clientSourceEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2763,7 +3077,6 @@ export function serializeContactKindEntry(writer: SerializationWriter, contactKi
     writer.writeGuidValue("id", contactKindEntry.id);
     writer.writeBooleanValue("isArchived", contactKindEntry.isArchived);
     writer.writeStringValue("name", contactKindEntry.name);
-    writer.writeAdditionalData(contactKindEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2779,7 +3092,6 @@ export function serializeContactKindExpectedState(writer: SerializationWriter, c
     writer.writeStringValue("icon", contactKindExpectedState.icon);
     writer.writeBooleanValue("isArchived", contactKindExpectedState.isArchived);
     writer.writeStringValue("name", contactKindExpectedState.name);
-    writer.writeAdditionalData(contactKindExpectedState.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2792,7 +3104,6 @@ export function serializeContactKindStateRequest(writer: SerializationWriter, co
     if (!contactKindStateRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", contactKindStateRequest.commandId);
     writer.writeBooleanValue("expectedIsArchived", contactKindStateRequest.expectedIsArchived);
-    writer.writeAdditionalData(contactKindStateRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2806,7 +3117,6 @@ export function serializeCreateClientSourceRequest(writer: SerializationWriter, 
     writer.writeGuidValue("commandId", createClientSourceRequest.commandId);
     writer.writeGuidValue("id", createClientSourceRequest.id);
     writer.writeStringValue("name", createClientSourceRequest.name);
-    writer.writeAdditionalData(createClientSourceRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2823,7 +3133,24 @@ export function serializeCreateContactKindRequest(writer: SerializationWriter, c
     writer.writeStringValue("icon", createContactKindRequest.icon);
     writer.writeGuidValue("id", createContactKindRequest.id);
     writer.writeStringValue("name", createContactKindRequest.name);
-    writer.writeAdditionalData(createContactKindRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CreatedPaymentResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreatedPaymentResponse(writer: SerializationWriter, createdPaymentResponse: Partial<CreatedPaymentResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createdPaymentResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", createdPaymentResponse.amount);
+    writer.writeGuidValue("clientId", createdPaymentResponse.clientId);
+    writer.writeStringValue("comment", createdPaymentResponse.comment);
+    writer.writeGuidValue("id", createdPaymentResponse.id);
+    writer.writeDateValue("paidAt", createdPaymentResponse.paidAt);
+    writer.writeNumberValue("quantity", createdPaymentResponse.quantity);
+    writer.writeGuidValue("serviceId", createdPaymentResponse.serviceId);
+    writer.writeNumberValue("unitPrice", createdPaymentResponse.unitPrice);
 }
 /**
  * Serializes information the current object
@@ -2837,7 +3164,22 @@ export function serializeCreateExpenseCategoryRequest(writer: SerializationWrite
     writer.writeGuidValue("commandId", createExpenseCategoryRequest.commandId);
     writer.writeGuidValue("id", createExpenseCategoryRequest.id);
     writer.writeStringValue("name", createExpenseCategoryRequest.name);
-    writer.writeAdditionalData(createExpenseCategoryRequest.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CreatePaymentRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreatePaymentRequest(writer: SerializationWriter, createPaymentRequest: Partial<CreatePaymentRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createPaymentRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createPaymentRequest.commandId);
+    writer.writeStringValue("comment", createPaymentRequest.comment);
+    writer.writeNumberValue("expectedUnitPrice", createPaymentRequest.expectedUnitPrice);
+    writer.writeDateValue("paidAt", createPaymentRequest.paidAt);
+    writer.writeNumberValue("quantity", createPaymentRequest.quantity);
+    writer.writeGuidValue("serviceId", createPaymentRequest.serviceId);
 }
 /**
  * Serializes information the current object
@@ -2855,7 +3197,6 @@ export function serializeCreateServiceRequest(writer: SerializationWriter, creat
     writer.writeBooleanValue("isConsultation", createServiceRequest.isConsultation);
     writer.writeStringValue("name", createServiceRequest.name);
     writer.writeStringValue("publicName", createServiceRequest.publicName);
-    writer.writeAdditionalData(createServiceRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2869,7 +3210,6 @@ export function serializeCurrentReleaseResponse(writer: SerializationWriter, cur
     writer.writeStringValue("codename", currentReleaseResponse.codename);
     writer.writeStringValue("codenameMeaning", currentReleaseResponse.codenameMeaning);
     writer.writeStringValue("version", currentReleaseResponse.version);
-    writer.writeAdditionalData(currentReleaseResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2885,7 +3225,6 @@ export function serializeCurrentStaffResponse(writer: SerializationWriter, curre
     writer.writeCollectionOfObjectValues<StaffPermissionResponse>("permissions", currentStaffResponse.permissions, serializeStaffPermissionResponse);
     writer.writeStringValue("role", currentStaffResponse.role);
     writer.writeGuidValue("staffId", currentStaffResponse.staffId);
-    writer.writeAdditionalData(currentStaffResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2898,7 +3237,6 @@ export function serializeDeleteClientSourceRequest(writer: SerializationWriter, 
     if (!deleteClientSourceRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", deleteClientSourceRequest.commandId);
     writer.writeStringValue("expectedName", deleteClientSourceRequest.expectedName);
-    writer.writeAdditionalData(deleteClientSourceRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2911,7 +3249,6 @@ export function serializeDeleteContactKindRequest(writer: SerializationWriter, d
     if (!deleteContactKindRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", deleteContactKindRequest.commandId);
     writer.writeObjectValue<ContactKindExpectedState>("expectedState", deleteContactKindRequest.expectedState, serializeContactKindExpectedState);
-    writer.writeAdditionalData(deleteContactKindRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2924,7 +3261,6 @@ export function serializeDeleteExpenseCategoryRequest(writer: SerializationWrite
     if (!deleteExpenseCategoryRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", deleteExpenseCategoryRequest.commandId);
     writer.writeStringValue("expectedName", deleteExpenseCategoryRequest.expectedName);
-    writer.writeAdditionalData(deleteExpenseCategoryRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2938,7 +3274,6 @@ export function serializeExpenseCategoryEntry(writer: SerializationWriter, expen
     writer.writeGuidValue("id", expenseCategoryEntry.id);
     writer.writeBooleanValue("isUsed", expenseCategoryEntry.isUsed);
     writer.writeStringValue("name", expenseCategoryEntry.name);
-    writer.writeAdditionalData(expenseCategoryEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2954,6 +3289,31 @@ export function serializeJsonElement(writer: SerializationWriter, jsonElement: P
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentOption The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentOption(writer: SerializationWriter, paymentOption: Partial<PaymentOption> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentOption || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("id", paymentOption.id);
+    writer.writeStringValue("name", paymentOption.name);
+    writer.writeNumberValue("unitPrice", paymentOption.unitPrice);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PaymentOptions The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePaymentOptions(writer: SerializationWriter, paymentOptions: Partial<PaymentOptions> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!paymentOptions || isSerializingDerivedType) { return; }
+    writer.writeDateValue("paidAt", paymentOptions.paidAt);
+    writer.writeCollectionOfObjectValues<PaymentOption>("services", paymentOptions.services, serializePaymentOption);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param ProblemDetails The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -2965,7 +3325,6 @@ export function serializeProblemDetails(writer: SerializationWriter, problemDeta
     writer.writeNumberValue("status", problemDetails.status);
     writer.writeStringValue("title", problemDetails.title);
     writer.writeStringValue("type", problemDetails.type);
-    writer.writeAdditionalData(problemDetails.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2981,7 +3340,6 @@ export function serializeProfileContactRequest(writer: SerializationWriter, prof
     writer.writeBooleanValue("isPrimary", profileContactRequest.isPrimary);
     writer.writeGuidValue("kindId", profileContactRequest.kindId);
     writer.writeStringValue("value", profileContactRequest.value);
-    writer.writeAdditionalData(profileContactRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -2995,8 +3353,8 @@ export function serializeProfileRequest(writer: SerializationWriter, profileRequ
     writer.writeCollectionOfObjectValues<ProfileContactRequest>("contacts", profileRequest.contacts, serializeProfileContactRequest);
     writer.writeStringValue("firstName", profileRequest.firstName);
     writer.writeStringValue("lastName", profileRequest.lastName);
+    writer.writeBooleanValue("participatesInScheduling", profileRequest.participatesInScheduling ?? false);
     writer.writeStringValue("role", profileRequest.role);
-    writer.writeAdditionalData(profileRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3011,7 +3369,6 @@ export function serializeReleaseChanges(writer: SerializationWriter, releaseChan
     writer.writeCollectionOfPrimitiveValues<string>("improved", releaseChanges.improved);
     writer.writeCollectionOfPrimitiveValues<string>("new", releaseChanges.newEscaped);
     writer.writeCollectionOfPrimitiveValues<string>("security", releaseChanges.security);
-    writer.writeAdditionalData(releaseChanges.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3028,7 +3385,6 @@ export function serializeReleaseResponse(writer: SerializationWriter, releaseRes
     writer.writeDateOnlyValue("date", releaseResponse.date);
     writer.writeStringValue("parentVersion", releaseResponse.parentVersion);
     writer.writeStringValue("version", releaseResponse.version);
-    writer.writeAdditionalData(releaseResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3046,7 +3402,6 @@ export function serializeReleasesResponse(writer: SerializationWriter, releasesR
     writer.writeCollectionOfObjectValues<ReleaseResponse>("releases", releasesResponse.releases, serializeReleaseResponse);
     writer.writeNumberValue("totalCount", releasesResponse.totalCount);
     writer.writeNumberValue("totalPages", releasesResponse.totalPages);
-    writer.writeAdditionalData(releasesResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3061,7 +3416,6 @@ export function serializeScheduleServicePriceRequest(writer: SerializationWriter
     writer.writeGuidValue("commandId", scheduleServicePriceRequest.commandId);
     writer.writeDateValue("effectiveFrom", scheduleServicePriceRequest.effectiveFrom);
     writer.writeNumberValue("expectedRevision", scheduleServicePriceRequest.expectedRevision);
-    writer.writeAdditionalData(scheduleServicePriceRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3074,7 +3428,6 @@ export function serializeServiceArchiveRequest(writer: SerializationWriter, serv
     if (!serviceArchiveRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", serviceArchiveRequest.commandId);
     writer.writeNumberValue("expectedRevision", serviceArchiveRequest.expectedRevision);
-    writer.writeAdditionalData(serviceArchiveRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3095,7 +3448,6 @@ export function serializeServiceCatalogueEntry(writer: SerializationWriter, serv
     writer.writeCollectionOfObjectValues<ServicePriceEntry>("prices", serviceCatalogueEntry.prices, serializeServicePriceEntry);
     writer.writeStringValue("publicName", serviceCatalogueEntry.publicName);
     writer.writeNumberValue("revision", serviceCatalogueEntry.revision);
-    writer.writeAdditionalData(serviceCatalogueEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3108,7 +3460,6 @@ export function serializeServicePriceEntry(writer: SerializationWriter, serviceP
     if (!servicePriceEntry || isSerializingDerivedType) { return; }
     writer.writeNumberValue("amount", servicePriceEntry.amount);
     writer.writeDateValue("effectiveFrom", servicePriceEntry.effectiveFrom);
-    writer.writeAdditionalData(servicePriceEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3121,7 +3472,6 @@ export function serializeStaffAccessChangeRequest(writer: SerializationWriter, s
     if (!staffAccessChangeRequest || isSerializingDerivedType) { return; }
     writer.writeBooleanValue("blocked", staffAccessChangeRequest.blocked);
     writer.writeStringValue("role", staffAccessChangeRequest.role);
-    writer.writeAdditionalData(staffAccessChangeRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3140,7 +3490,6 @@ export function serializeStaffCredentialResponse(writer: SerializationWriter, st
     writer.writeStringValue("optionsJson", staffCredentialResponse.optionsJson);
     writer.writeStringValue("refreshToken", staffCredentialResponse.refreshToken);
     writer.writeGuidValue("staffId", staffCredentialResponse.staffId);
-    writer.writeAdditionalData(staffCredentialResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3160,7 +3509,6 @@ export function serializeStaffDirectoryContact(writer: SerializationWriter, staf
     writer.writeGuidValue("kindId", staffDirectoryContact.kindId);
     writer.writeStringValue("kindName", staffDirectoryContact.kindName);
     writer.writeStringValue("value", staffDirectoryContact.value);
-    writer.writeAdditionalData(staffDirectoryContact.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3178,8 +3526,8 @@ export function serializeStaffDirectoryEntry(writer: SerializationWriter, staffD
     writer.writeBooleanValue("isBlocked", staffDirectoryEntry.isBlocked);
     writer.writeStringValue("lastName", staffDirectoryEntry.lastName);
     writer.writeStringValue("login", staffDirectoryEntry.login);
+    writer.writeBooleanValue("participatesInScheduling", staffDirectoryEntry.participatesInScheduling);
     writer.writeStringValue("role", staffDirectoryEntry.role);
-    writer.writeAdditionalData(staffDirectoryEntry.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3193,7 +3541,6 @@ export function serializeStaffFactorRequest(writer: SerializationWriter, staffFa
     writer.writeStringValue("challenge", staffFactorRequest.challenge);
     writer.writeStringValue("code", staffFactorRequest.code);
     writer.writeObjectValue<StaffFactorRequest_passkeyResponse>("passkeyResponse", staffFactorRequest.passkeyResponse, serializeStaffFactorRequest_passkeyResponse);
-    writer.writeAdditionalData(staffFactorRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3216,7 +3563,6 @@ export function serializeStaffFactorRequest_passkeyResponse(writer: Serializatio
 export function serializeStaffInvitationRequest(writer: SerializationWriter, staffInvitationRequest: Partial<StaffInvitationRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffInvitationRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("role", staffInvitationRequest.role);
-    writer.writeAdditionalData(staffInvitationRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3229,7 +3575,6 @@ export function serializeStaffPasskeyCompleteRequest(writer: SerializationWriter
     if (!staffPasskeyCompleteRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("challenge", staffPasskeyCompleteRequest.challenge);
     writer.writeObjectValue<JsonElement>("response", staffPasskeyCompleteRequest.response, serializeJsonElement);
-    writer.writeAdditionalData(staffPasskeyCompleteRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3242,7 +3587,6 @@ export function serializeStaffPasswordRequest(writer: SerializationWriter, staff
     if (!staffPasswordRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("login", staffPasswordRequest.login);
     writer.writeStringValue("password", staffPasswordRequest.password);
-    writer.writeAdditionalData(staffPasswordRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3257,7 +3601,6 @@ export function serializeStaffPermissionResponse(writer: SerializationWriter, st
     writer.writeStringValue("dataScope", staffPermissionResponse.dataScope);
     writer.writeStringValue("permission", staffPermissionResponse.permission);
     writer.writeStringValue("timeScope", staffPermissionResponse.timeScope);
-    writer.writeAdditionalData(staffPermissionResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3269,7 +3612,6 @@ export function serializeStaffPermissionResponse(writer: SerializationWriter, st
 export function serializeStaffRefreshRequest(writer: SerializationWriter, staffRefreshRequest: Partial<StaffRefreshRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffRefreshRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("refreshToken", staffRefreshRequest.refreshToken);
-    writer.writeAdditionalData(staffRefreshRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3283,7 +3625,6 @@ export function serializeStaffRegistrationAuthenticatorRequest(writer: Serializa
     writer.writeStringValue("challenge", staffRegistrationAuthenticatorRequest.challenge);
     writer.writeStringValue("code", staffRegistrationAuthenticatorRequest.code);
     writer.writeBooleanValue("skip", staffRegistrationAuthenticatorRequest.skip);
-    writer.writeAdditionalData(staffRegistrationAuthenticatorRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3297,7 +3638,6 @@ export function serializeStaffRegistrationCompleteRequest(writer: SerializationW
     writer.writeStringValue("authenticatorCode", staffRegistrationCompleteRequest.authenticatorCode);
     writer.writeStringValue("challenge", staffRegistrationCompleteRequest.challenge);
     writer.writeObjectValue<StaffRegistrationCompleteRequest_passkeyResponse>("passkeyResponse", staffRegistrationCompleteRequest.passkeyResponse, serializeStaffRegistrationCompleteRequest_passkeyResponse);
-    writer.writeAdditionalData(staffRegistrationCompleteRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3320,7 +3660,6 @@ export function serializeStaffRegistrationCompleteRequest_passkeyResponse(writer
 export function serializeStaffRegistrationInvitationRequest(writer: SerializationWriter, staffRegistrationInvitationRequest: Partial<StaffRegistrationInvitationRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffRegistrationInvitationRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("link", staffRegistrationInvitationRequest.link);
-    writer.writeAdditionalData(staffRegistrationInvitationRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3332,7 +3671,6 @@ export function serializeStaffRegistrationInvitationRequest(writer: Serializatio
 export function serializeStaffRegistrationInvitationResponse(writer: SerializationWriter, staffRegistrationInvitationResponse: Partial<StaffRegistrationInvitationResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffRegistrationInvitationResponse || isSerializingDerivedType) { return; }
     writer.writeStringValue("role", staffRegistrationInvitationResponse.role);
-    writer.writeAdditionalData(staffRegistrationInvitationResponse.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3348,7 +3686,6 @@ export function serializeStaffRegistrationRequest(writer: SerializationWriter, s
     writer.writeStringValue("login", staffRegistrationRequest.login);
     writer.writeStringValue("password", staffRegistrationRequest.password);
     writer.writeBooleanValue("secondFactor", staffRegistrationRequest.secondFactor ?? false);
-    writer.writeAdditionalData(staffRegistrationRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3362,7 +3699,6 @@ export function serializeUpdateClientSourceRequest(writer: SerializationWriter, 
     writer.writeGuidValue("commandId", updateClientSourceRequest.commandId);
     writer.writeStringValue("expectedName", updateClientSourceRequest.expectedName);
     writer.writeStringValue("name", updateClientSourceRequest.name);
-    writer.writeAdditionalData(updateClientSourceRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3379,7 +3715,6 @@ export function serializeUpdateContactKindRequest(writer: SerializationWriter, u
     writer.writeStringValue("format", updateContactKindRequest.format);
     writer.writeStringValue("icon", updateContactKindRequest.icon);
     writer.writeStringValue("name", updateContactKindRequest.name);
-    writer.writeAdditionalData(updateContactKindRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3393,7 +3728,6 @@ export function serializeUpdateExpenseCategoryRequest(writer: SerializationWrite
     writer.writeGuidValue("commandId", updateExpenseCategoryRequest.commandId);
     writer.writeStringValue("expectedName", updateExpenseCategoryRequest.expectedName);
     writer.writeStringValue("name", updateExpenseCategoryRequest.name);
-    writer.writeAdditionalData(updateExpenseCategoryRequest.additionalData);
 }
 /**
  * Serializes information the current object
@@ -3410,9 +3744,8 @@ export function serializeUpdateServiceRequest(writer: SerializationWriter, updat
     writer.writeBooleanValue("isConsultation", updateServiceRequest.isConsultation);
     writer.writeStringValue("name", updateServiceRequest.name);
     writer.writeStringValue("publicName", updateServiceRequest.publicName);
-    writer.writeAdditionalData(updateServiceRequest.additionalData);
 }
-export interface ServiceArchiveRequest extends AdditionalDataHolder, Parsable {
+export interface ServiceArchiveRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -3422,7 +3755,7 @@ export interface ServiceArchiveRequest extends AdditionalDataHolder, Parsable {
      */
     expectedRevision?: number | null | undefined;
 }
-export interface ServiceCatalogueEntry extends AdditionalDataHolder, Parsable {
+export interface ServiceCatalogueEntry extends Parsable {
     /**
      * The archiveBlockedReason property
      */
@@ -3464,7 +3797,7 @@ export interface ServiceCatalogueEntry extends AdditionalDataHolder, Parsable {
      */
     revision?: number | null | undefined;
 }
-export interface ServicePriceEntry extends AdditionalDataHolder, Parsable {
+export interface ServicePriceEntry extends Parsable {
     /**
      * The amount property
      */
@@ -3474,7 +3807,7 @@ export interface ServicePriceEntry extends AdditionalDataHolder, Parsable {
      */
     effectiveFrom?: Date | null | undefined;
 }
-export interface StaffAccessChangeRequest extends AdditionalDataHolder, Parsable {
+export interface StaffAccessChangeRequest extends Parsable {
     /**
      * The blocked property
      */
@@ -3484,7 +3817,7 @@ export interface StaffAccessChangeRequest extends AdditionalDataHolder, Parsable
      */
     role?: string | null | undefined;
 }
-export interface StaffCredentialResponse extends AdditionalDataHolder, Parsable {
+export interface StaffCredentialResponse extends Parsable {
     /**
      * The accessToken property
      */
@@ -3518,7 +3851,7 @@ export interface StaffCredentialResponse extends AdditionalDataHolder, Parsable 
      */
     staffId?: Guid | null | undefined;
 }
-export interface StaffDirectoryContact extends AdditionalDataHolder, Parsable {
+export interface StaffDirectoryContact extends Parsable {
     /**
      * The comment property
      */
@@ -3556,7 +3889,7 @@ export interface StaffDirectoryContact extends AdditionalDataHolder, Parsable {
      */
     value?: string | null | undefined;
 }
-export interface StaffDirectoryEntry extends AdditionalDataHolder, Parsable {
+export interface StaffDirectoryEntry extends Parsable {
     /**
      * The contacts property
      */
@@ -3586,11 +3919,15 @@ export interface StaffDirectoryEntry extends AdditionalDataHolder, Parsable {
      */
     login?: string | null | undefined;
     /**
+     * The participatesInScheduling property
+     */
+    participatesInScheduling?: boolean | null | undefined;
+    /**
      * The role property
      */
     role?: string | null | undefined;
 }
-export interface StaffFactorRequest extends AdditionalDataHolder, Parsable {
+export interface StaffFactorRequest extends Parsable {
     /**
      * The challenge property
      */
@@ -3606,13 +3943,13 @@ export interface StaffFactorRequest extends AdditionalDataHolder, Parsable {
 }
 export interface StaffFactorRequest_passkeyResponse extends AdditionalDataHolder, Parsable {
 }
-export interface StaffInvitationRequest extends AdditionalDataHolder, Parsable {
+export interface StaffInvitationRequest extends Parsable {
     /**
      * The role property
      */
     role?: string | null | undefined;
 }
-export interface StaffPasskeyCompleteRequest extends AdditionalDataHolder, Parsable {
+export interface StaffPasskeyCompleteRequest extends Parsable {
     /**
      * The challenge property
      */
@@ -3622,7 +3959,7 @@ export interface StaffPasskeyCompleteRequest extends AdditionalDataHolder, Parsa
      */
     response?: JsonElement | null | undefined;
 }
-export interface StaffPasswordRequest extends AdditionalDataHolder, Parsable {
+export interface StaffPasswordRequest extends Parsable {
     /**
      * The login property
      */
@@ -3632,7 +3969,7 @@ export interface StaffPasswordRequest extends AdditionalDataHolder, Parsable {
      */
     password?: string | null | undefined;
 }
-export interface StaffPermissionResponse extends AdditionalDataHolder, Parsable {
+export interface StaffPermissionResponse extends Parsable {
     /**
      * The allowed property
      */
@@ -3650,13 +3987,13 @@ export interface StaffPermissionResponse extends AdditionalDataHolder, Parsable 
      */
     timeScope?: string | null | undefined;
 }
-export interface StaffRefreshRequest extends AdditionalDataHolder, Parsable {
+export interface StaffRefreshRequest extends Parsable {
     /**
      * The refreshToken property
      */
     refreshToken?: string | null | undefined;
 }
-export interface StaffRegistrationAuthenticatorRequest extends AdditionalDataHolder, Parsable {
+export interface StaffRegistrationAuthenticatorRequest extends Parsable {
     /**
      * The challenge property
      */
@@ -3670,7 +4007,7 @@ export interface StaffRegistrationAuthenticatorRequest extends AdditionalDataHol
      */
     skip?: boolean | null | undefined;
 }
-export interface StaffRegistrationCompleteRequest extends AdditionalDataHolder, Parsable {
+export interface StaffRegistrationCompleteRequest extends Parsable {
     /**
      * The authenticatorCode property
      */
@@ -3686,19 +4023,19 @@ export interface StaffRegistrationCompleteRequest extends AdditionalDataHolder, 
 }
 export interface StaffRegistrationCompleteRequest_passkeyResponse extends AdditionalDataHolder, Parsable {
 }
-export interface StaffRegistrationInvitationRequest extends AdditionalDataHolder, Parsable {
+export interface StaffRegistrationInvitationRequest extends Parsable {
     /**
      * The link property
      */
     link?: string | null | undefined;
 }
-export interface StaffRegistrationInvitationResponse extends AdditionalDataHolder, Parsable {
+export interface StaffRegistrationInvitationResponse extends Parsable {
     /**
      * The role property
      */
     role?: string | null | undefined;
 }
-export interface StaffRegistrationRequest extends AdditionalDataHolder, Parsable {
+export interface StaffRegistrationRequest extends Parsable {
     /**
      * The authenticator property
      */
@@ -3720,7 +4057,7 @@ export interface StaffRegistrationRequest extends AdditionalDataHolder, Parsable
      */
     secondFactor?: boolean | null | undefined;
 }
-export interface UpdateClientSourceRequest extends AdditionalDataHolder, Parsable {
+export interface UpdateClientSourceRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -3734,7 +4071,7 @@ export interface UpdateClientSourceRequest extends AdditionalDataHolder, Parsabl
      */
     name?: string | null | undefined;
 }
-export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable {
+export interface UpdateContactKindRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -3760,7 +4097,7 @@ export interface UpdateContactKindRequest extends AdditionalDataHolder, Parsable
      */
     name?: string | null | undefined;
 }
-export interface UpdateExpenseCategoryRequest extends AdditionalDataHolder, Parsable {
+export interface UpdateExpenseCategoryRequest extends Parsable {
     /**
      * The commandId property
      */
@@ -3774,7 +4111,7 @@ export interface UpdateExpenseCategoryRequest extends AdditionalDataHolder, Pars
      */
     name?: string | null | undefined;
 }
-export interface UpdateServiceRequest extends AdditionalDataHolder, Parsable {
+export interface UpdateServiceRequest extends Parsable {
     /**
      * The commandId property
      */

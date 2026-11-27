@@ -24,8 +24,10 @@ public static class ExpenseCategoryImportCommand
         };
         settings.Options = (settings.Options + " -c default_transaction_read_only=on").Trim();
         await using var source = new NpgsqlConnection(settings.ConnectionString);
+        logger.LogInformation("Импорт категорий расходов: подключение к исходной базе (ConnectionStrings:OldDatabase, read-only).");
         await source.OpenAsync(cancellationToken);
 
+        logger.LogInformation("Импорт категорий расходов: чтение, сверка и перенос.");
         var report = await ExpenseCategoryImport.RunAsync(source, target, cancellationToken);
         logger.LogInformation("Импорт категорий расходов: строк {SourceRows}, вставлено {CategoriesInserted}, совпало {CategoriesMatched}.",
             report.SourceRows, report.CategoriesInserted, report.CategoriesMatched);

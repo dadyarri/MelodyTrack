@@ -10,6 +10,7 @@ const entries = [
     role: "teacher" as const,
     isBlocked: false,
     isArchived: false,
+    participatesInScheduling: false,
     contacts: [],
   },
   {
@@ -20,6 +21,7 @@ const entries = [
     role: "administrator" as const,
     isBlocked: true,
     isArchived: false,
+    participatesInScheduling: true,
     contacts: [],
   },
 ];

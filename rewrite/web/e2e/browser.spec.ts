@@ -85,7 +85,15 @@ test.afterEach(async ({ context }) => {
 });
 
 // Synthetic HTTP outcomes isolate browser policy from the separately tested PostgreSQL API.
-async function installApi(context: BrowserContext) {
+async function installApi(
+  context: BrowserContext,
+  paymentAccess?: {
+    read: boolean;
+    record: boolean;
+    archived?: boolean;
+    loseFirstResponse?: boolean;
+  },
+) {
   const server = await startCookieServer();
   servers.set(context, server);
   let clientFirstName = "Клиент";
@@ -97,7 +105,7 @@ async function installApi(context: BrowserContext) {
     birthdate: "2001-05-06",
     sourceId: null,
     sourceName: null,
-    isArchived: false,
+    isArchived: paymentAccess?.archived ?? false,
     createdAt: "2026-11-15T22:00:00Z",
     contacts: [
       {
@@ -111,14 +119,84 @@ async function installApi(context: BrowserContext) {
       },
     ],
   });
+  const paymentCommands: Record<string, unknown>[] = [];
+  const payments: Record<string, unknown>[] = [];
+  const serviceId = "019a2c63-8c00-7000-8000-000000000006";
   await context.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith("/api/")) return route.continue();
     // Continue through the browser network stack: WebKit adds Cookie after routing.
     // Ports differ, but localhost + HTTP preserves the cookie's same-site boundary.
+    if (path === "/api/auth/me" && paymentAccess) {
+      return route.fulfill({
+        json: {
+          staffId,
+          login: "browser.synthetic",
+          role: "teacher",
+          permissions: [
+            { permission: "clientsRead", allowed: true, dataScope: "available", timeScope: "any" },
+            {
+              permission: "financeRead",
+              allowed: paymentAccess.read,
+              dataScope: "available",
+              timeScope: "any",
+            },
+            {
+              permission: "paymentRecord",
+              allowed: paymentAccess.record,
+              dataScope: "available",
+              timeScope: "any",
+            },
+          ],
+        },
+      });
+    }
     if (path.startsWith("/api/auth/")) return route.continue({ url: `${server.origin}${path}` });
     if (path === "/api/changes/events") return route.continue({ url: `${server.origin}${path}` });
     const json = (body: unknown, headers = {}) => route.fulfill({ json: body, headers });
+    if (path === "/api/releases/current")
+      return json({ version: "2026.11.1", codename: null, codenameMeaning: null });
+    if (path === `/api/clients/${client().id}/payments/options`) {
+      return json({
+        paidAt: new URL(route.request().url()).searchParams.get("paidAt") ?? "2026-11-27T10:00:00Z",
+        services: [{ id: serviceId, name: "Фортепиано", unitPrice: 1234.56 }],
+      });
+    }
+    if (
+      path === `/api/clients/${client().id}/payments` ||
+      path === `/api/clients/${client().id}/financial-history`
+    ) {
+      if (route.request().method() === "POST") {
+        const command = route.request().postDataJSON() as Record<string, unknown>;
+        paymentCommands.push(command);
+        let payment = payments.find((entry) => entry.id === command.commandId);
+        if (!payment) {
+          payment = {
+            id: command.commandId,
+            clientId: client().id,
+            serviceId,
+            serviceName: "Фортепиано",
+            quantity: command.quantity,
+            unitPrice: 1234.56,
+            amount: 1234.56 * Number(command.quantity),
+            paidAt: command.paidAt,
+            comment: command.comment,
+          };
+          payments.push(payment);
+        }
+        if (paymentAccess?.loseFirstResponse && paymentCommands.length === 1)
+          return route.abort("failed");
+        return json(payment);
+      }
+      return json({
+        items: payments.slice(-3).reverse(),
+        page: 1,
+        pageSize: 3,
+        totalCount: payments.length,
+        totalPages: payments.length ? 1 : 0,
+        historyIsComplete: true,
+      });
+    }
     if (path.endsWith("/clients/options"))
       return json({
         sources: [{ id: "019a2c63-8c00-7000-8000-000000000005", name: "Сайт" }],
@@ -142,8 +220,96 @@ async function installApi(context: BrowserContext) {
       clientFirstName = value;
     },
     invalidate: server.invalidate,
+    paymentCommands,
   };
 }
+
+async function openClientForPayments(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openProbe(page);
+  await page.evaluate(async (staffId) => {
+    const storage = await import("../src/features/employee-training/model/storage.ts");
+    const model = await import("../src/features/employee-training/model/progress.ts");
+    await storage.saveTrainingProgress(
+      {
+        ...model.createProgress(staffId),
+        guide: { version: 1, completed: false, deferred: true, step: 0 },
+      },
+      new AbortController().signal,
+    );
+  }, staffId);
+  await page.goto("/clients");
+  await page.getByLabel("Логин", { exact: true }).fill("browser.synthetic");
+  await page.getByLabel("Пароль", { exact: true }).fill("synthetic-password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await page.getByRole("button", { name: "Открыть меню", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Разделы приложения на телефоне", exact: true })
+    .getByRole("link", { name: "Клиенты" })
+    .click();
+  await page.getByRole("row", { name: /Синтетический Клиент/ }).click();
+  const panel = page.locator('[data-guide-target="client-payments"]');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test("retries the original payment after a lost response without creating a second payment", async ({
+  page,
+  context,
+}) => {
+  const api = await installApi(context, { read: true, record: true, loseFirstResponse: true });
+  const panel = await openClientForPayments(page);
+  await panel.getByRole("button", { name: "Внести платёж", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
+  await panel.getByLabel("Количество занятий", { exact: true }).fill("2");
+  await panel.getByLabel("Комментарий к платежу", { exact: true }).fill("Синтетический платёж");
+  await panel.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(
+    panel.getByText("Ответ сервера не получен. Повторите отправку с теми же данными."),
+  ).toBeVisible();
+  await expect(panel.getByLabel("Количество занятий", { exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/clients$/);
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Повторить отправку", exact: true }).click();
+  await expect(panel.getByText("Синтетический платёж", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  await expect(panel.getByText(/Фортепиано · 2 занятия/)).toBeVisible();
+  expect(api.paymentCommands).toHaveLength(2);
+  expect(api.paymentCommands[1]).toEqual(api.paymentCommands[0]);
+  expect(api.paymentCommands[0]).toMatchObject({ quantity: 2, expectedUnitPrice: 1234.56 });
+});
+
+test("offers payment recording without finance history or catalogue management permission", async ({
+  page,
+  context,
+}) => {
+  await installApi(context, { read: false, record: true });
+  const panel = await openClientForPayments(page);
+  await expect(panel.getByText("Нет доступа к истории платежей.")).toBeVisible();
+  await panel.getByRole("button", { name: "Внести платёж", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
+  await panel.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Внести платёж", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
+});
+
+test("requires restoring an archived client before recording a payment", async ({
+  page,
+  context,
+}) => {
+  await installApi(context, { read: true, record: true, archived: true });
+  const panel = await openClientForPayments(page);
+  await expect(
+    panel.getByText("Клиента нужно восстановить, прежде чем вносить платёж."),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Внести платёж", exact: true })).toHaveCount(0);
+});
 
 async function openProbe(page: Page) {
   await page.goto("/e2e/harness.html");

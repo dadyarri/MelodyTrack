@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceCatalogueEntry } from "@/entities/catalogues/model/catalogues";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
@@ -116,7 +117,11 @@ describe("ServicesPage", () => {
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => {
+      toast.dismiss();
+    });
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
     cleanup();
     if (locksDescriptor) Object.defineProperty(navigator, "locks", locksDescriptor);
     else Reflect.deleteProperty(navigator, "locks");

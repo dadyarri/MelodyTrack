@@ -8,7 +8,11 @@ import { AccessLinkRequestBuilderRequestsMetadata, type AccessLinkRequestBuilder
 // @ts-ignore
 import { ArchiveRequestBuilderRequestsMetadata, type ArchiveRequestBuilder } from './archive/index.js';
 // @ts-ignore
+import { FinancialHistoryRequestBuilderRequestsMetadata, type FinancialHistoryRequestBuilder } from './financialHistory/index.js';
+// @ts-ignore
 import { NotesRequestBuilderNavigationMetadata, NotesRequestBuilderRequestsMetadata, type NotesRequestBuilder } from './notes/index.js';
+// @ts-ignore
+import { PaymentsRequestBuilderNavigationMetadata, PaymentsRequestBuilderRequestsMetadata, type PaymentsRequestBuilder } from './payments/index.js';
 // @ts-ignore
 import { RestoreRequestBuilderRequestsMetadata, type RestoreRequestBuilder } from './restore/index.js';
 // @ts-ignore
@@ -27,9 +31,17 @@ export interface WithClientItemRequestBuilder extends BaseRequestBuilder<WithCli
      */
     get archive(): ArchiveRequestBuilder;
     /**
+     * The financialHistory property
+     */
+    get financialHistory(): FinancialHistoryRequestBuilder;
+    /**
      * The notes property
      */
     get notes(): NotesRequestBuilder;
+    /**
+     * The payments property
+     */
+    get payments(): PaymentsRequestBuilder;
     /**
      * The restore property
      */
@@ -73,9 +85,16 @@ export const WithClientItemRequestBuilderNavigationMetadata: Record<Exclude<keyo
     archive: {
         requestsMetadata: ArchiveRequestBuilderRequestsMetadata,
     },
+    financialHistory: {
+        requestsMetadata: FinancialHistoryRequestBuilderRequestsMetadata,
+    },
     notes: {
         requestsMetadata: NotesRequestBuilderRequestsMetadata,
         navigationMetadata: NotesRequestBuilderNavigationMetadata,
+    },
+    payments: {
+        requestsMetadata: PaymentsRequestBuilderRequestsMetadata,
+        navigationMetadata: PaymentsRequestBuilderNavigationMetadata,
     },
     restore: {
         requestsMetadata: RestoreRequestBuilderRequestsMetadata,

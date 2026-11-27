@@ -7,22 +7,40 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfflineStorageContextValue } from "@/entities/offline-storage";
 import { applicationApi } from "@/shared/api";
 import { Notifications } from "@/shared/ui/notifications";
 import { ClientsPage } from "./ClientsPage";
 
+const RoutedChildrenContext = createContext<ReactNode>(null);
+
+function RoutedChildren() {
+  return (
+    <>
+      {useContext(RoutedChildrenContext)}
+      <Notifications appearance="light" />
+    </>
+  );
+}
+
+function RouterTestWrapper({ children }: { children: ReactNode }) {
+  const [router] = useState(() =>
+    createMemoryRouter([{ path: "*", element: <RoutedChildren /> }], {
+      initialEntries: ["/clients"],
+    }),
+  );
+  return (
+    <RoutedChildrenContext.Provider value={children}>
+      <RouterProvider router={router} />
+    </RoutedChildrenContext.Provider>
+  );
+}
+
 function render(ui: ReactNode) {
-  return renderUi(ui, {
-    wrapper: ({ children }) => (
-      <>
-        {children}
-        <Notifications appearance="light" />
-      </>
-    ),
-  });
+  return renderUi(ui, { wrapper: RouterTestWrapper });
 }
 
 const mocks = vi.hoisted(() => ({

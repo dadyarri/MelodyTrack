@@ -31,7 +31,8 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
             (Version: 2L, Name: "0002_CreateImportMappings.sql"),
             (Version: 14L, Name: "0014_UnifyClientWorkState.sql"),
             (Version: 24L, Name: "0024_AddContactKindIcons.sql"),
-            (Version: 25L, Name: "0025_AddContactKindConversions.sql")
+            (Version: 25L, Name: "0025_AddContactKindConversions.sql"),
+            (Version: 34L, Name: "0034_UnifyContactKindImportMappings.sql")
         };
         foreach (var migration in migrations)
         {
@@ -104,7 +105,9 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(0, second.ContactsInserted);
         Assert.Equal(3, second.ClientsMatched);
         Assert.Equal(1, second.SourcesMatched);
-        Assert.Equal(8L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map"));
+        Assert.Equal(12L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map"));
+        Assert.Equal(4L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map WHERE source_table='ContactKinds'"));
+        Assert.False(await Scalar<bool>(target, "SELECT to_regclass('public.import_contact_kinds') IS NOT NULL"));
         Assert.Equal(mappedIds, await Scalar<Guid[]>(target, "SELECT ARRAY(SELECT target_id FROM public.import_id_map ORDER BY target_id)"));
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.client_sources"));
         Assert.Equal(3L, await Scalar<long>(target, "SELECT count(*) FROM public.clients"));
@@ -178,7 +181,7 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(0, result.ContactsInserted);
         Assert.Equal(2, result.Issues.Count);
         Assert.All(result.Issues, issue => Assert.Equal("source_decryption_failed", issue.Code));
-        Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map"));
+        Assert.Equal(6L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map"));
     });
 
     [Fact]
@@ -210,6 +213,28 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(2, result.ClientsMatched);
         Assert.Equal(0, result.ClientsInserted);
         Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.clients WHERE first_name='Edited'"));
+    });
+
+    [Fact]
+    public Task Run_ReusesRenamedArchivedContactKindsThroughSharedMapping() => WithDatabases(async (source, target) =>
+    {
+        using var legacy = new LegacyPersonalDataReader(new Dictionary<string, string> { ["old"] = LegacyKey });
+        using var protector = Protector();
+        var first = await ClientImport.RunAsync(source, target, legacy, new(protector), Token);
+        Assert.True(first.Complete);
+        var mappedKindId = await Scalar<Guid>(target,
+            "SELECT target_id FROM public.import_id_map WHERE source_table='ContactKinds' AND source_id=decode(repeat('00',16),'hex') AND part='Email'");
+        Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.client_contacts WHERE kind_id=$1", mappedKindId));
+        await Execute(target, "UPDATE public.contact_kinds SET name='Renamed email',is_archived=true,icon='link' WHERE id=$1", mappedKindId);
+
+        var replay = await ClientImport.RunAsync(source, target, legacy, new(protector), Token);
+
+        Assert.True(replay.Complete);
+        Assert.Equal(3, replay.ClientsMatched);
+        Assert.Equal(0, replay.ContactsInserted);
+        Assert.Equal(12L, await Scalar<long>(target, "SELECT count(*) FROM public.import_id_map"));
+        Assert.Equal(1L, await Scalar<long>(target, "SELECT count(*) FROM public.contact_kinds WHERE id=$1 AND name='Renamed email' AND is_archived AND icon='link' AND conversion='email'", mappedKindId));
+        Assert.Equal(2L, await Scalar<long>(target, "SELECT count(*) FROM public.client_contacts WHERE kind_id=$1", mappedKindId));
     });
 
     [Theory]
@@ -262,9 +287,17 @@ public sealed class ClientImportTests(PostgreSqlFixture fixture) : IClassFixture
         await command.ExecuteNonQueryAsync(Token);
     }
 
-    private static async Task<T> Scalar<T>(NpgsqlConnection connection, string sql)
+    private static async Task Execute(NpgsqlConnection connection, string sql, params object[] parameters)
     {
         await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter);
+        await command.ExecuteNonQueryAsync(Token);
+    }
+
+    private static async Task<T> Scalar<T>(NpgsqlConnection connection, string sql, params object[] parameters)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter);
         return (T)(await command.ExecuteScalarAsync(Token))!;
     }
 }

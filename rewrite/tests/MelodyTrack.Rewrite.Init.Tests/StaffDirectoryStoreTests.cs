@@ -22,7 +22,8 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         {
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
             "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql",
-            "0022_CreateStaffProfiles.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql"
+            "0022_CreateStaffProfiles.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
+            "0031_EnableStaffParticipation.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
@@ -54,7 +55,10 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var entries = await new StaffDirectoryStore(database, new StaffProfileProtection(personalDataProtector)).ReadAsync(Token);
 
         Assert.Collection(entries,
-            entry => Assert.Equal(new StaffDirectoryEntry(activeId, "Alpha.User", "administrator", false, false, null, null, []), entry),
+            entry => Assert.Equal(new StaffDirectoryEntry(activeId, "Alpha.User", "administrator", false, false, null, null, [])
+            {
+                ParticipatesInScheduling = false
+            }, entry),
             entry => Assert.Equal(new StaffDirectoryEntry(archivedId, "archived.user", "superuser", false, true, null, null, []), entry),
             entry => Assert.Equal(new StaffDirectoryEntry(blockedId, "blocked.user", "teacher", true, false, null, null, []), entry));
         Assert.DoesNotContain(entries, entry => entry.Id == pendingId);
@@ -70,7 +74,9 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var contactId = Guid.Parse("019a2c63-8c00-7000-8000-000000000401");
 
         var result = await store.UpdateProfileAsync(ProfileAuthor, ProfileTarget,
-            new StaffProfileValues("Ada", "Lovelace", [new(contactId, ProfileKind, "ada@example.test", "Work", true)]), Token);
+            new StaffProfileValues("Ada", "Lovelace",
+                [new(contactId, ProfileKind, "ada@example.test", "Work", true)])
+            { ParticipatesInScheduling = true }, Token);
 
         Assert.True(result.IsSuccess);
         var row = await setup.Database.Query("SELECT protected_value AS \"Value\" FROM public.staff_contacts WHERE id=@id")
@@ -87,6 +93,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var entry = Assert.Single(await store.ReadAsync(Token), item => item.Id == ProfileTarget.Value);
         Assert.Equal("Ada", entry.FirstName);
         Assert.Equal("Lovelace", entry.LastName);
+        Assert.True(entry.ParticipatesInScheduling);
         var contact = Assert.Single(entry.Contacts);
         Assert.Equal("ada@example.test", contact.Value);
         Assert.Equal("Work", contact.Comment);
@@ -191,7 +198,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         {
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql",
             "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql",
-            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql"
+            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0031_EnableStaffParticipation.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), cancellationToken);

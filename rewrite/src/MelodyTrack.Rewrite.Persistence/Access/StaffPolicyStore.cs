@@ -22,10 +22,11 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
 
     internal static async Task<UnitResult<ErrorList>> AuthorizeWriteAsync(DatabaseTransaction transaction,
         StaffId staffId, StaffPermission permission, IReadOnlyList<DateTimeOffset> recordDates, CancellationToken cancellationToken,
-        string? correctionComment = null, PermissionDataScope? requiredDataScope = null)
+        string? correctionComment = null, PermissionDataScope? requiredDataScope = null,
+        PermissionTimeScope? requiredTimeScope = null)
     {
         var identity = await transaction.Query("""
-            SELECT role::text AS "Role", is_blocked AS "Blocked", is_archived AS "Archived", CURRENT_TIMESTAMP AS "CurrentAt"
+            SELECT role::text AS "Role", is_blocked AS "Blocked", is_archived AS "Archived", clock_timestamp() AS "CurrentAt"
             FROM public.staff_access_state WHERE staff_id=@id FOR SHARE
             """).WithParameter("id", staffId.Value).GetSingleOrDefaultAsync<IdentityRow>(cancellationToken);
         if (identity is null || identity.Blocked || identity.Archived)
@@ -60,13 +61,15 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
         }
         var actor = new Actor.Staff(staffId, role, StaffPermissions.Resolve(role, rolePolicy.ToImmutable(), personal.ToImmutable()));
         var now = new DateTimeOffset(identity.CurrentAt, TimeSpan.Zero);
-        var expensePermission = permission is StaffPermission.ExpensesRecord or StaffPermission.ExpensesCorrect or StaffPermission.ExpensesDelete;
+        var recordDateRestricted = permission is StaffPermission.ExpensesRecord or StaffPermission.ExpensesCorrect
+            or StaffPermission.ExpensesDelete or StaffPermission.PaymentRecord;
         if (role == StaffRole.Administrator && permission is (StaffPermission.ExpensesCorrect or StaffPermission.ExpensesDelete)
             && string.IsNullOrWhiteSpace(correctionComment))
             return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
         return recordDates.Count > 0 && recordDates.All(date => actor.HasPermission(permission, recordAt: date, now: now)
             && (requiredDataScope is null || actor.Permissions is { } permissions && permissions.For(permission).DataScope == requiredDataScope)
-            && (!expensePermission || role != StaffRole.Administrator || SchoolTime.Date(date) == SchoolTime.Date(now)))
+            && (requiredTimeScope is null || actor.Permissions is { } timePermissions && timePermissions.For(permission).TimeScope == requiredTimeScope)
+            && (!recordDateRestricted || role != StaffRole.Administrator || SchoolTime.Date(date) == SchoolTime.Date(now)))
             ? UnitResult.Success<ErrorList>() : UnitResult.Failure(ErrorList.Single(new ModelError.Forbidden()));
     }
 

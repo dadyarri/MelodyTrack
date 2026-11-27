@@ -1,13 +1,15 @@
 import {
+  createContext,
   lazy,
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useState,
 } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from "react-router";
 import { OfflineStorageProvider, useOfflineStorage } from "@/entities/offline-storage";
 import { StaffSessionProvider, useStaffSession } from "@/entities/session";
 import { SignInPage } from "@/pages/sign-in";
@@ -25,9 +27,24 @@ const StaffRegistrationPage = lazy(() =>
   import("@/pages/registration").then((module) => ({ default: module.StaffRegistrationPage })),
 );
 
+type ApplicationRouteProps = {
+  invitation: string | null;
+  appearance: Appearance;
+  onToggleAppearance: () => void;
+};
+
+const ApplicationRouteContext = createContext<ApplicationRouteProps | null>(null);
+let applicationRouter: ReturnType<typeof createBrowserRouter> | null = null;
+
+function getApplicationRouter() {
+  applicationRouter ??= createBrowserRouter([{ path: "*", element: <ApplicationRuntime /> }]);
+  return applicationRouter;
+}
+
 export function App({ invitation = null }: { invitation?: string | null }) {
   usePopupScrollBoundary();
   const [appearance, setAppearance] = useState<Appearance>(readAppearance);
+  const [router] = useState(getApplicationRouter);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.appearance = appearance;
@@ -43,19 +60,25 @@ export function App({ invitation = null }: { invitation?: string | null }) {
 
   return (
     <div className={styles.root}>
-      <BrowserRouter>
-        <OfflineStorageProvider>
-          <SessionWithOfflineStorage>
-            <ApplicationRoutes
-              invitation={invitation}
-              appearance={appearance}
-              onToggleAppearance={toggleAppearance}
-            />
-          </SessionWithOfflineStorage>
-        </OfflineStorageProvider>
-      </BrowserRouter>
+      <ApplicationRouteContext.Provider
+        value={{ invitation, appearance, onToggleAppearance: toggleAppearance }}
+      >
+        <RouterProvider router={router} />
+      </ApplicationRouteContext.Provider>
       <Notifications appearance={appearance} />
     </div>
+  );
+}
+
+function ApplicationRuntime() {
+  const props = useContext(ApplicationRouteContext);
+  if (!props) throw new Error("ApplicationRouteContext is required.");
+  return (
+    <OfflineStorageProvider>
+      <SessionWithOfflineStorage>
+        <ApplicationRoutes {...props} />
+      </SessionWithOfflineStorage>
+    </OfflineStorageProvider>
   );
 }
 
@@ -108,11 +131,7 @@ function OfflineClientAccess() {
   return null;
 }
 
-function ApplicationRoutes(props: {
-  invitation: string | null;
-  appearance: Appearance;
-  onToggleAppearance: () => void;
-}) {
+function ApplicationRoutes(props: ApplicationRouteProps) {
   const { staff, status, error, restoreSession } = useStaffSession();
   const finishingSignIn = useSignInCompletion(staff?.staffId ?? null, status);
   useErrorNotification(status === "restoring" ? error?.message : null, {

@@ -10,6 +10,7 @@ const staff = {
   role: "teacher" as const,
   isBlocked: false,
   isArchived: false,
+  participatesInScheduling: true,
   contacts: [
     {
       id: "contact-1",
@@ -117,7 +118,30 @@ describe("StaffProfileDrawer", () => {
       role: "teacher",
       firstName: "Анна",
       lastName: "Иванова",
+      participatesInScheduling: true,
       contacts: [],
     });
+  });
+
+  it("saves changes to scheduling participation", () => {
+    const onSave = vi.fn();
+    render(
+      <StaffProfileDrawer
+        staff={staff}
+        contactKinds={kinds}
+        open
+        saving={false}
+        roleDisabled={false}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Участвует в расписании и на лендинге" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ participatesInScheduling: false }),
+    );
   });
 });

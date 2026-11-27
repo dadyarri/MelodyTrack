@@ -20,6 +20,7 @@ export type StaffProfileDraft = {
   role: StaffRole;
   firstName: string;
   lastName: string;
+  participatesInScheduling: boolean;
   contacts: Pick<StaffContact, "id" | "kindId" | "value" | "comment" | "isPrimary">[];
 };
 
@@ -27,6 +28,7 @@ const emptyDraft: StaffProfileDraft = {
   role: "teacher",
   firstName: "",
   lastName: "",
+  participatesInScheduling: false,
   contacts: [],
 };
 
@@ -72,6 +74,7 @@ export function StaffProfileDrawer({
       role: selectedStaff.role,
       firstName: selectedStaff.firstName ?? "",
       lastName: selectedStaff.lastName ?? "",
+      participatesInScheduling: selectedStaff.participatesInScheduling,
       contacts: selectedStaff.contacts.map(({ id, kindId, value, comment, isPrimary }) => ({
         id,
         kindId,
@@ -227,6 +230,21 @@ export function StaffProfileDrawer({
             disabled={saving}
             onChange={(event) =>
               setDraft((current) => ({ ...current, lastName: event.target.value }))
+            }
+          />
+        </label>
+        <label className={recordStyles.field} htmlFor={`${formId}-participates`}>
+          <span>Участвует в расписании и на лендинге</span>
+          <input
+            id={`${formId}-participates`}
+            type="checkbox"
+            checked={draft.participatesInScheduling}
+            disabled={saving}
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                participatesInScheduling: event.target.checked,
+              }))
             }
           />
         </label>
