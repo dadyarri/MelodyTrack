@@ -32,13 +32,17 @@ public static class MigrationRunner
     {
         try
         {
+            logger.LogDebug("Миграция {MigrationName}: начало транзакции.", migration.Name);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            logger.LogDebug("Миграция {MigrationName}: выполнение обработчика.", migration.Name);
             await migration.RunAsync(new(connection, transaction, cancellationToken, logger));
+            logger.LogDebug("Миграция {MigrationName}: запись истории.", migration.Name);
             await using var history = new NpgsqlCommand("INSERT INTO public.schema_migrations (version, name, checksum) VALUES ($1, $2, $3)", connection, transaction);
             history.Parameters.AddWithValue(migration.Version);
             history.Parameters.AddWithValue(migration.Name);
             history.Parameters.AddWithValue(migration.Checksum);
             await history.ExecuteNonQueryAsync(cancellationToken);
+            logger.LogDebug("Миграция {MigrationName}: фиксация транзакции.", migration.Name);
             await transaction.CommitAsync(cancellationToken);
         }
         catch (OperationCanceledException)

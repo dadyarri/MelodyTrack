@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MelodyTrack.Rewrite.Init.Import;
 using MelodyTrack.Rewrite.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -15,7 +16,7 @@ internal static class Program
         try { return await RunAsync(args); }
         catch (Exception error)
         {
-            Console.Error.WriteLine("Не удалось выполнить Init ({0}).", error.GetType().Name);
+            Console.Error.WriteLine("Не удалось запустить или завершить инфраструктуру Init.\n{0}", InitDiagnostics.Format(error));
             return 1;
         }
     }
@@ -23,15 +24,27 @@ internal static class Program
     private static async Task<int> RunAsync(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.AddSimpleConsole(options =>
+        {
+            options.TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff 'UTC' ";
+            options.UseUtcTimestamp = true;
+            options.IncludeScopes = true;
+        });
         using var host = builder.Build();
         var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Init");
         var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
         var cancellationToken = lifetime.ApplicationStopping;
         var exitCode = 1;
+        var elapsed = Stopwatch.StartNew();
+        var stage = "Запуск host";
+        using var runScope = logger.BeginScope("InitRun:{RunId}", Guid.NewGuid());
         try
         {
+            logger.LogInformation("Init запущен.");
             await host.StartAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            stage = "Проверка конфигурации";
+            logger.LogInformation("Этап: {Stage}.", stage);
             var importEnabled = builder.Configuration.GetValue<bool>("Import:Enabled");
             if (builder.Configuration.GetValue<bool>("Import:Clients")
                 || builder.Configuration.GetValue<bool>("Import:ExpenseCategories"))
@@ -53,44 +66,84 @@ internal static class Program
                 }
                 else
                 {
-                    var settings = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Multiplexing = false };
+                    var settings = new NpgsqlConnectionStringBuilder(connectionString)
+                    {
+                        Pooling = false, Multiplexing = false, IncludeErrorDetail = false, LogParameters = false
+                    };
+                    stage = "Подключение к целевой базе (ConnectionStrings:Database)";
+                    logger.LogInformation("Этап: {Stage}.", stage);
                     await using var dataSource = NpgsqlDataSource.Create(settings.ConnectionString);
                     await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+                    stage = "Проверка соединения с целевой базой";
+                    logger.LogInformation("Этап: {Stage}.", stage);
                     await Database.CheckConnectionAsync(connection, cancellationToken);
+                    stage = "Проверка целевой базы, блокировка Init и подготовка истории";
+                    logger.LogInformation("Этап: {Stage}.", stage);
                     await MigrationRunner.PrepareAsync(connection, cancellationToken);
+                    stage = "Сверка истории и контрольных сумм миграций";
+                    logger.LogInformation("Этап: {Stage}.", stage);
                     var pending = await MigrationHistory.GetPendingAsync(connection, migrations, cancellationToken);
                     logger.LogInformation("История миграций проверена. Ожидают применения: {MigrationCount}.", pending.Length);
                     foreach (var migration in pending)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        stage = $"Применение миграции {migration.Name}";
+                        var migrationElapsed = Stopwatch.StartNew();
                         logger.LogInformation("Применяется миграция {MigrationName}.", migration.Name);
                         await MigrationRunner.ApplyAsync(connection, migration, logger, cancellationToken);
-                        logger.LogInformation("Миграция {MigrationName} применена.", migration.Name);
+                        logger.LogInformation("Миграция {MigrationName} применена за {ElapsedMs} мс.", migration.Name, migrationElapsed.ElapsedMilliseconds);
                     }
-                    logger.LogInformation("Инициализация завершена. Применено миграций: {MigrationCount}.", pending.Length);
+                    logger.LogInformation("Подготовка схемы завершена. Применено миграций: {MigrationCount}.", pending.Length);
                     if (builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
+                    {
+                        stage = "Создание или восстановление доступа суперпользователя";
+                        logger.LogInformation("Этап: {Stage}.", stage);
                         exitCode = await AuthBootstrapCommand.RunAsync(builder.Configuration, new Database(dataSource), cancellationToken);
+                    }
                     else if (importEnabled)
+                    {
+                        stage = "Импорт данных";
+                        logger.LogInformation("Этап: {Stage}.", stage);
                         exitCode = await ImportCommand.RunAsync(builder.Configuration, connection, logger, cancellationToken);
+                    }
                     else exitCode = 0;
                 }
             }
         }
-        catch (MigrationLockUnavailableException) { logger.LogError("Другой Init уже выполняет инициализацию этой базы данных."); }
-        catch (InvalidMigrationException error) { logger.LogError("Ошибка миграций: {Reason}", error.Message); }
+        catch (MigrationLockUnavailableException error)
+        {
+            logger.LogError("Другой Init уже выполняет инициализацию этой базы данных. Этап: {Stage}.\n{Diagnostics}",
+                stage, InitDiagnostics.Format(error));
+        }
+        catch (InvalidMigrationException error)
+        {
+            logger.LogError("Ошибка миграций: {Reason}. Этап: {Stage}.\n{Diagnostics}",
+                error.Message, stage, InitDiagnostics.Format(error));
+        }
         catch (MigrationFailedException error)
         {
-            if (error.InnerException is PostgresException postgres)
-                logger.LogError("Ошибка миграции {MigrationName}. PostgreSQL SQLSTATE: {SqlState}.", error.MigrationName, postgres.SqlState);
-            else logger.LogError("Ошибка миграции {MigrationName} ({ErrorType}).", error.MigrationName, error.InnerException?.GetType().Name);
+            logger.LogError("Ошибка миграции {MigrationName}. Этап: {Stage}.\n{Diagnostics}",
+                error.MigrationName, stage, InitDiagnostics.Format(error));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("Инициализация отменена.");
             exitCode = 130;
         }
-        catch (Exception error) { logger.LogError("Не удалось выполнить Init ({ErrorType}).", error.GetType().Name); }
-        finally { await host.StopAsync(); }
+        catch (Exception error)
+        {
+            logger.LogError("Не удалось выполнить Init. Этап: {Stage}.\n{Diagnostics}", stage, InitDiagnostics.Format(error));
+        }
+        finally
+        {
+            try { await host.StopAsync(); }
+            catch (Exception error)
+            {
+                logger.LogError("Не удалось остановить host Init.\n{Diagnostics}", InitDiagnostics.Format(error));
+                if (exitCode == 0) exitCode = 1;
+            }
+            logger.LogInformation("Init завершён с кодом {ExitCode} за {ElapsedMs} мс.", exitCode, elapsed.ElapsedMilliseconds);
+        }
         return exitCode;
     }
 }
