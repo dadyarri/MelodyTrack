@@ -1,6 +1,10 @@
 import { DateOnly } from "@microsoft/kiota-abstractions";
 import { describe, expect, it } from "vitest";
-import { readDirectoryOptions, readDirectoryPage } from "./clientDirectory";
+import {
+  directoryPageWithoutBalances,
+  readDirectoryOptions,
+  readDirectoryPage,
+} from "./clientDirectory";
 
 describe("client directory response", () => {
   it("preserves selected contact icons in options and supplies defaults for old caches", () => {
@@ -21,7 +25,7 @@ describe("client directory response", () => {
     ).toThrow();
   });
 
-  it("keeps an absent source and empty contacts without inventing lifecycle or balance", () => {
+  it("keeps an absent source and empty contacts while representing a missing balance as unavailable", () => {
     const value = readDirectoryPage({
       items: [
         {
@@ -49,8 +53,38 @@ describe("client directory response", () => {
       birthdate: "2001-05-06",
       createdAt: "2026-10-10T22:00:00.000Z",
     });
-    expect(value.items[0]).not.toHaveProperty("balance");
+    expect(value.items[0]?.balance).toBeNull();
     expect(value.items[0]).not.toHaveProperty("lifecycle");
+  });
+
+  it("keeps the live balance in memory but removes it from a directory cache snapshot", () => {
+    const page = readDirectoryPage({
+      items: [
+        {
+          id: "client-a",
+          firstName: "Анна",
+          lastName: "Учебная",
+          middleName: null,
+          sourceId: null,
+          sourceName: null,
+          birthdate: null,
+          createdAt: "2026-10-10T22:00:00Z",
+          isArchived: false,
+          contacts: [],
+          balance: {
+            amount: 1200,
+            services: [{ serviceId: "service-a", serviceName: "Гитара", amount: 1200 }],
+          },
+        },
+      ],
+      page: 1,
+      pageSize: 10,
+      totalCount: 1,
+      totalPages: 1,
+    });
+
+    expect(page.items[0]?.balance?.amount).toBe(1200);
+    expect(directoryPageWithoutBalances(page).items[0]?.balance).toBeNull();
   });
 
   it("rejects inconsistent pagination instead of presenting a partial result as complete", () => {

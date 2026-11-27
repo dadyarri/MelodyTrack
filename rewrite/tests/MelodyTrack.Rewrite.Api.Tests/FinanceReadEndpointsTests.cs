@@ -52,7 +52,7 @@ public sealed class FinanceReadEndpointsTests
     }
 
     [Fact]
-    public async Task ExplicitEmptySortAndBalanceOptionsAreNoStore()
+    public async Task ExplicitEmptySortAndPaymentOptionsAreNoStore()
     {
         var store = new Reader();
         await using var host = await StaffApiHost.StartAsync(Superuser, Token, financeReader: store);
@@ -67,10 +67,6 @@ public sealed class FinanceReadEndpointsTests
         Assert.Equal(HttpStatusCode.OK, optionsResponse.StatusCode);
         Assert.True(optionsResponse.Headers.CacheControl!.NoStore);
 
-        using var balances = Request("/api/clients/financial-balances?clientIds=019a2c63-8c00-7000-8000-000000009901");
-        using var balancesResponse = await host.Client.SendAsync(balances, Token);
-        Assert.Equal(HttpStatusCode.OK, balancesResponse.StatusCode);
-        Assert.True(balancesResponse.Headers.CacheControl!.NoStore);
     }
 
     [Fact]
@@ -106,11 +102,6 @@ public sealed class FinanceReadEndpointsTests
         {
             cancellationToken.ThrowIfCancellationRequested(); Calls++;
             return Task.FromResult(CSharpFunctionalExtensions.Result.Success<PaymentHistoryOptions, ErrorList>(new([])));
-        }
-        public Task<CSharpFunctionalExtensions.Result<ClientBalancesResponse, ErrorList>> ReadBalancesAsync(IReadOnlyList<Guid> clientIds, StaffId readerId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested(); Calls++;
-            return Task.FromResult(CSharpFunctionalExtensions.Result.Success<ClientBalancesResponse, ErrorList>(new([])));
         }
     }
 }

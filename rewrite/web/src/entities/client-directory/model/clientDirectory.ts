@@ -14,6 +14,10 @@ export type DirectoryContact = {
   comment: string | null;
   isPrimary: boolean;
 };
+export type DirectoryBalance = {
+  amount: number;
+  services: { serviceId: string; serviceName: string; amount: number }[];
+};
 export type DirectoryClient = {
   id: string;
   firstName: string;
@@ -25,6 +29,7 @@ export type DirectoryClient = {
   isArchived: boolean;
   createdAt: string;
   contacts: DirectoryContact[];
+  balance: DirectoryBalance | null;
 };
 export type DirectoryPage = {
   items: DirectoryClient[];
@@ -80,6 +85,32 @@ function number(value: unknown, minimum: number, location: string): number {
     throw invalidResponse(location);
   return value;
 }
+function balance(value: unknown): DirectoryBalance | null {
+  if (value === null || value === undefined) return null;
+  // Kiota's JSON object decoder represents an explicit null object as {}.
+  if (isObject(value) && Object.keys(value).length === 0) return null;
+  if (!isObject(value) || !Array.isArray(value.services))
+    throw invalidResponse("clients.items[].balance");
+  const amount = value.amount;
+  if (typeof amount !== "number" || !Number.isFinite(amount))
+    throw invalidResponse("clients.items[].balance.amount");
+  return {
+    amount,
+    services: value.services.map((service: unknown) => {
+      if (
+        !isObject(service) ||
+        typeof service.amount !== "number" ||
+        !Number.isFinite(service.amount)
+      )
+        throw invalidResponse("clients.items[].balance.services[]");
+      return {
+        serviceId: text(service.serviceId, "clients.items[].balance.services[].serviceId"),
+        serviceName: text(service.serviceName, "clients.items[].balance.services[].serviceName"),
+        amount: service.amount,
+      };
+    }),
+  };
+}
 function date(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   const result = value instanceof DateOnly ? value.toString() : value;
@@ -120,6 +151,7 @@ export function readDirectoryPage(value: unknown): DirectoryPage {
       sourceName: optionalText(item.sourceName, "clients.items[].sourceName"),
       isArchived: boolean(item.isArchived, "clients.items[].isArchived"),
       createdAt,
+      balance: balance(item.balance),
       contacts: item.contacts.map((entry: unknown): DirectoryContact => {
         if (!isObject(entry)) throw invalidResponse("clients.items[].contacts[]");
         const contactFormat = format(entry.format, "clients.items[].contacts[].format");
@@ -167,4 +199,9 @@ export function readDirectoryOptions(value: unknown): DirectoryOptions {
 }
 export function clientName(client: DirectoryClient): string {
   return [client.lastName, client.firstName, client.middleName].filter(Boolean).join(" ");
+}
+
+/** Removes finance values before a client directory snapshot is persisted locally. */
+export function directoryPageWithoutBalances(page: DirectoryPage): DirectoryPage {
+  return { ...page, items: page.items.map((client) => ({ ...client, balance: null })) };
 }

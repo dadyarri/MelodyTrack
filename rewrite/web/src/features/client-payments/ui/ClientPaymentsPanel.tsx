@@ -161,9 +161,7 @@ export function ClientPaymentsPanel({
       ? moscowInput(options.paidAt)
       : "";
   const today = moscowToday();
-  const historyBlocksRecord = page?.historyIsComplete === false;
-  const canOpenForm =
-    canRecord && !clientArchived && !historyBlocksRecord && (!canRead || Boolean(page));
+  const canOpenForm = canRecord && !clientArchived && (!canRead || Boolean(page));
 
   function changePaidAt(value: string | null) {
     if (!value) {
@@ -208,7 +206,6 @@ export function ClientPaymentsPanel({
       if (
         optionsLoading ||
         clientArchived ||
-        historyBlocksRecord ||
         !canOpenForm ||
         dateIncomplete ||
         !selectedService ||
@@ -434,40 +431,33 @@ export function ClientPaymentsPanel({
       ) : loading ? (
         <LoadingState label="Загружаем платежи…" />
       ) : page ? (
-        <>
-          {!page.historyIsComplete ? (
-            <p className={styles.notice} role="status">
-              Финансовая история неполная. Показаны известные платежи; баланс не рассчитывается.
-            </p>
-          ) : null}
-          {page.items.length ? (
-            <ol className={styles.list}>
-              {page.items.map((payment) => (
-                <li key={payment.id}>
-                  <div className={styles.paymentHeading}>
-                    <strong>{currency.format(payment.amount)}</strong>
-                    <time dateTime={payment.paidAt}>
-                      {dateFormat.format(new Date(payment.paidAt))}
-                    </time>
-                  </div>
-                  <p>
-                    {payment.serviceName}
-                    {payment.quantity !== null && payment.unitPrice !== null ? (
-                      <>
-                        {" "}
-                        · {payment.quantity} {lessonLabel(payment.quantity)} ·{" "}
-                        {currency.format(payment.unitPrice)} за занятие
-                      </>
-                    ) : null}
-                  </p>
-                  {payment.comment ? <p>{payment.comment}</p> : null}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className={styles.muted}>Платежей пока нет.</p>
-          )}
-        </>
+        page.items.length ? (
+          <ol className={styles.list}>
+            {page.items.map((payment) => (
+              <li key={payment.id}>
+                <div className={styles.paymentHeading}>
+                  <strong>{currency.format(payment.amount)}</strong>
+                  <time dateTime={payment.paidAt}>
+                    {dateFormat.format(new Date(payment.paidAt))}
+                  </time>
+                </div>
+                <p>
+                  {payment.serviceName}
+                  {payment.quantity !== null && payment.unitPrice !== null ? (
+                    <>
+                      {" "}
+                      · {payment.quantity} {lessonLabel(payment.quantity)} ·{" "}
+                      {currency.format(payment.unitPrice)} за занятие
+                    </>
+                  ) : null}
+                </p>
+                {payment.comment ? <p>{payment.comment}</p> : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className={styles.muted}>Платежей пока нет.</p>
+        )
       ) : canRead ? (
         <p className={styles.muted}>История платежей пока не загружена.</p>
       ) : null}

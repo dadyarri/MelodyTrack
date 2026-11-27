@@ -19,8 +19,8 @@ public sealed record PaymentCreationCommand(Guid Id, ClientId ClientId, StaffId 
     public override string ToString() => nameof(PaymentCreationCommand);
 }
 
-/// <summary>A locked snapshot with explicit completeness; incomplete history must be rejected before using payment or settlement collections.</summary>
-public sealed record PaymentCreationSnapshot(Service Service, bool ClientIsArchived, bool HistoryIsComplete,
+/// <summary>A locked snapshot with the payment and settlement facts available to current commands.</summary>
+public sealed record PaymentCreationSnapshot(Service Service, bool ClientIsArchived,
     IReadOnlyList<Payment> Payments, IReadOnlyList<AppointmentSettlement> Settlements,
     DateTimeOffset Now, DateTimeOffset PaidAt);
 
@@ -31,7 +31,7 @@ public interface IPaymentCreationStore
         Func<PaymentCreationSnapshot, Result<Payment, ErrorList>> decide, CancellationToken cancellationToken);
 }
 
-/// <summary>Creates ordinary payments only when the service history is complete and has no outstanding debt.</summary>
+/// <summary>Creates ordinary payments using the payment and settlement facts currently available.</summary>
 public sealed class PaymentCreationService(IPaymentCreationStore store, TimeProvider clock)
 {
     public async Task<Result<Payment, OperationError>> CreateAsync(Guid commandId, ClientId clientId,
@@ -60,8 +60,6 @@ public sealed class PaymentCreationService(IPaymentCreationStore store, TimeProv
             return ErrorList.Single(new ModelError.InvalidState(), "serviceId");
         if (snapshot.ClientIsArchived)
             return ErrorList.Single(new FinanceError.ClientArchived(), "clientId");
-        if (!snapshot.HistoryIsComplete)
-            return ErrorList.Single(new FinanceError.HistoryIncomplete(), "clientId");
         var validation = PaymentSnapshotRules.Validate(command.ClientId, snapshot.Service.Id, snapshot.Payments, snapshot.Settlements);
         if (validation.IsFailure) return validation.Error;
         var covered = snapshot.Payments.Where(payment => payment.ClientId == command.ClientId
@@ -82,7 +80,7 @@ public sealed class PaymentCreationService(IPaymentCreationStore store, TimeProv
         if (errors.Issues.Any(issue => issue.Error is ModelError.Forbidden)) return new OperationError.Forbidden();
         if (errors.Issues.Any(issue => issue.Error is ModelError.NotFound)) return new OperationError.NotFound();
         if (errors.Issues.Any(issue => issue.Error is ModelError.InvalidState or ModelError.Duplicate
-            or ModelError.DecisionRequired or FinanceError.HistoryIncomplete or FinanceError.ExistingDebt
+            or ModelError.DecisionRequired or FinanceError.ExistingDebt
             or FinanceError.PriceChanged or FinanceError.ClientArchived or FinanceError.InconsistentSettlement))
             return new OperationError.Conflict(errors);
         return new OperationError.Validation(errors);

@@ -55,6 +55,22 @@ function respondWith(value: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("client directory API decoding", () => {
+  it.each([
+    null,
+    { amount: 25.5, services: [{ serviceId: kindId, serviceName: "Урок", amount: 25.5 }] },
+  ])("decodes the nullable embedded balance through Kiota: %j", async (balance) => {
+    const response = pageResponse();
+    respondWith({ ...response, items: response.items.map((client) => ({ ...client, balance })) });
+
+    const result = await getClientDirectory(
+      applicationApi(),
+      new AbortController().signal,
+      initialDirectoryQuery,
+    );
+
+    expect(result.items[0]?.balance).toEqual(balance);
+  });
+
   it("reads a successful JSON response through Kiota with empty optional text", async () => {
     respondWith(pageResponse());
 

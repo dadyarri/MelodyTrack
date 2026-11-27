@@ -1,5 +1,6 @@
 export { getClientDirectory, getClientDirectoryOptions } from "./api/clientDirectoryApi";
 export type {
+  DirectoryBalance,
   DirectoryClient,
   DirectoryContact,
   DirectoryOptions,
@@ -8,6 +9,7 @@ export type {
 } from "./model/clientDirectory";
 export {
   clientName,
+  directoryPageWithoutBalances,
   initialDirectoryQuery,
   readDirectoryOptions,
   readDirectoryPage,

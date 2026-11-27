@@ -7,7 +7,7 @@ using MelodyTrack.Rewrite.Persistence.Security;
 
 namespace MelodyTrack.Rewrite.Persistence.Finance;
 
-/// <summary>Reads shared payment history and financially complete client balances.</summary>
+/// <summary>Reads shared payment history.</summary>
 public sealed class FinanceReadStore(Database database, PersonalDataProtector protection) : IFinanceReadStore
 {
     /// <inheritdoc />
@@ -75,38 +75,6 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         return new PaymentHistoryOptions(services);
     }
 
-    /// <inheritdoc />
-    public async Task<Result<ClientBalancesResponse, ErrorList>> ReadBalancesAsync(IReadOnlyList<Guid> clientIds, StaffId readerId,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        await using var transaction = await database.BeginTransactionAsync(cancellationToken);
-        await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").ExecuteAsync(cancellationToken);
-        var now = await DatabaseNow(transaction, cancellationToken);
-        var auth = await Authorize(transaction, readerId, now, cancellationToken);
-        if (auth.IsFailure) return auth.Error;
-        var completeness = await transaction.Query("""
-            SELECT c.id AS "ClientId",
-                (EXISTS(SELECT 1 FROM public.client_card_commands cc WHERE cc.client_id=c.id AND cc.operation='create')
-                 AND NOT EXISTS(SELECT 1 FROM public.import_id_map im WHERE im.source_table='Clients' AND im.target_id=c.id)
-                 AND NOT EXISTS(SELECT 1 FROM public.payments p WHERE p.client_id=c.id AND (p.quantity IS NULL OR p.unit_price IS NULL))) AS "Complete"
-            FROM public.clients c WHERE c.id=ANY(@ids)
-            """).WithParameter("ids", clientIds.ToArray()).GetAllAsync<CompletenessRow>(cancellationToken);
-        var completeIds = completeness.Where(x => x.Complete).Select(x => x.ClientId).ToArray();
-        var grouped = completeIds.Length == 0 ? [] : await transaction.Query("""
-            SELECT p.client_id AS "ClientId", p.service_id AS "ServiceId", s.name AS "ServiceName", sum(p.amount)::numeric AS "Amount"
-            FROM public.payments p JOIN public.services s ON s.id=p.service_id
-            WHERE p.client_id=ANY(@ids) GROUP BY p.client_id,p.service_id,s.name ORDER BY p.client_id,s.name,p.service_id
-            """).WithParameter("ids", completeIds).GetAllAsync<ServiceBalanceRow>(cancellationToken);
-        var byClient = grouped.GroupBy(x => x.ClientId).ToDictionary(g => g.Key, g => g.ToArray());
-        var items = completeness.Select(c => c.Complete
-            ? new ClientFinancialBalance(c.ClientId, byClient.GetValueOrDefault(c.ClientId)?.Sum(x => x.Amount) ?? 0m, true,
-                byClient.GetValueOrDefault(c.ClientId)?.Select(x => new ServiceFinancialBalance(x.ServiceId, x.ServiceName, x.Amount)).ToArray() ?? [])
-            : new ClientFinancialBalance(c.ClientId, null, false, [] )).ToArray();
-        await transaction.CommitAsync(cancellationToken);
-        return new ClientBalancesResponse(items);
-    }
-
     private static string SortColumn(PaymentSortField field) => field switch
     {
         PaymentSortField.PaidAt => "p.paid_at", PaymentSortField.Amount => "p.amount",
@@ -138,6 +106,4 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
     }
     private sealed record PaymentRow(Guid Id, Guid ClientId, string ClientName, Guid ServiceId, string ServiceName,
         int? Quantity, decimal? UnitPrice, decimal Amount, DateTime PaidAt, string? ProtectedComment);
-    private sealed record CompletenessRow(Guid ClientId, bool Complete);
-    private sealed record ServiceBalanceRow(Guid ClientId, Guid ServiceId, string ServiceName, decimal Amount);
 }

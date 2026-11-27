@@ -29,15 +29,6 @@ public sealed class PaymentHistoryRequest
     public override string ToString() => nameof(PaymentHistoryRequest);
 }
 
-/// <summary>Query parameters for bulk client balances.</summary>
-public sealed class ClientBalancesRequest
-{
-    /// <summary>Comma-separated unique client UUIDs.</summary>
-    [FromQuery(Name = "clientIds")] public string? ClientIds { get; init; }
-    /// <summary>Returns a value-safe diagnostic label.</summary>
-    public override string ToString() => nameof(ClientBalancesRequest);
-}
-
 /// <summary>A payment history row response.</summary>
 /// <param name="Id">Payment ID.</param><param name="ClientId">Owning client ID.</param><param name="ClientName">Current client name.</param>
 /// <param name="ServiceId">Service ID.</param><param name="ServiceName">Current service name.</param><param name="Quantity">Known purchased quantity.</param>
@@ -71,31 +62,7 @@ public sealed record PaymentHistoryOptionsResponse(IReadOnlyList<PaymentHistoryS
     /// <summary>Returns a value-safe diagnostic label.</summary>
     public override string ToString() => nameof(PaymentHistoryOptionsResponse);
 }
-/// <summary>A service-level client balance.</summary>
-/// <param name="ServiceId">Service ID.</param><param name="ServiceName">Current service name.</param><param name="Amount">Balance for this service.</param>
-public sealed record ServiceFinancialBalanceResponse(Guid ServiceId, string ServiceName, decimal Amount)
-{
-    /// <summary>Returns a value-safe diagnostic label.</summary>
-    public override string ToString() => nameof(ServiceFinancialBalanceResponse);
-}
-/// <summary>A client's financial balance and history completeness.</summary>
-/// <param name="ClientId">Client ID.</param><param name="Amount">Balance, or null when history is incomplete.</param>
-/// <param name="HistoryIsComplete">Whether completeness is proven.</param><param name="Services">Per-service balances.</param>
-public sealed record ClientFinancialBalanceResponse(Guid ClientId, decimal? Amount, bool HistoryIsComplete,
-    IReadOnlyList<ServiceFinancialBalanceResponse> Services)
-{
-    /// <summary>Returns a value-safe diagnostic label.</summary>
-    public override string ToString() => nameof(ClientFinancialBalanceResponse);
-}
-/// <summary>Bulk balance response.</summary>
-/// <param name="Items">Existing requested clients.</param>
-public sealed record ClientBalancesResponseDto(IReadOnlyList<ClientFinancialBalanceResponse> Items)
-{
-    /// <summary>Returns a value-safe diagnostic label.</summary>
-    public override string ToString() => nameof(ClientBalancesResponseDto);
-}
-
-/// <summary>Maps endpoints for shared payment history and client balances.</summary>
+/// <summary>Maps endpoints for shared payment history.</summary>
 public static class FinanceReadEndpoints
 {
     /// <summary>Maps finance read endpoints.</summary>
@@ -106,8 +73,6 @@ public static class FinanceReadEndpoints
         endpoints.MapGet("/api/payments", ReadPaymentsAsync).WithName("GetPaymentHistory")
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.FinanceRead));
         endpoints.MapGet("/api/payments/options", ReadOptionsAsync).WithName("GetPaymentHistoryOptions")
-            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.FinanceRead));
-        endpoints.MapGet("/api/clients/financial-balances", ReadBalancesAsync).WithName("GetClientFinancialBalances")
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.FinanceRead));
         return endpoints;
     }
@@ -135,20 +100,6 @@ public static class FinanceReadEndpoints
         return result.ToHttpResult(value => TypedResults.Ok(new PaymentHistoryOptionsResponse(value.Services.Select(x =>
             new PaymentHistoryServiceResponse(x.Id, x.Name)).ToArray())),
             issue => new ApiIssue(issue.Error.Code, "Не удалось прочитать услуги платежей.", issue.Field));
-    }
-
-    private static async Task<Results<Ok<ClientBalancesResponseDto>, ProblemHttpResult>> ReadBalancesAsync(
-        [AsParameters] ClientBalancesRequest request, HttpContext context, CurrentStaff current, FinanceReadService service,
-        CancellationToken cancellationToken)
-    {
-        context.Response.Headers.CacheControl = "no-store";
-        var ids = (request.ClientIds ?? string.Empty).Split(',', StringSplitOptions.TrimEntries)
-            .Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).ToArray();
-        var result = await service.ReadBalancesAsync(ids, current.Actor, cancellationToken);
-        return result.ToHttpResult(value => TypedResults.Ok(new ClientBalancesResponseDto(value.Items.Select(x =>
-            new ClientFinancialBalanceResponse(x.ClientId, x.Amount, x.HistoryIsComplete,
-                x.Services.Select(s => new ServiceFinancialBalanceResponse(s.ServiceId, s.ServiceName, s.Amount)).ToArray())).ToArray())),
-            issue => new ApiIssue(issue.Error.Code, "Проверьте список клиентов.", issue.Field));
     }
 
     private static bool TryDate(string? value, out DateOnly? date)

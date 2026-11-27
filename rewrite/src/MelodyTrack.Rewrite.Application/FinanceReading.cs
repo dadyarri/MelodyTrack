@@ -87,14 +87,10 @@ public sealed record PaymentHistoryOptions(IReadOnlyList<PaymentHistoryServiceOp
 /// <summary>Balance for one service.</summary>
 /// <param name="ServiceId">Service ID.</param><param name="ServiceName">Current service name.</param><param name="Amount">Balance for this service.</param>
 public sealed record ServiceFinancialBalance(Guid ServiceId, string ServiceName, decimal Amount);
-/// <summary>Balance and completeness for one client.</summary>
-/// <param name="ClientId">Client ID.</param><param name="Amount">Balance, or null when history is incomplete.</param>
-/// <param name="HistoryIsComplete">Whether completeness is proven.</param><param name="Services">Per-service balances.</param>
-public sealed record ClientFinancialBalance(Guid ClientId, decimal? Amount, bool HistoryIsComplete,
+/// <summary>Balance from the client's currently recorded operations.</summary>
+/// <param name="Amount">Total balance.</param><param name="Services">Per-service balances.</param>
+public sealed record ClientFinancialBalance(decimal Amount,
     IReadOnlyList<ServiceFinancialBalance> Services);
-/// <summary>Balances for the requested existing clients.</summary>
-/// <param name="Items">Existing requested clients.</param>
-public sealed record ClientBalancesResponse(IReadOnlyList<ClientFinancialBalance> Items);
 
 /// <summary>Persistence contract for authorized finance reads.</summary>
 public interface IFinanceReadStore
@@ -103,8 +99,6 @@ public interface IFinanceReadStore
     Task<Result<PaymentHistoryPage, ErrorList>> ReadPaymentsAsync(PaymentHistoryQuery query, StaffId readerId, CancellationToken cancellationToken);
     /// <summary>Reads services referenced by payments.</summary>
     Task<Result<PaymentHistoryOptions, ErrorList>> ReadOptionsAsync(StaffId readerId, CancellationToken cancellationToken);
-    /// <summary>Reads balances for existing clients among the supplied IDs.</summary>
-    Task<Result<ClientBalancesResponse, ErrorList>> ReadBalancesAsync(IReadOnlyList<Guid> clientIds, StaffId readerId, CancellationToken cancellationToken);
 }
 
 /// <summary>Validates actor permissions and coordinates shared finance reads.</summary>
@@ -130,16 +124,6 @@ public sealed class FinanceReadService(IFinanceReadStore store)
         token.ThrowIfCancellationRequested();
         if (!CanRead(actor) || actor is not Actor.Staff staff) return new OperationError.Forbidden();
         var result = await store.ReadOptionsAsync(staff.Id, token);
-        return result.IsSuccess ? result.Value : Error(result.Error);
-    }
-    /// <summary>Reads up to 100 client balances.</summary>
-    public async Task<Result<ClientBalancesResponse, OperationError>> ReadBalancesAsync(IReadOnlyList<Guid> ids, Actor actor, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (!CanRead(actor) || actor is not Actor.Staff staff) return new OperationError.Forbidden();
-        if (ids.Count is < 1 or > 100 || ids.Any(id => id == Guid.Empty) || ids.Distinct().Count() != ids.Count)
-            return new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "clientIds"));
-        var result = await store.ReadBalancesAsync(ids, staff.Id, token);
         return result.IsSuccess ? result.Value : Error(result.Error);
     }
     private static OperationError Error(ErrorList errors) => errors.Issues.Any(x => x.Error is ModelError.Forbidden)

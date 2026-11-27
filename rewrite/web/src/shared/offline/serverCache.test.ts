@@ -22,6 +22,33 @@ function setup() {
 }
 
 describe("server response cache", () => {
+  it("persists only the permitted snapshot while keeping the complete live response", async () => {
+    const { records, storage, signal } = setup();
+    const live = { name: "client", balance: 1200 };
+    const read = (value: unknown) => value as typeof live;
+    const result = await readWithServerCache(
+      storage,
+      "page",
+      async () => live,
+      read,
+      signal,
+      (value) => ({ ...value, balance: null }),
+    );
+
+    expect(result.value).toBe(live);
+    expect(records.get("page")).toMatchObject({ value: { name: "client", balance: null } });
+    const cached = await readWithServerCache(
+      storage,
+      "page",
+      async () => {
+        throw new ApiError("Нет сети");
+      },
+      read,
+      signal,
+    );
+    expect(cached.value.balance).toBeNull();
+  });
+
   it("restores a validated snapshot with its original timestamp after a network failure", async () => {
     const { storage, read, signal, offline } = setup();
     const online = await readWithServerCache(storage, "page", async () => "snapshot", read, signal);

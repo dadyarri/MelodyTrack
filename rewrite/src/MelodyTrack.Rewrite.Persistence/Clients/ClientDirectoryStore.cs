@@ -2,17 +2,28 @@ using System.Globalization;
 using System.Text;
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
+using MelodyTrack.Rewrite.Persistence.Access;
 
 namespace MelodyTrack.Rewrite.Persistence.Clients;
 
-/// <summary>Читает список клиентов без заметок, финансов и неподтверждённых этапов отношений.</summary>
+/// <summary>Читает список клиентов и доступные сотруднику финансовые остатки без заметок.</summary>
 public sealed class ClientDirectoryStore(Database database, ClientDataProtection protection) : IClientDirectoryStore
 {
     /// <summary>Фильтрует ФИО до подсчёта и пагинации в согласованном снимке.</summary>
-    public async Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, CancellationToken cancellationToken)
+    public async Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
-        await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").ExecuteAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").ExecuteAsync(cancellationToken);
+        var canReadFinance = false;
+        if (readerId.Value != Guid.Empty)
+        {
+            var now = await transaction.Query("SELECT clock_timestamp()").GetSingleAsync<DateTime>(cancellationToken);
+            canReadFinance = (await StaffPolicyStore.AuthorizeWriteAsync(transaction, readerId, StaffPermission.FinanceRead,
+                [new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc), TimeSpan.Zero)], cancellationToken,
+                requiredDataScope: PermissionDataScope.Available, requiredTimeScope: PermissionTimeScope.Any)).IsSuccess;
+        }
         var rows = await transaction.Query("""
             SELECT c.id AS "Id", c.first_name AS "FirstName", c.last_name AS "LastName", c.middle_name AS "MiddleName",
                    c.birthdate::text AS "Birthdate", c.source_id AS "SourceId", s.name AS "SourceName",
@@ -53,10 +64,25 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
             ? await ReadContactsAsync(transaction, pageRows.Select(row => row.Id).ToArray(), cancellationToken)
             : [];
         var contacts = DecryptContacts(contactRows, cancellationToken);
+        var balanceRows = canReadFinance && pageRows.Length > 0
+            ? await transaction.Query("""
+                SELECT p.client_id AS "ClientId", p.service_id AS "ServiceId", s.name AS "ServiceName",
+                       sum(p.amount)::numeric AS "Amount"
+                FROM public.payments p JOIN public.services s ON s.id=p.service_id
+                WHERE p.client_id=ANY(@ids)
+                GROUP BY p.client_id,p.service_id,s.name ORDER BY p.client_id,s.name,p.service_id
+                """).WithParameter("ids", pageRows.Select(row => row.Id).ToArray()).GetAllAsync<ServiceBalanceRow>(cancellationToken)
+            : [];
+        var balances = balanceRows.GroupBy(row => row.ClientId).ToDictionary(group => group.Key,
+            group => new ClientFinancialBalance(group.Sum(row => row.Amount),
+                group.Select(row => new ServiceFinancialBalance(row.ServiceId, row.ServiceName, row.Amount)).ToArray()));
         var items = pageRows.Select(row => new ClientDirectoryEntry(row.Id, row.FirstName, row.LastName, row.MiddleName,
             row.Birthdate is { } birthdate ? DateOnly.ParseExact(birthdate, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
             row.SourceId, row.SourceName, row.IsArchived, new DateTimeOffset(row.CreatedAt, TimeSpan.Zero),
-            contacts.GetValueOrDefault(row.Id, []))).ToArray();
+            contacts.GetValueOrDefault(row.Id, []))
+        {
+            Balance = canReadFinance ? balances.GetValueOrDefault(row.Id) ?? new ClientFinancialBalance(0m, []) : null
+        }).ToArray();
         await transaction.CommitAsync(cancellationToken);
         return new(items, query.Page, query.PageSize, total, (int)Math.Ceiling((double)total / query.PageSize));
     }
@@ -214,6 +240,7 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
         public override string ToString() => nameof(ClientRow);
     }
     private sealed record ContactKindRow(Guid Id, string Name, string Format, string Icon, bool IsArchived, string Conversion);
+    private sealed record ServiceBalanceRow(Guid ClientId, Guid ServiceId, string ServiceName, decimal Amount);
 
     private sealed record ContactRow(Guid Id, Guid ClientId, Guid KindId, string KindName, string Format, string Icon,
         string Conversion, string Value,

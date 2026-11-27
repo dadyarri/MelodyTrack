@@ -41,6 +41,7 @@ function client(contacts: DirectoryClient["contacts"]): DirectoryClient {
     sourceName: "Рекомендация",
     isArchived: false,
     createdAt: "2026-10-01T00:00:00.000Z",
+    balance: null,
     contacts,
   };
 }

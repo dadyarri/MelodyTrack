@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import {
   type DirectoryQuery,
+  directoryPageWithoutBalances,
   getClientDirectory,
   getClientDirectoryOptions,
   readDirectoryOptions,
@@ -42,6 +43,7 @@ export function useClientServerCache() {
       load: () => Promise<T>,
       read: (value: unknown) => T,
       signal: AbortSignal,
+      cacheValue?: (value: T) => unknown,
     ) => {
       const version = (versions.current.get(key) ?? 0) + 1;
       versions.current.set(key, version);
@@ -53,6 +55,7 @@ export function useClientServerCache() {
           load,
           read,
           signal,
+          cacheValue,
         );
       } catch (error) {
         if (toApiError(error).status === 403) await revoke?.();
@@ -85,6 +88,7 @@ export function useClientServerCache() {
         () => request((api, token) => getClientDirectory(api, token, query), signal),
         readDirectoryPage,
         signal,
+        directoryPageWithoutBalances,
       ),
     [cached, request],
   );

@@ -36,11 +36,38 @@ public sealed class ClientDirectoryServiceTests
         var service = new ClientDirectoryService(store);
         var query = new ClientDirectoryQuery(Q: "  Synthetic  ", Archive: "all", Page: 2, PageSize: 50, Sort: "createdAt:desc,name:asc");
 
-        var result = await service.ReadAsync(query, Actor(new(true, PermissionDataScope.Available, PermissionTimeScope.Any)), Token);
+        var actor = Actor(new(true, PermissionDataScope.Available, PermissionTimeScope.Any));
+        var result = await service.ReadAsync(query, actor, Token);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(query with { Q = "Synthetic" }, store.LastQuery);
         Assert.Equal(1, store.Reads);
+        Assert.Equal(actor.Id, store.ReaderId);
+    }
+
+    [Theory]
+    [InlineData(false, PermissionDataScope.Available, PermissionTimeScope.Any, false)]
+    [InlineData(true, PermissionDataScope.Own, PermissionTimeScope.Any, false)]
+    [InlineData(true, PermissionDataScope.Available, PermissionTimeScope.Today, false)]
+    [InlineData(true, PermissionDataScope.Available, PermissionTimeScope.Any, true)]
+    public async Task Read_FinanceGrant_ControlsBalanceWithoutHidingClients(bool allowed, PermissionDataScope scope,
+        PermissionTimeScope time, bool visible)
+    {
+        var balance = new ClientFinancialBalance(12.50m, []);
+        var store = new Store
+        {
+            Items = [new(Guid.NewGuid(), "First", "Last", null, null, null, null, false, DateTimeOffset.UtcNow, [])
+                { Balance = balance }]
+        };
+        var actor = new Actor.Staff(new(Guid.NewGuid()), StaffRole.Administrator,
+            new(ImmutableDictionary<StaffPermission, PermissionGrant>.Empty
+                .Add(StaffPermission.ClientsRead, new(true, PermissionDataScope.Available, PermissionTimeScope.Any))
+                .Add(StaffPermission.FinanceRead, new(allowed, scope, time))));
+
+        var result = await new ClientDirectoryService(store).ReadAsync(new(), actor, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(visible ? balance : null, Assert.Single(result.Value.Items).Balance);
     }
 
     [Fact]
@@ -154,12 +181,16 @@ public sealed class ClientDirectoryServiceTests
     {
         internal int Reads;
         internal ClientDirectoryQuery? LastQuery;
-        public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, CancellationToken cancellationToken)
+        internal StaffId ReaderId;
+        internal IReadOnlyList<ClientDirectoryEntry> Items = [];
+        public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
+            CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
             LastQuery = query;
-            return Task.FromResult(new ClientDirectoryPage([], query.Page, query.PageSize, 0, 0));
+            ReaderId = readerId;
+            return Task.FromResult(new ClientDirectoryPage(Items, query.Page, query.PageSize, Items.Count, Items.Count == 0 ? 0 : 1));
         }
         public Task<ClientDirectoryOptions> ReadOptionsAsync(CancellationToken cancellationToken)
         {
@@ -172,7 +203,8 @@ public sealed class ClientDirectoryServiceTests
     private sealed class PendingStore : IClientDirectoryStore
     {
         internal TaskCompletionSource<CancellationToken> Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public async Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, CancellationToken cancellationToken)
+        public async Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
+            CancellationToken cancellationToken)
         {
             Received.TrySetResult(cancellationToken);
             await Task.Delay(Timeout.Infinite, cancellationToken);

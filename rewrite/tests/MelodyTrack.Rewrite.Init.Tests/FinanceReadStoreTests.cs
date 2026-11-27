@@ -2,6 +2,7 @@ using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Access;
+using MelodyTrack.Rewrite.Persistence.Clients;
 using MelodyTrack.Rewrite.Persistence.Finance;
 using MelodyTrack.Rewrite.Persistence.Security;
 using Npgsql;
@@ -17,7 +18,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     private static readonly Guid Service = Guid.Parse("019a2c63-8c00-7000-8000-000000009923");
 
     [Fact]
-    public Task History_FiltersByClientNameAndMoscowDatesThenPaginates_AndBalanceDoesNotInventDebt() => WithStore(async setup =>
+    public Task History_FiltersByClientNameAndMoscowDatesThenPaginates_AndDirectoryIncludesBalance() => WithStore(async setup =>
     {
         var first = Guid.Parse("019a2c63-8c00-7000-8000-000000009924");
         var second = Guid.Parse("019a2c63-8c00-7000-8000-000000009925");
@@ -27,21 +28,19 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
 
         var page = await setup.Service.ReadPaymentsAsync(new("Test Client", null, null, new DateOnly(2026, 1, 1),
             new DateOnly(2026, 1, 1), [new(PaymentSortField.PaidAt, PaymentSortDirection.Ascending)], 1, 1), actor, Token);
-        var balances = await setup.Service.ReadBalancesAsync([Client], actor, Token);
+        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
 
         Assert.True(page.IsSuccess);
         Assert.Equal(1, page.Value.TotalCount);
         Assert.Equal(first, Assert.Single(page.Value.Items).Id);
         Assert.Equal("Test Client", page.Value.Items[0].ClientName);
-        Assert.True(balances.IsSuccess);
-        var balance = Assert.Single(balances.Value.Items);
-        Assert.True(balance.HistoryIsComplete);
+        var balance = Assert.Single(clients.Items).Balance!;
         Assert.Equal(20m, balance.Amount);
         Assert.Equal(20m, Assert.Single(balance.Services).Amount);
     });
 
     [Fact]
-    public Task ImportedClientHistoryIsIncompleteAndOptionsIncludeArchivedService() => WithStore(async setup =>
+    public Task ImportedClientBalanceIncludesPaymentsAndArchivedService() => WithStore(async setup =>
     {
         await setup.AddPayment(Guid.Parse("019a2c63-8c00-7000-8000-000000009926"), DateTime.UtcNow, "legacy");
         await setup.Database.Query("INSERT INTO public.import_id_map(source_table,source_id,target_id) VALUES ('Clients',@source,@id)")
@@ -50,14 +49,12 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             .WithParameter("id", Service).ExecuteAsync(Token);
         var actor = (await setup.Policies.ResolveAsync(new StaffId(Reader), Token)).Value;
         var options = await setup.Service.ReadOptionsAsync(actor, Token);
-        var imported = await setup.Service.ReadBalancesAsync([Client], actor, Token);
+        var imported = await setup.Directory.ReadAsync(new(), new(Reader), Token);
         Assert.True(options.IsSuccess);
         Assert.Equal(Service, Assert.Single(options.Value.Services).Id);
-        Assert.True(imported.IsSuccess);
-        var balance = Assert.Single(imported.Value.Items);
-        Assert.Null(balance.Amount);
-        Assert.False(balance.HistoryIsComplete);
-        Assert.Empty(balance.Services);
+        var balance = Assert.Single(imported.Items).Balance!;
+        Assert.Equal(10m, balance.Amount);
+        Assert.Equal(Service, Assert.Single(balance.Services).ServiceId);
     });
 
     [Fact]
@@ -76,21 +73,20 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             WHERE role='administrator' AND permission='finance_read'
             """).WithParameter("id", Reader).ExecuteAsync(Token);
         var limited = (await setup.Policies.ResolveAsync(new StaffId(Reader), Token)).Value;
-        var forbidden = await setup.Service.ReadBalancesAsync([Client], limited, Token);
+        var forbidden = await setup.Service.ReadOptionsAsync(limited, Token);
         Assert.True(forbidden.IsFailure);
         Assert.IsType<OperationError.Forbidden>(forbidden.Error);
+        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+        Assert.Null(Assert.Single(clients.Items).Balance);
     });
 
     [Fact]
-    public Task NativeClientWithoutPaymentsHasProvenZeroBalance()
+    public Task ClientWithoutPaymentsHasZeroBalance()
     {
         return WithStore(async setup =>
         {
-            var actor = (await setup.Policies.ResolveAsync(new StaffId(Reader), Token)).Value;
-            var result = await setup.Service.ReadBalancesAsync([Client], actor, Token);
-            Assert.True(result.IsSuccess);
-            var balance = Assert.Single(result.Value.Items);
-            Assert.True(balance.HistoryIsComplete);
+            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            var balance = Assert.Single(result.Items).Balance!;
             Assert.Equal(0m, balance.Amount);
             Assert.Empty(balance.Services);
         });
@@ -107,6 +103,8 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             var result = await setup.Service.ReadOptionsAsync(staleActor, Token);
             Assert.True(result.IsFailure);
             Assert.IsType<OperationError.Forbidden>(result.Error);
+            var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            Assert.Null(Assert.Single(clients.Items).Balance);
         });
     }
 
@@ -135,18 +133,17 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     }
 
     [Fact]
-    public Task UnknownPaymentConditionsMakeOtherwiseNativeHistoryIncomplete()
+    public Task UnknownPaymentConditionsDoNotHideRecordedBalance()
     {
         return WithStore(async setup =>
         {
             await setup.AddUnknownPayment(Guid.Parse("019a2c63-8c00-7000-8000-000000009931"));
-            var actor = (await setup.Policies.ResolveAsync(new StaffId(Reader), Token)).Value;
-            var result = await setup.Service.ReadBalancesAsync([Client], actor, Token);
-            Assert.True(result.IsSuccess);
-            var balance = Assert.Single(result.Value.Items);
-            Assert.False(balance.HistoryIsComplete);
-            Assert.Null(balance.Amount);
-            Assert.Empty(balance.Services);
+            await setup.Database.Query("DELETE FROM public.client_card_commands WHERE client_id=@id")
+                .WithParameter("id", Client).ExecuteAsync(Token);
+            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            var balance = Assert.Single(result.Items).Balance!;
+            Assert.Equal(15m, balance.Amount);
+            Assert.Equal(15m, Assert.Single(balance.Services).Amount);
         });
     }
 
@@ -155,7 +152,8 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
         foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
-                     "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql" })
+                     "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
+                     "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
@@ -176,6 +174,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     private sealed record Setup(Database Database, FinanceReadStore Store, StaffPolicyStore Policies, PersonalDataProtector Protection)
     {
         public FinanceReadService Service => new(Store);
+        public ClientDirectoryStore Directory => new(Database, new ClientDataProtection(Protection));
         public Task AddPayment(Guid id, DateTime paidAt, string comment, Guid? clientId = null, Guid? serviceId = null) => Database.Query("""
             INSERT INTO public.payments(id,client_id,service_id,author_staff_id,quantity,unit_price,amount,paid_at,recorded_at,protected_comment,protected_request_fingerprint)
             VALUES (@id,@client,@service,@reader,1,10,10,@paidAt,CURRENT_TIMESTAMP,@comment,'opaque')

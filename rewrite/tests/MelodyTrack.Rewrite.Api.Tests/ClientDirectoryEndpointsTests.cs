@@ -51,6 +51,9 @@ public sealed class ClientDirectoryEndpointsTests
                 new ClientDirectoryEntry(Guid.Parse("019a2c63-8c00-7000-8000-000000000001"), "First", "Synthetic", null,
                     new DateOnly(2000, 2, 29), null, null, false,
                     new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero), [])
+                {
+                    Balance = new(42.50m, [new(Guid.Parse("019a2c63-8c00-7000-8000-000000000002"), "Lesson", 42.50m)])
+                }
             ], 1, 10, 1, 1)
         };
         await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Superuser), Token, directory: store);
@@ -66,6 +69,9 @@ public sealed class ClientDirectoryEndpointsTests
         Assert.Equal("2000-02-29", date);
         Assert.Equal(TimeSpan.Zero, createdAt.Offset);
         Assert.Equal(new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero), createdAt);
+        var balance = entry.GetProperty("balance");
+        Assert.Equal(42.50m, balance.GetProperty("amount").GetDecimal());
+        Assert.Equal("Lesson", balance.GetProperty("services")[0].GetProperty("serviceName").GetString());
     }
 
     [Fact]
@@ -179,7 +185,8 @@ public sealed class ClientDirectoryEndpointsTests
         internal ClientDirectoryQuery? LastQuery;
         internal ClientDirectoryPage? PageResult;
         internal ClientDirectoryOptions? OptionsResult;
-        public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, CancellationToken cancellationToken)
+        public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
+            CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;

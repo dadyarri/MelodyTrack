@@ -10,12 +10,6 @@ export interface ClientArchiveRequest extends Parsable {
      */
     commandId?: Guid | null | undefined;
 }
-export interface ClientBalancesResponseDto extends Parsable {
-    /**
-     * The items property
-     */
-    items?: ClientFinancialBalanceResponse[] | null | undefined;
-}
 export interface ClientCard extends Parsable {
     /**
      * The birthdate property
@@ -294,6 +288,10 @@ export interface ClientDirectoryContactKind extends Parsable {
 }
 export interface ClientDirectoryEntry extends Parsable {
     /**
+     * The balance property
+     */
+    balance?: ClientFinancialBalance | null | undefined;
+    /**
      * The birthdate property
      */
     birthdate?: DateOnly | null | undefined;
@@ -376,23 +374,15 @@ export interface ClientDirectorySource extends Parsable {
      */
     name?: string | null | undefined;
 }
-export interface ClientFinancialBalanceResponse extends Parsable {
+export interface ClientFinancialBalance extends Parsable {
     /**
      * The amount property
      */
     amount?: number | null | undefined;
     /**
-     * The clientId property
-     */
-    clientId?: Guid | null | undefined;
-    /**
-     * The historyIsComplete property
-     */
-    historyIsComplete?: boolean | null | undefined;
-    /**
      * The services property
      */
-    services?: ServiceFinancialBalanceResponse[] | null | undefined;
+    services?: ServiceFinancialBalance[] | null | undefined;
 }
 export interface ClientLinkCommand extends Parsable {
     /**
@@ -612,15 +602,6 @@ export function createClientArchiveRequestFromDiscriminatorValue(parseNode: Pars
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {ClientBalancesResponseDto}
- */
-// @ts-ignore
-export function createClientBalancesResponseDtoFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoClientBalancesResponseDto;
-}
-/**
- * Creates a new instance of the appropriate class based on discriminator value
- * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ClientCardContact}
  */
 // @ts-ignore
@@ -747,11 +728,11 @@ export function createClientDirectorySourceFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {ClientFinancialBalanceResponse}
+ * @returns {ClientFinancialBalance}
  */
 // @ts-ignore
-export function createClientFinancialBalanceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoClientFinancialBalanceResponse;
+export function createClientFinancialBalanceFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientFinancialBalance;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1239,11 +1220,11 @@ export function createServiceCatalogueEntryFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {ServiceFinancialBalanceResponse}
+ * @returns {ServiceFinancialBalance}
  */
 // @ts-ignore
-export function createServiceFinancialBalanceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoServiceFinancialBalanceResponse;
+export function createServiceFinancialBalanceFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoServiceFinancialBalance;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1552,17 +1533,6 @@ export function deserializeIntoClientArchiveRequest(clientArchiveRequest: Partia
 }
 /**
  * The deserialization information for the current model
- * @param ClientBalancesResponseDto The instance to deserialize into.
- * @returns {Record<string, (node: ParseNode) => void>}
- */
-// @ts-ignore
-export function deserializeIntoClientBalancesResponseDto(clientBalancesResponseDto: Partial<ClientBalancesResponseDto> | undefined = {}) : Record<string, (node: ParseNode) => void> {
-    return {
-        "items": n => { clientBalancesResponseDto.items = n.getCollectionOfObjectValues<ClientFinancialBalanceResponse>(createClientFinancialBalanceResponseFromDiscriminatorValue); },
-    }
-}
-/**
- * The deserialization information for the current model
  * @param ClientCard The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -1733,6 +1703,7 @@ export function deserializeIntoClientDirectoryContactKind(clientDirectoryContact
 // @ts-ignore
 export function deserializeIntoClientDirectoryEntry(clientDirectoryEntry: Partial<ClientDirectoryEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "balance": n => { clientDirectoryEntry.balance = n.getObjectValue<ClientFinancialBalance>(createClientFinancialBalanceFromDiscriminatorValue); },
         "birthdate": n => { clientDirectoryEntry.birthdate = n.getDateOnlyValue(); },
         "contacts": n => { clientDirectoryEntry.contacts = n.getCollectionOfObjectValues<ClientDirectoryContact>(createClientDirectoryContactFromDiscriminatorValue); },
         "createdAt": n => { clientDirectoryEntry.createdAt = n.getDateValue(); },
@@ -1786,16 +1757,14 @@ export function deserializeIntoClientDirectorySource(clientDirectorySource: Part
 }
 /**
  * The deserialization information for the current model
- * @param ClientFinancialBalanceResponse The instance to deserialize into.
+ * @param ClientFinancialBalance The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
 // @ts-ignore
-export function deserializeIntoClientFinancialBalanceResponse(clientFinancialBalanceResponse: Partial<ClientFinancialBalanceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+export function deserializeIntoClientFinancialBalance(clientFinancialBalance: Partial<ClientFinancialBalance> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
-        "amount": n => { clientFinancialBalanceResponse.amount = n.getNumberValue(); },
-        "clientId": n => { clientFinancialBalanceResponse.clientId = n.getGuidValue(); },
-        "historyIsComplete": n => { clientFinancialBalanceResponse.historyIsComplete = n.getBooleanValue(); },
-        "services": n => { clientFinancialBalanceResponse.services = n.getCollectionOfObjectValues<ServiceFinancialBalanceResponse>(createServiceFinancialBalanceResponseFromDiscriminatorValue); },
+        "amount": n => { clientFinancialBalance.amount = n.getNumberValue(); },
+        "services": n => { clientFinancialBalance.services = n.getCollectionOfObjectValues<ServiceFinancialBalance>(createServiceFinancialBalanceFromDiscriminatorValue); },
     }
 }
 /**
@@ -2376,15 +2345,15 @@ export function deserializeIntoServiceCatalogueEntry(serviceCatalogueEntry: Part
 }
 /**
  * The deserialization information for the current model
- * @param ServiceFinancialBalanceResponse The instance to deserialize into.
+ * @param ServiceFinancialBalance The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
 // @ts-ignore
-export function deserializeIntoServiceFinancialBalanceResponse(serviceFinancialBalanceResponse: Partial<ServiceFinancialBalanceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+export function deserializeIntoServiceFinancialBalance(serviceFinancialBalance: Partial<ServiceFinancialBalance> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
-        "amount": n => { serviceFinancialBalanceResponse.amount = n.getNumberValue(); },
-        "serviceId": n => { serviceFinancialBalanceResponse.serviceId = n.getGuidValue(); },
-        "serviceName": n => { serviceFinancialBalanceResponse.serviceName = n.getStringValue(); },
+        "amount": n => { serviceFinancialBalance.amount = n.getNumberValue(); },
+        "serviceId": n => { serviceFinancialBalance.serviceId = n.getGuidValue(); },
+        "serviceName": n => { serviceFinancialBalance.serviceName = n.getStringValue(); },
     }
 }
 /**
@@ -2972,17 +2941,6 @@ export function serializeClientArchiveRequest(writer: SerializationWriter, clien
 }
 /**
  * Serializes information the current object
- * @param ClientBalancesResponseDto The instance to serialize from.
- * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param writer Serialization writer to use to serialize this model
- */
-// @ts-ignore
-export function serializeClientBalancesResponseDto(writer: SerializationWriter, clientBalancesResponseDto: Partial<ClientBalancesResponseDto> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!clientBalancesResponseDto || isSerializingDerivedType) { return; }
-    writer.writeCollectionOfObjectValues<ClientFinancialBalanceResponse>("items", clientBalancesResponseDto.items, serializeClientFinancialBalanceResponse);
-}
-/**
- * Serializes information the current object
  * @param ClientCard The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -3154,6 +3112,7 @@ export function serializeClientDirectoryContactKind(writer: SerializationWriter,
 // @ts-ignore
 export function serializeClientDirectoryEntry(writer: SerializationWriter, clientDirectoryEntry: Partial<ClientDirectoryEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientDirectoryEntry || isSerializingDerivedType) { return; }
+    writer.writeObjectValue<ClientFinancialBalance>("balance", clientDirectoryEntry.balance, serializeClientFinancialBalance);
     writer.writeDateOnlyValue("birthdate", clientDirectoryEntry.birthdate);
     writer.writeCollectionOfObjectValues<ClientDirectoryContact>("contacts", clientDirectoryEntry.contacts, serializeClientDirectoryContact);
     writer.writeDateValue("createdAt", clientDirectoryEntry.createdAt);
@@ -3206,17 +3165,15 @@ export function serializeClientDirectorySource(writer: SerializationWriter, clie
 }
 /**
  * Serializes information the current object
- * @param ClientFinancialBalanceResponse The instance to serialize from.
+ * @param ClientFinancialBalance The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
  */
 // @ts-ignore
-export function serializeClientFinancialBalanceResponse(writer: SerializationWriter, clientFinancialBalanceResponse: Partial<ClientFinancialBalanceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!clientFinancialBalanceResponse || isSerializingDerivedType) { return; }
-    writer.writeNumberValue("amount", clientFinancialBalanceResponse.amount);
-    writer.writeGuidValue("clientId", clientFinancialBalanceResponse.clientId);
-    writer.writeBooleanValue("historyIsComplete", clientFinancialBalanceResponse.historyIsComplete);
-    writer.writeCollectionOfObjectValues<ServiceFinancialBalanceResponse>("services", clientFinancialBalanceResponse.services, serializeServiceFinancialBalanceResponse);
+export function serializeClientFinancialBalance(writer: SerializationWriter, clientFinancialBalance: Partial<ClientFinancialBalance> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientFinancialBalance || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", clientFinancialBalance.amount);
+    writer.writeCollectionOfObjectValues<ServiceFinancialBalance>("services", clientFinancialBalance.services, serializeServiceFinancialBalance);
 }
 /**
  * Serializes information the current object
@@ -3798,15 +3755,15 @@ export function serializeServiceCatalogueEntry(writer: SerializationWriter, serv
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param ServiceFinancialBalanceResponse The instance to serialize from.
+ * @param ServiceFinancialBalance The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
 // @ts-ignore
-export function serializeServiceFinancialBalanceResponse(writer: SerializationWriter, serviceFinancialBalanceResponse: Partial<ServiceFinancialBalanceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!serviceFinancialBalanceResponse || isSerializingDerivedType) { return; }
-    writer.writeNumberValue("amount", serviceFinancialBalanceResponse.amount);
-    writer.writeGuidValue("serviceId", serviceFinancialBalanceResponse.serviceId);
-    writer.writeStringValue("serviceName", serviceFinancialBalanceResponse.serviceName);
+export function serializeServiceFinancialBalance(writer: SerializationWriter, serviceFinancialBalance: Partial<ServiceFinancialBalance> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!serviceFinancialBalance || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", serviceFinancialBalance.amount);
+    writer.writeGuidValue("serviceId", serviceFinancialBalance.serviceId);
+    writer.writeStringValue("serviceName", serviceFinancialBalance.serviceName);
 }
 /**
  * Serializes information the current object
@@ -4156,7 +4113,7 @@ export interface ServiceCatalogueEntry extends Parsable {
      */
     revision?: number | null | undefined;
 }
-export interface ServiceFinancialBalanceResponse extends Parsable {
+export interface ServiceFinancialBalance extends Parsable {
     /**
      * The amount property
      */

@@ -58,6 +58,8 @@ public sealed record ClientDirectoryEntry(Guid Id, string FirstName, string Last
     DateOnly? Birthdate, Guid? SourceId, string? SourceName, bool IsArchived, DateTimeOffset CreatedAt,
     IReadOnlyList<ClientDirectoryContact> Contacts)
 {
+    /// <summary>Balance from available operations, or null when finance access is unavailable.</summary>
+    public ClientFinancialBalance? Balance { get; init; }
     public override string ToString() => nameof(ClientDirectoryEntry);
 }
 
@@ -77,7 +79,8 @@ public sealed record ClientDirectoryOptions(IReadOnlyList<ClientDirectorySource>
 
 public interface IClientDirectoryStore
 {
-    Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, CancellationToken cancellationToken);
+    Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
+        CancellationToken cancellationToken);
     Task<ClientDirectoryOptions> ReadOptionsAsync(CancellationToken cancellationToken);
 }
 
@@ -90,7 +93,11 @@ public sealed class ClientDirectoryService(IClientDirectoryStore store)
         if (!CanRead(actor)) return new OperationError.Forbidden();
         var valid = query.Validate();
         if (valid.IsFailure) return new OperationError.Validation(valid.Error);
-        return await store.ReadAsync(query with { Q = query.Q?.Trim() }, cancellationToken);
+        var staff = (Actor.Staff)actor;
+        var page = await store.ReadAsync(query with { Q = query.Q?.Trim() }, staff.Id, cancellationToken);
+        var canReadFinance = staff.Permissions!.For(StaffPermission.FinanceRead) is
+            { Allowed: true, DataScope: PermissionDataScope.Available, TimeScope: PermissionTimeScope.Any };
+        return canReadFinance ? page : page with { Items = page.Items.Select(item => item with { Balance = null }).ToArray() };
     }
 
     public async Task<Result<ClientDirectoryOptions, OperationError>> ReadOptionsAsync(Actor actor,

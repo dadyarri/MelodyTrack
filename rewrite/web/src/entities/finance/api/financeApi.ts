@@ -2,12 +2,6 @@ import type { applicationApi } from "@/shared/api";
 import { apiOptions, invalidResponse, isObject } from "@/shared/api";
 
 type Api = ReturnType<typeof applicationApi>;
-export type FinancialBalance = {
-  clientId: string;
-  amount: number | null;
-  historyIsComplete: boolean;
-  services: { serviceId: string; serviceName: string; amount: number }[];
-};
 export type PaymentHistoryItem = {
   id: string;
   clientId: string;
@@ -78,40 +72,6 @@ export function readPaymentHistoryPage(value: unknown): PaymentHistoryPage {
     totalCount: number(value.totalCount),
     totalPages: number(value.totalPages),
   };
-}
-
-export async function getClientBalances(
-  api: Api,
-  signal: AbortSignal,
-  clientIds: string[],
-): Promise<FinancialBalance[]> {
-  if (!clientIds.length) return [];
-  const result = await api.clients.financialBalances.get({
-    ...apiOptions(signal),
-    queryParameters: { clientIds: clientIds.join(",") },
-  });
-  if (!isObject(result) || !Array.isArray(result.items)) throw invalidResponse();
-  return result.items.map((raw: unknown) => {
-    if (
-      !isObject(raw) ||
-      typeof raw.historyIsComplete !== "boolean" ||
-      !Array.isArray(raw.services)
-    )
-      throw invalidResponse();
-    return {
-      clientId: text(raw.clientId),
-      amount: raw.amount == null ? null : number(raw.amount),
-      historyIsComplete: raw.historyIsComplete,
-      services: raw.services.map((entry: unknown) => {
-        if (!isObject(entry)) throw invalidResponse();
-        return {
-          serviceId: text(entry.serviceId),
-          serviceName: text(entry.serviceName),
-          amount: number(entry.amount),
-        };
-      }),
-    };
-  });
 }
 
 export async function getPaymentHistory(

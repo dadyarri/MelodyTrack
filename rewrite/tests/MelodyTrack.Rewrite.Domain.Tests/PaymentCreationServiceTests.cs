@@ -78,15 +78,15 @@ public sealed class PaymentCreationServiceTests
     }
 
     [Fact]
-    public async Task Create_IncompleteHistory_ConflictsWithoutTreatingMissingRowsAsNoDebt()
+    public async Task Create_AvailableHistoryWithoutDebt_AllowsPayment()
     {
-        var store = new Store(Snapshot(complete: false));
+        var store = new Store(Snapshot());
         var service = new PaymentCreationService(store, new Clock(Now));
 
         var result = await service.CreateAsync(Guid(109), ClientId, Values(), Super,
             TestContext.Current.CancellationToken);
 
-        AssertConflict(result, "finance.history_incomplete");
+        Assert.True(result.IsSuccess);
     }
 
     [Fact]
@@ -189,10 +189,10 @@ public sealed class PaymentCreationServiceTests
         new(2026, 11, day, hour, 0, 0, TimeSpan.Zero);
 
     private static PaymentCreationSnapshot Snapshot(Service? service = null, bool archived = false,
-        bool complete = true, IReadOnlyList<Payment>? payments = null,
+        IReadOnlyList<Payment>? payments = null,
         IReadOnlyList<AppointmentSettlement>? settlements = null, decimal price = 1000m) =>
         new(service ?? Ok(ServiceRules.Create(ServiceId, "Гитара", Duration(60), false,
-                Ok(ServicePrice.Create(Now.AddDays(-10), price)))), archived, complete,
+                Ok(ServicePrice.Create(Now.AddDays(-10), price)))), archived,
             payments ?? [], settlements ?? [], Now, Now);
 
     private static void AssertConflict(Result<Payment, OperationError> result, string code)

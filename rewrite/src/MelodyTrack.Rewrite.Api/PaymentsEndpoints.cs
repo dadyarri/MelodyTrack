@@ -123,7 +123,6 @@ public static class PaymentsEndpoints
     private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code, issue.Error switch
     {
         FinanceError.ClientArchived => "Сначала восстановите клиента из архива.",
-        FinanceError.HistoryIncomplete => "Финансовая история клиента ещё не подключена.",
         FinanceError.ExistingDebt => "Оплата с погашением долга пока недоступна.",
         FinanceError.PriceChanged => "Цена услуги изменилась. Обновите сумму платежа.",
         FinanceError.MissingPrice => "Для выбранной даты нет цены услуги.",

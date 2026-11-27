@@ -18,6 +18,7 @@ export async function readWithServerCache<T>(
   load: () => Promise<T>,
   read: (value: unknown) => T,
   signal: AbortSignal,
+  cacheValue: (value: T) => unknown = (value) => value,
 ): Promise<CacheRead<T>> {
   signal.throwIfAborted();
   let value: T;
@@ -66,7 +67,7 @@ export async function readWithServerCache<T>(
           throw new Error("Unsupported cache envelope");
         read(previous.value);
       }
-      await storage.put(key, { schemaVersion: 1, receivedAt, value }, "cache");
+      await storage.put(key, { schemaVersion: 1, receivedAt, value: cacheValue(value) }, "cache");
     } catch {
       signal.throwIfAborted();
       cacheError = true;

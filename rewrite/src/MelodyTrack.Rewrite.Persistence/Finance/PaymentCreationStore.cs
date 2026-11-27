@@ -57,15 +57,6 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
             """).WithParameter("id", command.ClientId.Value).GetSingleOrDefaultAsync<ClientRow>(cancellationToken);
         if (client is null) return ErrorList.Single(new ModelError.NotFound(), "clientId");
 
-        var provenance = await transaction.Query("""
-            SELECT EXISTS (
-                SELECT 1 FROM public.client_card_commands
-                WHERE client_id=@clientId AND operation='create'
-            ) AND NOT EXISTS (
-                SELECT 1 FROM public.import_id_map WHERE source_table='Clients' AND target_id=@clientId
-            )
-            """).WithParameter("clientId", command.ClientId.Value).GetSingleAsync<bool>(cancellationToken);
-
         var serviceRow = await transaction.Query("""
             SELECT id AS "Id", name AS "Name", duration_minutes AS "DurationMinutes",
                 is_consultation AS "IsConsultation", is_archived AS "IsArchived"
@@ -94,27 +85,26 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
             requiredDataScope: PermissionDataScope.Available);
         if (finalAuthorization.IsFailure) return finalAuthorization.Error;
         var payments = new List<Payment>();
-        if (provenance)
-        {
-            var paymentRows = await transaction.Query("""
+        // Unknown imported payment conditions cannot be restored as domain payments. Their recorded amount
+        // remains available to balance reads; current creation rules need only known payment terms.
+        var paymentRows = await transaction.Query("""
                 SELECT id AS "Id", client_id AS "ClientId", service_id AS "ServiceId", author_staff_id AS "AuthorId",
                     quantity AS "Quantity", unit_price AS "UnitPrice", amount AS "Amount", paid_at AS "PaidAt",
                     protected_comment AS "ProtectedComment",
                     protected_request_fingerprint AS "Fingerprint"
-                FROM public.payments WHERE client_id=@clientId
+                FROM public.payments WHERE client_id=@clientId AND quantity IS NOT NULL AND unit_price IS NOT NULL
                 """).WithParameter("clientId", command.ClientId.Value).GetAllAsync<PaymentRow>(cancellationToken);
-            payments.EnsureCapacity(paymentRows.Count);
-            foreach (var row in paymentRows)
-            {
-                var restored = Restore(row);
-                if (restored.IsFailure) return restored.Error;
-                payments.Add(restored.Value);
-            }
+        payments.EnsureCapacity(paymentRows.Count);
+        foreach (var row in paymentRows)
+        {
+            var restored = Restore(row);
+            if (restored.IsFailure) return restored.Error;
+            payments.Add(restored.Value);
         }
 
-        // The first payment slice has no persisted appointment settlements yet. This empty array is valid only
-        // while settlement writes remain unavailable; the next such write must persist and load that history here.
-        var snapshot = new PaymentCreationSnapshot(service.Value, client.IsArchived, provenance, payments, [], now, paidAt);
+        // Appointment settlements are not currently persisted by this store. When settlement persistence is added,
+        // load those facts here so payment decisions can account for the available history.
+        var snapshot = new PaymentCreationSnapshot(service.Value, client.IsArchived, payments, [], now, paidAt);
         var result = decide(snapshot);
         if (result.IsFailure) return result.Error;
         var payment = result.Value;

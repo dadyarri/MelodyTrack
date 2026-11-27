@@ -9,7 +9,6 @@ import {
   type DirectoryQuery,
   initialDirectoryQuery,
 } from "@/entities/client-directory";
-import { type FinancialBalance, getClientBalances } from "@/entities/finance";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import {
@@ -250,10 +249,6 @@ function ClientDirectory() {
   const [paymentOptions, setPaymentOptions] = useState<PaymentOptions | null>(null);
   const [paymentOptionsLoading, setPaymentOptionsLoading] = useState(false);
   const [paymentReload, setPaymentReload] = useState(() => new AbortController());
-  const [balances, setBalances] = useState<Map<string, FinancialBalance>>(new Map());
-  const [balanceReload, setBalanceReload] = useState(() => new AbortController());
-  const [balanceError, setBalanceError] = useState(false);
-  const [balanceLoading, setBalanceLoading] = useState(false);
   const [browserOnline, setBrowserOnline] = useState(navigator.onLine);
   const [paymentPending, setPaymentPending] = useState(false);
   const paymentPendingRef = useRef(false);
@@ -313,12 +308,6 @@ function ClientDirectory() {
       return new AbortController();
     });
   }, []);
-  const reloadBalances = useCallback(() => {
-    setBalanceReload((current) => {
-      current.abort();
-      return new AbortController();
-    });
-  }, []);
   const retryOptions = useCallback(() => {
     setOptionsError(false);
     retryDirectory();
@@ -356,7 +345,6 @@ function ClientDirectory() {
     const online = () => setBrowserOnline(true);
     const offline = () => {
       setBrowserOnline(false);
-      setBalances(new Map());
     };
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
@@ -365,42 +353,6 @@ function ClientDirectory() {
       window.removeEventListener("offline", offline);
     };
   }, []);
-  useEffect(() => {
-    if (!canReadPayments || sessionStatus !== "authenticated" || !browserOnline || !data) {
-      setBalances(new Map());
-      setBalanceError(false);
-      setBalanceLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, balanceReload.signal]);
-    const ids = data.items.map((client) => client.id);
-    setBalances(new Map());
-    setBalanceError(false);
-    setBalanceLoading(true);
-    void request((api, requestSignal) => getClientBalances(api, requestSignal, ids), signal)
-      .then((items) => {
-        if (!signal.aborted) {
-          if (
-            items.length !== ids.length ||
-            ids.some((id) => !items.some((item) => item.clientId === id))
-          )
-            throw new Error("Missing balance entries");
-          setBalances(new Map(items.map((item) => [item.clientId, item])));
-        }
-      })
-      .catch(() => {
-        if (!signal.aborted) {
-          setBalances(new Map());
-          setBalanceError(true);
-        }
-      })
-      .finally(() => {
-        if (!signal.aborted) setBalanceLoading(false);
-      });
-    return () => controller.abort();
-  }, [canReadPayments, sessionStatus, browserOnline, data, balanceReload, request]);
-  useEffect(() => subscribeDataChanges(reloadBalances), [reloadBalances]);
   const paymentRecordGrant = staff?.permissions.find(
     (entry) => entry.permission === "paymentRecord",
   );
@@ -824,7 +776,6 @@ function ClientDirectory() {
 
   const refresh = () => {
     retryDirectory();
-    reloadBalances();
   };
   function change(patch: Partial<DirectoryQuery>) {
     setQuery((current) => ({ ...current, ...patch, page: 1 }));
@@ -1189,7 +1140,6 @@ function ClientDirectory() {
         title: "Баланс",
         render: (client) => {
           if (!canReadPayments) return <UnknownValue label="Нет доступа к финансовым данным" />;
-          const balance = balances.get(client.id);
           if (!browserOnline || sessionStatus !== "authenticated") {
             return (
               <PaperTooltip title="Баланс недоступен без подключения к серверу.">
@@ -1204,39 +1154,14 @@ function ClientDirectory() {
               </PaperTooltip>
             );
           }
-          if (balanceError) {
+          const balance = client.balance;
+          if (!balance) {
             return (
-              <PaperTooltip title="Не удалось загрузить баланс. Нажмите, чтобы повторить запрос.">
+              <PaperTooltip title="Баланс недоступен">
                 <button
                   type="button"
                   className={styles.balanceBadge}
-                  aria-label="Не удалось загрузить баланс; повторить"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    reloadBalances();
-                  }}
-                >
-                  ↻
-                </button>
-              </PaperTooltip>
-            );
-          }
-          if (balanceLoading) return <LoadingState label="Загрузка баланса…" inline />;
-          if (!balance)
-            return (
-              <PaperTooltip title="Не удалось получить баланс. Обновите список.">
-                <span className={styles.balanceBadge} role="img" aria-label="Баланс не получен">
-                  —
-                </span>
-              </PaperTooltip>
-            );
-          if (!balance.historyIsComplete || balance.amount === null) {
-            return (
-              <PaperTooltip title="Финансовая история ещё не полна">
-                <button
-                  type="button"
-                  className={styles.balanceBadge}
-                  aria-label="Финансовая история ещё не полна"
+                  aria-label="Баланс недоступен"
                   onClick={(event) => event.stopPropagation()}
                 >
                   —
@@ -1355,7 +1280,7 @@ function ClientDirectory() {
       current.abort();
       return new AbortController();
     });
-    reloadBalances();
+    retryDirectory();
   }
 
   function reloadPayments() {

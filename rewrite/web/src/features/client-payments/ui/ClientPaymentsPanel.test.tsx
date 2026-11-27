@@ -70,7 +70,7 @@ describe("client payments panel", () => {
     expect(screen.getByText("Piano")).not.toBeNull();
     expect(screen.getByText("Исходный комментарий")).not.toBeNull();
     expect(screen.queryByText(/за занятие/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Внести платёж" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Внести платёж" })).not.toBeNull();
   });
 
   it("previews the selected service price and submits the quoted price", async () => {
@@ -182,7 +182,7 @@ describe("client payments panel", () => {
     expect(props.onCreate).not.toHaveBeenCalled();
   });
 
-  it("shows known payments and warns when history is incomplete without offering payment entry", () => {
+  it("shows known payments and allows payment entry when history is incomplete", () => {
     const incompletePage: ClientPaymentPage = {
       ...completePage,
       items: [
@@ -205,10 +205,10 @@ describe("client payments panel", () => {
 
     renderPanel({ page: incompletePage });
 
-    expect(screen.getByRole("status").textContent).toContain("Финансовая история неполная");
     expect(screen.getByText("Оплата")).not.toBeNull();
     expect(screen.getByText(/Гитара · 1 занятие/)).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Внести платёж" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Внести платёж" }));
+    expect(screen.getByRole("spinbutton", { name: "Количество занятий" })).not.toBeNull();
     expect(screen.queryByText(/Баланс клиента:\s*[\d\s,.]+/i)).toBeNull();
   });
 

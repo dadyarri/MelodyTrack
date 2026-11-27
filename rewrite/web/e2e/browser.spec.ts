@@ -109,6 +109,18 @@ async function installApi(
     sourceName: null,
     isArchived: paymentAccess?.archived ?? false,
     createdAt: "2026-11-15T22:00:00Z",
+    balance: paymentAccess?.read
+      ? {
+          amount: 250,
+          services: [
+            {
+              serviceId: "019a2c63-8c00-7000-8000-000000000006",
+              serviceName: "Фортепиано",
+              amount: 250,
+            },
+          ],
+        }
+      : null,
     contacts: [
       {
         id: "019a2c63-8c00-7000-8000-000000000003",
@@ -123,6 +135,7 @@ async function installApi(
   });
   const paymentCommands: Record<string, unknown>[] = [];
   const payments: Record<string, unknown>[] = [];
+  let separateBalanceRequests = 0;
   const serviceId = "019a2c63-8c00-7000-8000-000000000006";
   await context.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -164,30 +177,7 @@ async function installApi(
         services: [{ id: serviceId, name: "Фортепиано", unitPrice: 1234.56 }],
       });
     }
-    if (path === "/api/clients/financial-balances" && paymentAccess?.balances) {
-      return json({
-        items: [
-          {
-            clientId: "019a2c63-8c00-7000-8000-000000000002",
-            amount: 250,
-            historyIsComplete: true,
-            services: [{ serviceId, serviceName: "Фортепиано", amount: 250 }],
-          },
-          {
-            clientId: "019a2c63-8c00-7000-8000-000000000012",
-            amount: -125,
-            historyIsComplete: true,
-            services: [{ serviceId, serviceName: "Фортепиано", amount: -125 }],
-          },
-          {
-            clientId: "019a2c63-8c00-7000-8000-000000000022",
-            amount: null,
-            historyIsComplete: false,
-            services: [],
-          },
-        ],
-      });
-    }
+    if (path === "/api/clients/financial-balances") separateBalanceRequests++;
     if (
       path === `/api/clients/${client().id}/payments` ||
       path === `/api/clients/${client().id}/financial-history`
@@ -270,12 +260,20 @@ async function installApi(
                 id: "019a2c63-8c00-7000-8000-000000000012",
                 firstName: "Ирина",
                 lastName: "Минусова",
+                balance: {
+                  amount: -125,
+                  services: [{ serviceId, serviceName: "Фортепиано", amount: -125 }],
+                },
               },
               {
                 ...client(),
                 id: "019a2c63-8c00-7000-8000-000000000022",
                 firstName: "Ольга",
-                lastName: "Неизвестная",
+                lastName: "Импортированная",
+                balance: {
+                  amount: 775,
+                  services: [{ serviceId, serviceName: "Фортепиано", amount: 775 }],
+                },
               },
             ]
           : [client()],
@@ -294,6 +292,7 @@ async function installApi(
     },
     invalidate: server.invalidate,
     paymentCommands,
+    separateBalanceRequests: () => separateBalanceRequests,
   };
 }
 
@@ -389,7 +388,12 @@ test("shows current client balances and filters the payment history", async ({ p
   const paymentHistoryReady = new Promise<void>((resolve) => {
     releasePayments = resolve;
   });
-  await installApi(context, { read: true, record: false, balances: true, paymentHistoryReady });
+  const api = await installApi(context, {
+    read: true,
+    record: false,
+    balances: true,
+    paymentHistoryReady,
+  });
   await openProbe(page);
   await page.evaluate(async (id) => {
     const storage = await import("../src/features/employee-training/model/storage.ts");
@@ -410,16 +414,16 @@ test("shows current client balances and filters the payment history", async ({ p
   await page.goto("/clients");
   const positive = page.getByRole("button", { name: /Баланс.*250/ });
   const negative = page.getByRole("button", { name: /Баланс.*125/ });
-  const unknown = page.getByRole("button", { name: "Финансовая история ещё не полна" });
+  const imported = page.getByRole("button", { name: /Баланс.*775/ });
   await expect(positive).toBeVisible();
   await expect(negative).toBeVisible();
   await expect(positive).toHaveCSS("color", "rgb(95, 123, 75)");
   await expect(negative).toHaveCSS("color", "rgb(155, 74, 60)");
   await positive.focus();
   await expect(page.getByText("Фортепиано", { exact: true }).last()).toBeVisible();
-  await expect(unknown).toBeVisible();
-  await unknown.hover();
-  await expect(page.getByText("Финансовая история ещё не полна", { exact: true })).toBeVisible();
+  await expect(imported).toBeVisible();
+  await imported.focus();
+  await expect(page.getByText("Фортепиано", { exact: true }).last()).toBeVisible();
   await page.goto("/payments");
   await expect(page.getByRole("heading", { name: "Платежи", exact: true })).toBeVisible();
   await expect(page.getByText("Загрузка…", { exact: true })).toBeVisible();
@@ -431,6 +435,7 @@ test("shows current client balances and filters the payment history", async ({ p
   await expect(page.getByText("Ничего не найдено")).toBeVisible();
   await page.getByRole("button", { name: /Сбросить фильтры/ }).click();
   await expect(page.getByRole("row", { name: /Синтетический Клиент.*Фортепиано/ })).toBeVisible();
+  expect(api.separateBalanceRequests()).toBe(0);
 });
 
 async function openProbe(page: Page) {

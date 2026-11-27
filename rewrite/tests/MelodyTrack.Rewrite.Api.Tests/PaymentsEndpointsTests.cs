@@ -45,19 +45,17 @@ public sealed class PaymentsEndpointsTests
         Assert.Equal(StaffApiHost.Staff, store.Last!.AuthorId);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Create_UnknownHistoryOrArchivedClient_ReturnsSafeConflict(bool archived)
+    [Fact]
+    public async Task Create_ArchivedClient_ReturnsSafeConflict()
     {
-        var store = new PaymentStore { Archived = archived, Complete = archived };
+        var store = new PaymentStore { Archived = true };
         await using var host = await StaffApiHost.StartAsync(Administrator, Token, now: Now, payments: store);
 
         using var response = await host.SendAsync(HttpMethod.Post, Path, Command() with { Comment = "private comment" }, Token);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(Token);
-        Assert.Contains(archived ? "finance.client_archived" : "finance.history_incomplete", body);
+        Assert.Contains("finance.client_archived", body);
         Assert.DoesNotContain("private comment", body);
         Assert.Contains("traceId", body);
         Assert.Equal(0, store.Writes);
@@ -135,7 +133,6 @@ public sealed class PaymentsEndpointsTests
     private sealed class PaymentStore : IPaymentCreationStore
     {
         internal bool Archived { get; init; }
-        internal bool Complete { get; init; } = true;
         internal int Calls { get; private set; }
         internal int Writes { get; private set; }
         internal PaymentCreationCommand? Last { get; private set; }
@@ -148,7 +145,7 @@ public sealed class PaymentsEndpointsTests
             Last = command;
             var service = ServiceRules.Create(Service, "Гитара", LessonDuration.Create(60).Value, false,
                 ServicePrice.Create(Now.AddDays(-2), 123.45m).Value).Value;
-            var result = decide(new(service, Archived, Complete, [], [], Now, command.Values.PaidAt ?? Now));
+            var result = decide(new(service, Archived, [], [], Now, command.Values.PaidAt ?? Now));
             if (result.IsSuccess) Writes++;
             return Task.FromResult(result);
         }

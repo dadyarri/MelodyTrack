@@ -23,7 +23,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query), Token);
+            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         });
@@ -34,7 +34,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "сем ёг"), Token);
+            var page = await store.ReadAsync(new(Q: "сем ёг"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -49,8 +49,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var surnameFirst = await store.ReadAsync(new(Q: "Alpha First Middle"), Token);
-            var firstNameFirst = await store.ReadAsync(new(Q: "First Alpha Middle"), Token);
+            var surnameFirst = await store.ReadAsync(new(Q: "Alpha First Middle"), new StaffId(), Token);
+            var firstNameFirst = await store.ReadAsync(new(Q: "First Alpha Middle"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(surnameFirst.Items).Id);
             Assert.Equal(First, Assert.Single(firstNameFirst.Items).Id);
@@ -68,7 +68,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query), Token);
+            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token);
 
             Assert.Equal(matches ? 1 : 0, page.TotalCount);
         });
@@ -79,7 +79,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "багд"), Token);
+            var page = await store.ReadAsync(new(Q: "багд"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -94,7 +94,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var oneEdit = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), Token);
+            var oneEdit = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(oneEdit.Items).Id);
         }, async database =>
@@ -109,7 +109,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), Token);
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token);
 
             Assert.Equal(Second, Assert.Single(page.Items).Id);
         }, async database =>
@@ -124,7 +124,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha Beta", Archive: "all"), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha Beta", Archive: "all"), new StaffId(), Token);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -139,8 +139,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var firstPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", PageSize: 1), Token);
-            var secondPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", Page: 2, PageSize: 1), Token);
+            var firstPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", PageSize: 1), new StaffId(), Token);
+            var secondPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token);
 
             Assert.Equal(2, firstPage.TotalCount);
             Assert.Equal(2, firstPage.TotalPages);
@@ -159,7 +159,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "active", WithoutSource: true), Token);
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "active", WithoutSource: true), new StaffId(), Token);
 
             Assert.Equal(Second, Assert.Single(page.Items).Id);
             Assert.Equal(1, page.TotalCount);
@@ -178,7 +178,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "defghijk"), Token);
+            var page = await store.ReadAsync(new(Q: "defghijk"), new StaffId(), Token);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -193,7 +193,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha First", Archive: "all", PageSize: 1), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha First", Archive: "all", PageSize: 1), new StaffId(), Token);
 
             Assert.Equal(1, page.TotalCount);
             Assert.Equal(1, page.TotalPages);
@@ -212,7 +212,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha First", SourceId: Source), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha First", SourceId: Source), new StaffId(), Token);
 
             Assert.Empty(page.Items);
             Assert.Equal(0, page.TotalCount);
@@ -237,9 +237,9 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var byName = await store.ReadAsync(new(Q: new string('A', 300)), Token);
-            var missingName = await store.ReadAsync(new(Q: new string('B', 300)), Token);
-            var byContact = await store.ReadAsync(new(Q: "79990000000"), Token);
+            var byName = await store.ReadAsync(new(Q: new string('A', 300)), new StaffId(), Token);
+            var missingName = await store.ReadAsync(new(Q: new string('B', 300)), new StaffId(), Token);
+            var byContact = await store.ReadAsync(new(Q: "79990000000"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(byName.Items).Id);
             Assert.Empty(missingName.Items);
@@ -256,7 +256,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "50%_off"), Token);
+            var page = await store.ReadAsync(new(Q: "50%_off"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -271,7 +271,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "+7 900 123 45 67", Archive: "all", PageSize: 1), Token);
+            var page = await store.ReadAsync(new(Q: "+7 900 123 45 67", Archive: "all", PageSize: 1), new StaffId(), Token);
 
             Assert.Empty(page.Items);
             Assert.Equal(0, page.TotalCount);
@@ -283,7 +283,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Abx"), Token);
+            var page = await store.ReadAsync(new(Q: "Abx"), new StaffId(), Token);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -298,11 +298,11 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var first = await store.ReadAsync(new(Archive: "all", Page: 1, PageSize: 1), Token);
-            var second = await store.ReadAsync(new(Archive: "all", Page: 2, PageSize: 1), Token);
-            var third = await store.ReadAsync(new(Archive: "all", Page: 3, PageSize: 1), Token);
-            var emptyPage = await store.ReadAsync(new(Archive: "all", Page: 4, PageSize: 1), Token);
-            var noMatches = await store.ReadAsync(new(Q: "no such synthetic client", Archive: "all"), Token);
+            var first = await store.ReadAsync(new(Archive: "all", Page: 1, PageSize: 1), new StaffId(), Token);
+            var second = await store.ReadAsync(new(Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token);
+            var third = await store.ReadAsync(new(Archive: "all", Page: 3, PageSize: 1), new StaffId(), Token);
+            var emptyPage = await store.ReadAsync(new(Archive: "all", Page: 4, PageSize: 1), new StaffId(), Token);
+            var noMatches = await store.ReadAsync(new(Q: "no such synthetic client", Archive: "all"), new StaffId(), Token);
 
             Assert.Equal(3, first.TotalCount);
             Assert.Equal(3, first.TotalPages);
@@ -326,7 +326,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "First Alpha", Archive: "all"), Token);
+            var page = await store.ReadAsync(new(Q: "First Alpha", Archive: "all"), new StaffId(), Token);
 
             var entry = Assert.Single(page.Items);
             Assert.Equal(First, entry.Id);
@@ -381,8 +381,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var emailPage = await store.ReadAsync(new(Q: "First", Archive: "all"), Token);
-            var linkPage = await store.ReadAsync(new(Q: "Second", Archive: "all"), Token);
+            var emailPage = await store.ReadAsync(new(Q: "First", Archive: "all"), new StaffId(), Token);
+            var linkPage = await store.ReadAsync(new(Q: "Second", Archive: "all"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(emailPage.Items).Id);
             var firstEntry = emailPage.Items.Single(item => item.Id == First);
@@ -429,7 +429,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(), Token);
+            var page = await store.ReadAsync(new(), new StaffId(), Token);
 
             Assert.Equal(10, page.PageSize);
             Assert.Equal(2, page.TotalCount);
@@ -441,9 +441,9 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var withSource = await store.ReadAsync(new(SourceId: Source), Token);
-            var withoutSource = await store.ReadAsync(new(WithoutSource: true), Token);
-            var archived = await store.ReadAsync(new(Archive: "archived"), Token);
+            var withSource = await store.ReadAsync(new(SourceId: Source), new StaffId(), Token);
+            var withoutSource = await store.ReadAsync(new(WithoutSource: true), new StaffId(), Token);
+            var archived = await store.ReadAsync(new(Archive: "archived"), new StaffId(), Token);
 
             Assert.Equal(First, Assert.Single(withSource.Items).Id);
             Assert.Equal(Second, Assert.Single(withoutSource.Items).Id);
@@ -459,7 +459,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Archive: "all", Sort: $"source:{direction}"), Token);
+            var page = await store.ReadAsync(new(Archive: "all", Sort: $"source:{direction}"), new StaffId(), Token);
 
             Assert.Equal(First, page.Items[0].Id);
             Assert.All(page.Items.Skip(1), item => Assert.Null(item.SourceName));
@@ -471,8 +471,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var byCreation = await store.ReadAsync(new(Sort: "source:asc,createdAt:desc"), Token);
-            var byName = await store.ReadAsync(new(Sort: "source:asc,name:asc,createdAt:desc"), Token);
+            var byCreation = await store.ReadAsync(new(Sort: "source:asc,createdAt:desc"), new StaffId(), Token);
+            var byName = await store.ReadAsync(new(Sort: "source:asc,name:asc,createdAt:desc"), new StaffId(), Token);
 
             Assert.Equal([First, Second], byCreation.Items.Select(item => item.Id));
             Assert.Equal([Second, First], byName.Items.Select(item => item.Id));
@@ -490,7 +490,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Sort: sort), Token);
+            var page = await store.ReadAsync(new(Sort: sort), new StaffId(), Token);
 
             Assert.Equal([First, Second], page.Items.Select(item => item.Id));
         }, async database =>
@@ -505,7 +505,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Archive: "all", Sort: "status:desc,name:desc"), Token);
+            var page = await store.ReadAsync(new(Archive: "all", Sort: "status:desc,name:desc"), new StaffId(), Token);
 
             Assert.True(page.Items[0].IsArchived);
             Assert.Equal([Second, First], page.Items.Skip(1).Select(item => item.Id));

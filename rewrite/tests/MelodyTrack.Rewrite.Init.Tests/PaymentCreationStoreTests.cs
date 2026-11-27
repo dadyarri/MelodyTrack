@@ -68,24 +68,69 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
             .WithParameter("id", commandId).GetSingleAsync<long>(Token));
     });
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public Task Create_RequiresPositiveRewriteClientCreationProvenance(bool addCreateCommand, bool addImportMapping) => WithStore(async setup =>
+    [Fact]
+    public Task Create_ImportedClientWithUnknownPaymentTerms_AllowsNewPayment() => WithStore(async setup =>
     {
-        if (!addCreateCommand)
-            await setup.Database.Query("DELETE FROM public.client_card_commands WHERE client_id=@id")
-                .WithParameter("id", Client.Value).ExecuteAsync(Token);
-        if (addImportMapping)
-            await setup.Database.Query("INSERT INTO public.import_id_map(source_table,source_id,target_id) VALUES ('Clients',@source,@id)")
-                .WithParameter("source", new byte[16]).WithParameter("id", Client.Value).ExecuteAsync(Token);
+        var existingPaymentId = Guid.CreateVersion7();
+        var protectedComment = setup.Protection.Protect("source payment", $"payments/{existingPaymentId:N}/comment");
+        await setup.Database.Query("""
+            INSERT INTO public.import_id_map(source_table,source_id,target_id)
+                VALUES ('Payments',@paymentSource,@paymentId),('Clients',@clientSource,@clientId);
+            INSERT INTO public.payments(id,client_id,service_id,author_staff_id,quantity,unit_price,amount,paid_at,
+                recorded_at,protected_comment,protected_request_fingerprint)
+                VALUES (@paymentId,@client,@service,@author,NULL,NULL,25.50,@paidAt,@recordedAt,@comment,NULL)
+            """).WithParameter("paymentSource", Enumerable.Repeat((byte)18, 16).ToArray())
+            .WithParameter("clientSource", Enumerable.Repeat((byte)19, 16).ToArray())
+            .WithParameter("paymentId", existingPaymentId).WithParameter("clientId", Client.Value)
+            .WithParameter("client", Client.Value).WithParameter("service", Service.Value).WithParameter("author", Author.Value)
+            .WithParameter("paidAt", DateTime.UtcNow.AddDays(-1)).WithParameter("recordedAt", DateTime.UtcNow)
+            .WithParameter("comment", protectedComment).ExecuteAsync(Token);
 
-        var commandId = Guid.NewGuid();
-        var result = await setup.CreateAsync(commandId, Values());
+        var result = await setup.CreateAsync(Guid.CreateVersion7(), Values());
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.payments WHERE id=@id")
-            .WithParameter("id", commandId).GetSingleAsync<long>(Token));
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2L, await setup.Database.Query("SELECT count(*) FROM public.payments WHERE client_id=@id")
+            .WithParameter("id", Client.Value).GetSingleAsync<long>(Token));
+    });
+
+    [Fact]
+    public Task Create_ImportedClientWithKnownPaymentTermsAndNoLocalReceipt_AllowsNewPayment() => WithStore(async setup =>
+    {
+        await setup.Database.Query("DELETE FROM public.client_card_commands WHERE client_id=@id")
+            .WithParameter("id", Client.Value).ExecuteAsync(Token);
+        var existingPaymentId = Guid.CreateVersion7();
+        var protectedComment = setup.Protection.Protect("source payment", $"payments/{existingPaymentId:N}/comment");
+        await setup.Database.Query("""
+            INSERT INTO public.import_id_map(source_table,source_id,target_id)
+                VALUES ('Payments',@paymentSource,@paymentId),('Clients',@clientSource,@clientId);
+            INSERT INTO public.payments(id,client_id,service_id,author_staff_id,quantity,unit_price,amount,paid_at,
+                recorded_at,protected_comment,protected_request_fingerprint)
+                VALUES (@paymentId,@client,@service,@author,2,10,20,@paidAt,@recordedAt,@comment,NULL)
+            """).WithParameter("paymentSource", Enumerable.Repeat((byte)22, 16).ToArray())
+            .WithParameter("clientSource", Enumerable.Repeat((byte)23, 16).ToArray())
+            .WithParameter("paymentId", existingPaymentId).WithParameter("clientId", Client.Value)
+            .WithParameter("client", Client.Value).WithParameter("service", Service.Value).WithParameter("author", Author.Value)
+            .WithParameter("paidAt", DateTime.UtcNow.AddDays(-1)).WithParameter("recordedAt", DateTime.UtcNow)
+            .WithParameter("comment", protectedComment).ExecuteAsync(Token);
+
+        var result = await setup.CreateAsync(Guid.CreateVersion7(), Values());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2L, await setup.Database.Query("SELECT count(*) FROM public.payments WHERE client_id=@id")
+            .WithParameter("id", Client.Value).GetSingleAsync<long>(Token));
+    });
+
+    [Fact]
+    public Task Create_ClientWithoutLocalReceiptOrPaymentHistory_AllowsNewPayment() => WithStore(async setup =>
+    {
+        await setup.Database.Query("DELETE FROM public.client_card_commands WHERE client_id=@id")
+            .WithParameter("id", Client.Value).ExecuteAsync(Token);
+
+        var result = await setup.CreateAsync(Guid.CreateVersion7(), Values());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.payments WHERE client_id=@id")
+            .WithParameter("id", Client.Value).GetSingleAsync<long>(Token));
     });
 
     [Fact]
@@ -201,36 +246,6 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
                 .WithParameter("id", commandId).GetSingleAsync<long>(Token));
             Assert.True(await setup.Database.Query("SELECT EXISTS (SELECT 1 FROM public.import_id_map WHERE source_table='Payments' AND target_id=@id)")
                 .WithParameter("id", commandId).GetSingleAsync<bool>(Token));
-        });
-
-    [Fact]
-    public Task Create_NewCommandForImportedClientWithUnknownPaymentConditionsReturnsIncompleteHistory()
-        => WithStore(async setup =>
-        {
-            var existingPaymentId = Guid.CreateVersion7();
-            var protectedComment = setup.Protection.Protect("source payment", $"payments/{existingPaymentId:N}/comment");
-            await setup.Database.Query("""
-                INSERT INTO public.import_id_map(source_table,source_id,part,target_id)
-                    VALUES ('Payments',@paymentSource,'',@paymentId),('Clients',@clientSource,'',@clientId);
-                INSERT INTO public.payments(id,client_id,service_id,author_staff_id,quantity,unit_price,amount,paid_at,
-                    recorded_at,protected_comment,protected_request_fingerprint)
-                    VALUES (@paymentId,@client,@service,@author,NULL,NULL,25.50,@paidAt,@recordedAt,@comment,NULL)
-                """).WithParameter("paymentSource", Enumerable.Repeat((byte)18, 16).ToArray())
-                .WithParameter("clientSource", Enumerable.Repeat((byte)19, 16).ToArray())
-                .WithParameter("paymentId", existingPaymentId).WithParameter("clientId", Client.Value)
-                .WithParameter("client", Client.Value).WithParameter("service", Service.Value).WithParameter("author", Author.Value)
-                .WithParameter("paidAt", DateTime.UtcNow.AddDays(-1)).WithParameter("recordedAt", DateTime.UtcNow)
-                .WithParameter("comment", protectedComment).ExecuteAsync(Token);
-            var actor = (await setup.Policies.ResolveAsync(Author, Token)).Value;
-
-            var result = await new PaymentCreationService(setup.Store, TimeProvider.System)
-                .CreateAsync(Guid.CreateVersion7(), Client, Values(), actor, Token);
-
-            Assert.True(result.IsFailure);
-            var conflict = Assert.IsType<OperationError.Conflict>(result.Error);
-            Assert.Contains(conflict.Errors.Issues, issue => issue.Error is FinanceError.HistoryIncomplete);
-            Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.payments WHERE client_id=@id")
-                .WithParameter("id", Client.Value).GetSingleAsync<long>(Token));
         });
 
     private async Task WithStore(Func<StoreSetup, Task> scenario)

@@ -44,6 +44,7 @@ export function readCard(value: unknown): DirectoryClient {
     sourceName: nullableText(value.sourceName),
     isArchived: value.isArchived,
     createdAt,
+    balance: null,
     contacts: value.contacts.map((contact: unknown) => {
       if (!isObject(contact)) throw invalidResponse();
       const format = contact.format;
