@@ -4,7 +4,7 @@
 // @ts-ignore
 import { createExpenseCategoryEntryFromDiscriminatorValue, createProblemDetailsFromDiscriminatorValue, serializeCreateExpenseCategoryRequest, type CreateExpenseCategoryRequest, type ExpenseCategoryEntry, type ProblemDetails } from '../../../models/index.js';
 // @ts-ignore
-import { ExpenseCategoriesItemRequestBuilderRequestsMetadata, type ExpenseCategoriesItemRequestBuilder } from './item/index.js';
+import { ExpenseCategoriesItemRequestBuilderNavigationMetadata, ExpenseCategoriesItemRequestBuilderRequestsMetadata, type ExpenseCategoriesItemRequestBuilder } from './item/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
@@ -60,6 +60,7 @@ export const ExpenseCategoriesRequestBuilderUriTemplate = "{+baseurl}/api/catalo
 export const ExpenseCategoriesRequestBuilderNavigationMetadata: Record<Exclude<keyof ExpenseCategoriesRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
     byId: {
         requestsMetadata: ExpenseCategoriesItemRequestBuilderRequestsMetadata,
+        navigationMetadata: ExpenseCategoriesItemRequestBuilderNavigationMetadata,
         pathParametersMappings: ["id"],
     },
 };

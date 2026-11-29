@@ -56,6 +56,34 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
     });
 
     [Fact]
+    public Task ArchivedSource_CannotBeAssignedButExistingCardCanKeepIt() => WithStore(async (store, database, _) =>
+    {
+        var clientId = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009070"));
+        await database.Query("INSERT INTO public.clients(id,first_name,last_name,source_id,created_at) VALUES (@id,'Existing','Client',@source,@at)")
+            .WithParameter("id", clientId.Value).WithParameter("source", Source).WithParameter("at", Now).ExecuteAsync(Token);
+        await database.Query("UPDATE public.client_sources SET is_archived=true WHERE id=@id")
+            .WithParameter("id", Source).ExecuteAsync(Token);
+        var original = new ClientCardValues("Existing", "Client", null, null, Source, []);
+
+        var updated = await store.UpdateAsync(Guid.NewGuid(), Author, clientId, new(original), original,
+            SHA256.HashData("keep-archived-source"u8), Now, Token);
+        var created = await store.CreateAsync(Guid.NewGuid(), Author,
+            new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009071")), original,
+            SHA256.HashData("assign-archived-source"u8), Now, Token);
+
+        Assert.True(updated.IsSuccess);
+        Assert.True(created.IsFailure);
+        Assert.Contains(created.Error.Issues, issue => issue.Error is ClientError.SourceArchived);
+        var directInsert = await Assert.ThrowsAsync<PostgresException>(() => database.Query("""
+            INSERT INTO public.clients(id,first_name,last_name,source_id,created_at)
+            VALUES ('019a2c63-8c00-7000-8000-000000009072','Direct','Insert',@source,@at)
+            """).WithParameter("source", Source).WithParameter("at", Now).ExecuteAsync(Token));
+        Assert.Equal("ck_clients_active_source", directInsert.ConstraintName);
+        Assert.Equal(Source, await database.Query("SELECT source_id FROM public.clients WHERE id=@id")
+            .WithParameter("id", clientId.Value).GetSingleAsync<Guid>(Token));
+    });
+
+    [Fact]
     public Task RestoreAsync_ArchivedImportedCard_LeavesRevokedAuthenticationHistoryRevoked() => WithStore(async (store, database, _) =>
     {
         var clientId = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009020"));
@@ -156,7 +184,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql" })
+        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0044_ArchiveClientSources.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);

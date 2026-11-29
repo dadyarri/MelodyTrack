@@ -1,5 +1,6 @@
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,6 +15,12 @@ public sealed record UpdateExpenseCategoryRequest(Guid CommandId, string? Expect
 /// <summary>Request body for deleting an unused expense category.</summary>
 public sealed record DeleteExpenseCategoryRequest(Guid CommandId, string? ExpectedName);
 
+/// <summary>Request body for archiving or restoring an expense category with expected-state protection.</summary>
+public sealed record ExpenseCategoryArchiveRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] string? ExpectedName,
+    [property: JsonRequired] bool ExpectedIsArchived);
+
 /// <summary>HTTP endpoints for expense category catalogue management.</summary>
 public static class ExpenseCategoryEndpoints
 {
@@ -27,6 +34,8 @@ public static class ExpenseCategoryEndpoints
         Describe(group.MapPost("", CreateAsync).WithName("CreateExpenseCategory"));
         Describe(group.MapPut("/{id:guid}", UpdateAsync).WithName("UpdateExpenseCategory"));
         Describe(group.MapDelete("/{id:guid}", DeleteAsync).WithName("DeleteExpenseCategory"));
+        Describe(group.MapPost("/{id:guid}/archive", ArchiveAsync).WithName("ArchiveExpenseCategory"));
+        Describe(group.MapPost("/{id:guid}/restore", RestoreAsync).WithName("RestoreExpenseCategory"));
         return endpoints;
     }
 
@@ -62,6 +71,18 @@ public static class ExpenseCategoryEndpoints
         ExpenseCategoriesService service, CancellationToken cancellationToken) =>
         (await service.DeleteAsync(request.CommandId, id, request.ExpectedName,
             current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> ArchiveAsync(
+        Guid id, [FromBody] ExpenseCategoryArchiveRequest request, CurrentStaff current,
+        ExpenseCategoriesService service, CancellationToken cancellationToken) =>
+        (await service.SetArchivedAsync(request.CommandId, id, request.ExpectedName, request.ExpectedIsArchived,
+            true, current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> RestoreAsync(
+        Guid id, [FromBody] ExpenseCategoryArchiveRequest request, CurrentStaff current,
+        ExpenseCategoriesService service, CancellationToken cancellationToken) =>
+        (await service.SetArchivedAsync(request.CommandId, id, request.ExpectedName, request.ExpectedIsArchived,
+            false, current.Actor, cancellationToken)).ToHttpResult(MapIssue);
 
     private static ApiIssue MapIssue(DomainIssue issue) =>
         new(issue.Error.Code, "Проверьте данные категории расхода.", issue.Field);

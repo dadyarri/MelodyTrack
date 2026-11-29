@@ -36,7 +36,7 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
         var exists = await transaction.Query("SELECT EXISTS(SELECT 1 FROM public.clients WHERE id=@id)")
             .WithParameter("id", clientId.Value).GetSingleAsync<bool>(cancellationToken);
         if (exists) return ErrorList.Single(new ModelError.InvalidState(), "clientId");
-        var valid = await ValidateInputsAsync(transaction, clientId, values, [], cancellationToken);
+        var valid = await ValidateInputsAsync(transaction, clientId, values, [], null, cancellationToken);
         if (valid.IsFailure) return valid.Error;
         values = values with { Contacts = await NormalizeContactsAsync(transaction, values.Contacts, [], cancellationToken) };
         await transaction.Query("""
@@ -71,7 +71,8 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
         if (current.IsFailure) return current.Error;
         if (!SameValues(expectedState.Values, ToValues(current.Value)))
             return ErrorList.Single(new ModelError.InvalidState(), "expectedState");
-        var valid = await ValidateInputsAsync(transaction, clientId, values, current.Value.Contacts, cancellationToken);
+        var valid = await ValidateInputsAsync(transaction, clientId, values, current.Value.Contacts,
+            current.Value.SourceId, cancellationToken);
         if (valid.IsFailure) return valid.Error;
         values = values with { Contacts = await NormalizeContactsAsync(transaction, values.Contacts, current.Value.Contacts, cancellationToken) };
         await transaction.Query("""
@@ -132,11 +133,13 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
     }
 
     private async Task<UnitResult<ErrorList>> ValidateInputsAsync(DatabaseTransaction tx, ClientId clientId,
-        ClientCardValues values, IReadOnlyList<ClientCardContact> existing, CancellationToken token)
+        ClientCardValues values, IReadOnlyList<ClientCardContact> existing, Guid? existingSourceId, CancellationToken token)
     {
-        var source = await tx.Query("SELECT id FROM public.client_sources WHERE id=@id FOR KEY SHARE")
-            .WithParameter("id", values.SourceId).GetSingleOrDefaultAsync<Guid?>(token);
+        var source = await tx.Query("SELECT is_archived AS \"IsArchived\" FROM public.client_sources WHERE id=@id FOR SHARE")
+            .WithParameter("id", values.SourceId).GetSingleOrDefaultAsync<bool?>(token);
         if (source is null) return ErrorList.Single(new ModelError.InvalidValue(), "sourceId");
+        if (source.Value && existingSourceId != values.SourceId)
+            return ErrorList.Single(new ClientError.SourceArchived(), "sourceId");
         var ids = values.Contacts.Select(item => item.Id).ToArray();
         if (ids.Distinct().Count() != ids.Length || ids.Any(id => id == Guid.Empty))
             return ErrorList.Single(new ClientError.DuplicateContact(), "contacts");

@@ -19,6 +19,11 @@ public sealed record UpdateClientSourceRequest(Guid CommandId, string? ExpectedN
 /// <param name="CommandId">The idempotency key for this operation.</param>
 /// <param name="ExpectedName">The source name observed before deletion.</param>
 public sealed record DeleteClientSourceRequest(Guid CommandId, string? ExpectedName);
+/// <summary>Request payload for archiving or restoring a client source.</summary>
+/// <param name="CommandId">The idempotency key for this operation.</param>
+/// <param name="ExpectedName">The source name observed before the request.</param>
+/// <param name="ExpectedIsArchived">The archive state observed before the request.</param>
+public sealed record ClientSourceStateRequest(Guid CommandId, string? ExpectedName, bool ExpectedIsArchived);
 /// <summary>Request payload for creating a contact kind.</summary>
 /// <param name="CommandId">The idempotency key for this operation.</param>
 /// <param name="Id">The new contact kind identifier.</param>
@@ -62,6 +67,8 @@ public static class ClientCatalogueEndpoints
         Describe(group.MapPost("/client-sources", CreateSourceAsync).WithName("CreateClientSource"));
         Describe(group.MapPut("/client-sources/{id:guid}", UpdateSourceAsync).WithName("UpdateClientSource"));
         Describe(group.MapDelete("/client-sources/{id:guid}", DeleteSourceAsync).WithName("DeleteClientSource"));
+        Describe(group.MapPost("/client-sources/{id:guid}/archive", ArchiveSourceAsync).WithName("ArchiveClientSource"));
+        Describe(group.MapPost("/client-sources/{id:guid}/restore", RestoreSourceAsync).WithName("RestoreClientSource"));
 
         Describe(group.MapGet("/contact-kinds", ReadContactKindsAsync).WithName("GetContactKinds"));
         Describe(group.MapPost("/contact-kinds", CreateContactKindAsync).WithName("CreateContactKind"));
@@ -111,6 +118,18 @@ public static class ClientCatalogueEndpoints
         Guid id, [FromBody] DeleteClientSourceRequest request, CurrentStaff current, ClientCataloguesService service,
         CancellationToken cancellationToken) =>
         (await service.DeleteSourceAsync(request.CommandId, id, request.ExpectedName, current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> ArchiveSourceAsync(
+        Guid id, [FromBody] ClientSourceStateRequest request, CurrentStaff current, ClientCataloguesService service,
+        CancellationToken cancellationToken) =>
+        (await service.SetClientSourceArchivedAsync(request.CommandId, id, request.ExpectedName,
+            request.ExpectedIsArchived, true, current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> RestoreSourceAsync(
+        Guid id, [FromBody] ClientSourceStateRequest request, CurrentStaff current, ClientCataloguesService service,
+        CancellationToken cancellationToken) =>
+        (await service.SetClientSourceArchivedAsync(request.CommandId, id, request.ExpectedName,
+            request.ExpectedIsArchived, false, current.Actor, cancellationToken)).ToHttpResult(MapIssue);
 
     private static async Task<Results<NoContent, ProblemHttpResult>> CreateContactKindAsync(
         [FromBody] CreateContactKindRequest request, CurrentStaff current, ClientCataloguesService service,

@@ -69,7 +69,7 @@ public sealed record ClientDirectoryPage(IReadOnlyList<ClientDirectoryEntry> Ite
     public override string ToString() => nameof(ClientDirectoryPage);
 }
 
-public sealed record ClientDirectorySource(Guid Id, string Name);
+public sealed record ClientDirectorySource(Guid Id, string Name, bool IsArchived = false);
 public sealed record ClientDirectoryContactKind(Guid Id, string Name, string Format, string Icon, bool IsArchived)
 {
     public string Conversion { get; init; } = "";

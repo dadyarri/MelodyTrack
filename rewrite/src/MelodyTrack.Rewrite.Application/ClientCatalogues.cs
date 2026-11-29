@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace MelodyTrack.Rewrite.Application;
 
-public sealed record ClientSourceEntry(Guid Id, string Name, bool IsUsed);
+public sealed record ClientSourceEntry(Guid Id, string Name, bool IsUsed, bool IsArchived);
 public sealed record ContactKindEntry
 {
     public ContactKindEntry(Guid id, string name, string format, bool isArchived, bool hasBeenUsed, string icon)
@@ -55,6 +55,8 @@ public interface IClientCataloguesStore
     Task<IReadOnlyList<ContactKindEntry>> ReadContactKindsAsync(CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> CreateSourceAsync(CatalogueCommand command, string? name, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> RenameSourceAsync(CatalogueCommand command, string? expectedName, string? name, CancellationToken cancellationToken);
+    Task<UnitResult<ErrorList>> SetClientSourceArchivedAsync(CatalogueCommand command, string? expectedName,
+        bool expectedArchived, bool archived, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> DeleteSourceAsync(CatalogueCommand command, string? expectedName, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name, ContactFormat format,
         ContactIcon icon, ContactConversion conversion, CancellationToken cancellationToken);
@@ -82,6 +84,13 @@ public sealed class ClientCataloguesService(IClientCataloguesStore store)
         Actor actor, CancellationToken cancellationToken) =>
         MutateAsync(commandId, id, "client-source.rename", new { expectedName, name }, actor,
             command => store.RenameSourceAsync(command, expectedName, name, cancellationToken), cancellationToken);
+
+    public Task<UnitResult<OperationError>> SetClientSourceArchivedAsync(Guid commandId, Guid id, string? expectedName,
+        bool expectedArchived, bool archived, Actor actor, CancellationToken cancellationToken) =>
+        MutateAsync(commandId, id, archived ? "client-source.archive" : "client-source.restore",
+            new { expectedName, expectedArchived, archived }, actor,
+            command => store.SetClientSourceArchivedAsync(command, expectedName, expectedArchived, archived, cancellationToken),
+            cancellationToken);
 
     public Task<UnitResult<OperationError>> DeleteSourceAsync(Guid commandId, Guid id, string? expectedName,
         Actor actor, CancellationToken cancellationToken) =>

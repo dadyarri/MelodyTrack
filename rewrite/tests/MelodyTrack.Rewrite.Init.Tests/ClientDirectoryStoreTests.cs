@@ -519,13 +519,16 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
         {
             var options = await store.ReadOptionsAsync(Token);
 
-            Assert.Equal(Source, Assert.Single(options.Sources).Id);
+            var source = Assert.Single(options.Sources);
+            Assert.Equal(Source, source.Id);
+            Assert.True(source.IsArchived);
             var kind = Assert.Single(options.ContactKinds);
             Assert.Equal(Kind, kind.Id);
             Assert.True(kind.IsArchived);
             Assert.Equal("phone", kind.Icon);
             Assert.Equal("phone", kind.Conversion);
-        });
+        }, database => database.Query("UPDATE public.client_sources SET is_archived=true WHERE id=@id")
+            .WithParameter("id", Source).ExecuteAsync(Token));
     }
 
     private async Task WithStore(Func<ClientDirectoryStore, Task> scenario, Func<Database, Task>? setup = null)
@@ -543,6 +546,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
             await database.Query(sql).ExecuteAsync(Token);
         }
         await database.Query("DELETE FROM public.contact_kinds").ExecuteAsync(Token);
+        await database.Query("ALTER TABLE public.client_sources ADD COLUMN is_archived boolean NOT NULL DEFAULT false").ExecuteAsync(Token);
         var workState = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0014_UnifyClientWorkState.sql"), Token);
         await database.Query(workState).ExecuteAsync(Token);
         var nameSimilarity = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0015_EnableClientNameSimilarity.sql"), Token);

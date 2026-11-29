@@ -43,6 +43,8 @@ public sealed class ExpenseStore(Database database) : IExpenseStore
         { return ErrorList.Single(new ModelError.InvalidState(), "commandId"); }
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation && error.ConstraintName == "expenses_category_id_fkey")
         { return ErrorList.Single(new ModelError.InvalidValue(), "categoryId"); }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation && error.ConstraintName == "ck_expenses_active_category")
+        { return ErrorList.Single(new ModelError.InvalidValue(), "categoryId"); }
     }
 
     private async Task<Result<ExpenseChange, ErrorList>> ApplyCoreAsync(Guid commandId, ExpenseChange change, CancellationToken cancellationToken)

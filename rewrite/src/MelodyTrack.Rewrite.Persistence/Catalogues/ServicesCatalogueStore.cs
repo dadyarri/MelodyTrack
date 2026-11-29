@@ -10,6 +10,28 @@ namespace MelodyTrack.Rewrite.Persistence.Catalogues;
 public sealed class ServicesCatalogueStore(Database database) : IServicesCatalogueStore
 {
     /// <inheritdoc />
+    public async Task<UnitResult<ErrorList>> ArchiveAsync(ServiceCatalogueCommand command, long expectedRevision,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var replay = await ReplayAsync(tx, command, cancellationToken);
+        if (replay.IsFailure) return replay.Error;
+        if (replay.Value) return UnitResult.Success<ErrorList>();
+
+        var state = await tx.Query("""
+            SELECT is_archived AS "IsArchived", revision AS "Revision"
+            FROM public.services WHERE id=@id FOR UPDATE
+            """).WithParameter("id", command.TargetId).GetSingleOrDefaultAsync<ArchiveStateRow>(cancellationToken);
+        if (state is null) return NotFound();
+        if (state.Revision != expectedRevision || state.IsArchived) return Conflict();
+        await tx.Query("UPDATE public.services SET is_archived=true, revision=revision+1 WHERE id=@id")
+            .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
+        await SaveCommandAsync(tx, command, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
+    /// <inheritdoc />
     public async Task<UnitResult<ErrorList>> RestoreAsync(ServiceCatalogueCommand command, long expectedRevision,
         CancellationToken cancellationToken)
     {
@@ -219,8 +241,8 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
 
     private sealed record CommandRow(Guid AuthorId, string Operation, Guid TargetId, byte[] Fingerprint);
     private sealed record ArchiveStateRow(bool IsArchived, long Revision);
-    private sealed record ServiceRow(Guid Id, string Name, short DurationMinutes, bool IsConsultation, long Revision);
+    private sealed record ServiceRow(Guid Id, string Name, int DurationMinutes, bool IsConsultation, long Revision);
     private sealed record PriceRow(DateTime EffectiveFrom, decimal Amount);
-    private sealed record ServicePriceRow(Guid Id, string Name, string? PublicName, short DurationMinutes,
+    private sealed record ServicePriceRow(Guid Id, string Name, string? PublicName, int DurationMinutes,
         bool IsConsultation, bool IsArchived, long Revision, DateTime? EffectiveFrom, decimal? Amount);
 }

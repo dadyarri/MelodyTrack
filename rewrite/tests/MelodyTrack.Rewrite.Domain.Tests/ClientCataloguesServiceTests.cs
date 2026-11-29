@@ -46,6 +46,20 @@ public sealed class ClientCataloguesServiceTests
     }
 
     [Fact]
+    public async Task SetClientSourceArchived_Superuser_UsesExpectedStateAndCorrectOperation()
+    {
+        var store = new Store();
+        var sourceId = Guid.NewGuid();
+
+        var result = await new ClientCataloguesService(store).SetClientSourceArchivedAsync(Guid.NewGuid(), sourceId,
+            "Referral", false, true, Superuser, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("client-source.archive", store.Command!.Operation);
+        Assert.Equal(sourceId, store.Command.TargetId);
+    }
+
+    [Fact]
     public async Task CreateContactKind_UnsupportedFormat_IsRejectedBeforeStore()
     {
         var store = new Store();
@@ -122,6 +136,8 @@ public sealed class ClientCataloguesServiceTests
             Task.FromResult<IReadOnlyList<ContactKindEntry>>([]);
         public Task<UnitResult<ErrorList>> CreateSourceAsync(CatalogueCommand command, string? name, CancellationToken cancellationToken) => Success(command);
         public Task<UnitResult<ErrorList>> RenameSourceAsync(CatalogueCommand command, string? expectedName, string? name, CancellationToken cancellationToken) => Success(command);
+        public Task<UnitResult<ErrorList>> SetClientSourceArchivedAsync(CatalogueCommand command, string? expectedName,
+            bool expectedArchived, bool archived, CancellationToken cancellationToken) => Success(command);
         public Task<UnitResult<ErrorList>> DeleteSourceAsync(CatalogueCommand command, string? expectedName, CancellationToken cancellationToken) => Success(command);
         public Task<UnitResult<ErrorList>> CreateContactKindAsync(CatalogueCommand command, string? name,
             ContactFormat format, ContactIcon icon, ContactConversion conversion, CancellationToken cancellationToken) => Success(command, icon);

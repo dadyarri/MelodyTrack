@@ -17,7 +17,8 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
                 (category.has_been_used
                     OR EXISTS (SELECT 1 FROM public.expenses expense WHERE expense.category_id = category.id)
                     OR EXISTS (SELECT 1 FROM public.expense_changes change
-                        WHERE change.before_category_id = category.id OR change.after_category_id = category.id)) AS "IsUsed"
+                        WHERE change.before_category_id = category.id OR change.after_category_id = category.id)) AS "IsUsed",
+                category.is_archived AS "IsArchived"
             FROM public.expense_categories category
             ORDER BY category.name, category.id
             """).GetAllAsync<ExpenseCategoryEntry>(cancellationToken);
@@ -103,6 +104,32 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
         return UnitResult.Success<ErrorList>();
     }
 
+    /// <inheritdoc />
+    public async Task<UnitResult<ErrorList>> SetArchivedAsync(
+        ExpenseCategoryCommand command, string? expectedName, bool expectedIsArchived, bool isArchived,
+        CancellationToken cancellationToken)
+    {
+        if (expectedIsArchived == isArchived) return Conflict();
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var replay = await ReplayAsync(tx, command, cancellationToken);
+        if (replay.IsFailure) return replay.Error;
+        if (replay.Value) return UnitResult.Success<ErrorList>();
+
+        var current = await tx.Query("""
+            SELECT name AS "Name", is_archived AS "IsArchived"
+            FROM public.expense_categories WHERE id=@id FOR UPDATE
+            """).WithParameter("id", command.TargetId).GetSingleOrDefaultAsync<CategoryStateRow>(cancellationToken);
+        if (current is null) return NotFound();
+        if (!string.Equals(current.Name, expectedName, StringComparison.Ordinal)
+            || current.IsArchived != expectedIsArchived) return Conflict();
+
+        await tx.Query("UPDATE public.expense_categories SET is_archived=@archived WHERE id=@id")
+            .WithParameter("archived", isArchived).WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
+        await SaveCommandAsync(tx, command, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
     private static async Task<bool> IsUsedAsync(DatabaseTransaction tx, Guid id, CancellationToken cancellationToken) =>
         await tx.Query("""
             SELECT EXISTS (SELECT 1 FROM public.expense_categories WHERE id=@id AND has_been_used)
@@ -154,4 +181,5 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
         UnitResult.Failure(ErrorList.Single(new ModelError.InvalidState()));
 
     private sealed record CommandRow(Guid AuthorId, string Operation, Guid TargetId, byte[] Fingerprint);
+    private sealed record CategoryStateRow(string Name, bool IsArchived);
 }

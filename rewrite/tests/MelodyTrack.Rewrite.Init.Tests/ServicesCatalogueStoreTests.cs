@@ -17,6 +17,29 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private static readonly StaffId Author = new(Guid.Parse("019a2c63-8c00-7000-8000-000000000501"));
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(75)]
+    [InlineData(120)]
+    [InlineData(125)]
+    [InlineData(40000)]
+    [InlineData(2147483645)]
+    public async Task Create_FiveMinuteDuration_PreservesDuration(int minutes)
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var store = new ServicesCatalogueStore(setup.Database);
+        var id = Guid.CreateVersion7();
+        var command = Command(Guid.CreateVersion7(), id, "service.create", $"duration-{minutes}");
+        var price = ServicePrice.Create(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero), 1500m).Value;
+
+        var result = await store.CreateAsync(command, "Piano", null,
+            LessonDuration.Create(minutes).Value, false, price, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(minutes, Assert.Single(await store.ReadAsync(Token)).DurationMinutes);
+    }
+
     [Fact]
     public async Task Read_PostgreSqlRowsWithAndWithoutPrices_PreservesMetadataAndUtcHistory()
     {
@@ -66,7 +89,8 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             "0006_CreateExpenses.sql", "0008_CreateStaffPermissions.sql", "0019_TrackContactKindUse.sql",
             "0020_TrackExpenseCategoryUse.sql", "0022_CreateStaffProfiles.sql",
             "0023_CreateServicesCatalogue.sql", "0024_AddContactKindIcons.sql",
-            "0025_AddContactKindConversions.sql", "0026_AddServiceCatalogueCommands.sql"
+            "0025_AddContactKindConversions.sql", "0026_AddServiceCatalogueCommands.sql",
+            "0046_RemoveServiceDurationUpperLimit.sql"
         })
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Schema", name), Token);
@@ -102,9 +126,13 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             .WithParameter("command", commandId).WithParameter("fingerprint", fingerprint)
             .WithParameter("at", at).ExecuteAsync(Token);
 
-        var pending = Assert.Single(await MigrationHistory.GetPendingAsync(connection, steps, Token));
-        Assert.Equal(26L, pending.Version);
-        await MigrationRunner.ApplyAsync(connection, pending, NullLogger.Instance, Token);
+        var pending = await MigrationHistory.GetPendingAsync(connection, steps, Token);
+        Assert.Equal(new long[] { 26L, 46L }, pending.Select(step => step.Version));
+        await MigrationRunner.ApplyAsync(connection, Assert.Single(pending, step => step.Version == 26),
+            NullLogger.Instance, Token);
+        var durationMigration = Assert.Single(await MigrationHistory.GetPendingAsync(connection, steps, Token));
+        Assert.Equal(46L, durationMigration.Version);
+        await MigrationRunner.ApplyAsync(connection, durationMigration, NullLogger.Instance, Token);
         var service = new ServicesCatalogueService(new ServicesCatalogueStore(database), TimeProvider.System);
         var actor = new Actor.Staff(Author, StaffRole.Superuser, InitialPermissionPolicies.ForRole(StaffRole.Superuser));
         var replay = await service.CreateAsync(commandId, id, "Piano", null, 60, false, 100m, actor, Token);
@@ -275,6 +303,45 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             .GetSingleAsync<long>(Token));
     }
 
+    [Fact]
+    public async Task Archive_ActiveService_UsesExpectedRevisionAndReplaysWithoutSecondChange()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var store = new ServicesCatalogueStore(setup.Database);
+        var id = Guid.CreateVersion7();
+        Assert.True((await store.CreateAsync(Command(Guid.CreateVersion7(), id, "service.create", "create"),
+            "Piano", "Public piano", LessonDuration.Create(45).Value, false,
+            ServicePrice.Create(DateTimeOffset.UnixEpoch, 100m).Value, Token)).IsSuccess);
+        var before = Assert.Single(await store.ReadAsync(Token));
+        var command = Command(Guid.CreateVersion7(), id, "service.archive", "archive");
+
+        var stale = await store.ArchiveAsync(command, 2, Token);
+        var first = await store.ArchiveAsync(command, 1, Token);
+        var replay = await store.ArchiveAsync(command, 1, Token);
+        var different = await store.ArchiveAsync(command with
+        {
+            Fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes("changed"))
+        }, 1, Token);
+        var archived = await store.ArchiveAsync(Command(Guid.CreateVersion7(), id, "service.archive", "again"), 2, Token);
+        var after = Assert.Single(await store.ReadAsync(Token));
+
+        Assert.True(stale.IsFailure);
+        Assert.True(first.IsSuccess);
+        Assert.True(replay.IsSuccess);
+        Assert.True(different.IsFailure);
+        Assert.True(archived.IsFailure);
+        Assert.True(after.IsArchived);
+        Assert.Equal(2L, after.Revision);
+        Assert.Equal(before.Name, after.Name);
+        Assert.Equal(before.PublicName, after.PublicName);
+        Assert.Equal(before.DurationMinutes, after.DurationMinutes);
+        Assert.Equal(before.IsConsultation, after.IsConsultation);
+        Assert.Equal(before.Prices, after.Prices);
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.catalogue_commands WHERE operation='service.archive'")
+            .GetSingleAsync<long>(Token));
+    }
+
     private async Task<DatabaseSetup> CreateDatabaseAsync(bool seedAuthor = true)
     {
         var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
@@ -286,7 +353,10 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             "0020_TrackExpenseCategoryUse.sql",
             "0022_CreateStaffProfiles.sql", "0023_CreateServicesCatalogue.sql",
             "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
-            "0026_AddServiceCatalogueCommands.sql", "0028_EnableServiceRestore.sql"
+            "0026_AddServiceCatalogueCommands.sql", "0028_EnableServiceRestore.sql",
+            "0042_ArchiveExpenseCategories.sql", "0043_AllowFiveMinuteServiceDurations.sql",
+            "0044_ArchiveClientSources.sql", "0045_EnableServiceArchive.sql",
+            "0046_RemoveServiceDurationUpperLimit.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

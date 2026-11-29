@@ -7,7 +7,7 @@ using MelodyTrack.Rewrite.Domain.Rules;
 namespace MelodyTrack.Rewrite.Application;
 
 /// <summary>A category and whether current or historical expenses refer to it.</summary>
-public sealed record ExpenseCategoryEntry(Guid Id, string Name, bool IsUsed);
+public sealed record ExpenseCategoryEntry(Guid Id, string Name, bool IsUsed, bool IsArchived);
 
 /// <summary>Command receipt data used to make category mutations replay-safe.</summary>
 public sealed record ExpenseCategoryCommand(
@@ -35,6 +35,10 @@ public interface IExpenseCategoriesStore
 
     /// <summary>Deletes a category only when it has never been used.</summary>
     Task<UnitResult<ErrorList>> DeleteAsync(ExpenseCategoryCommand command, string? expectedName, CancellationToken cancellationToken);
+
+    /// <summary>Changes the archived state when the supplied name and state are current.</summary>
+    Task<UnitResult<ErrorList>> SetArchivedAsync(ExpenseCategoryCommand command, string? expectedName,
+        bool expectedIsArchived, bool isArchived, CancellationToken cancellationToken);
 }
 
 /// <summary>Authorizes and coordinates expense category catalogue operations.</summary>
@@ -67,6 +71,14 @@ public sealed class ExpenseCategoriesService(IExpenseCategoriesStore store)
         Actor actor, CancellationToken cancellationToken) =>
         MutateAsync(commandId, id, "expense-category.delete", new { expectedName }, actor,
             command => store.DeleteAsync(command, expectedName, cancellationToken), cancellationToken);
+
+    /// <summary>Archives or restores a category if the supplied name and state are current.</summary>
+    public Task<UnitResult<OperationError>> SetArchivedAsync(Guid commandId, Guid id, string? expectedName,
+        bool expectedIsArchived, bool isArchived, Actor actor, CancellationToken cancellationToken) =>
+        MutateAsync(commandId, id, isArchived ? "expense-category.archive" : "expense-category.restore",
+            new { expectedName, expectedIsArchived }, actor,
+            command => store.SetArchivedAsync(command, expectedName, expectedIsArchived, isArchived, cancellationToken),
+            cancellationToken);
 
     private async Task<UnitResult<OperationError>> MutateAsync<TRequest>(
         Guid commandId, Guid id, string operation, TRequest request, Actor actor,

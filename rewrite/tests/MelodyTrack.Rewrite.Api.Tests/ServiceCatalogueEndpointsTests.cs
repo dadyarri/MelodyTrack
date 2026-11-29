@@ -14,6 +14,25 @@ public sealed class ServiceCatalogueEndpointsTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(775, HttpStatusCode.NoContent)]
+    [InlineData(780, HttpStatusCode.BadRequest)]
+    public async Task Mutate_DurationLimit_ValidatesCreateAndUpdate(int minutes, HttpStatusCode expected)
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Superuser, Token, services: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+        using var created = await host.Client.PostAsJsonAsync("/api/catalogues/services",
+            new { commandId = Guid.CreateVersion7(), id = Guid.CreateVersion7(), name = "Piano",
+                publicName = (string?)null, durationMinutes = minutes, isConsultation = false, initialPrice = 0m }, Token);
+        using var updated = await host.Client.PutAsJsonAsync($"/api/catalogues/services/{Guid.CreateVersion7()}",
+            new { commandId = Guid.CreateVersion7(), expectedRevision = 1, name = "Piano",
+                publicName = (string?)null, durationMinutes = minutes, isConsultation = false }, Token);
+
+        Assert.Equal(expected, created.StatusCode);
+        Assert.Equal(expected, updated.StatusCode);
+    }
+
     [Fact]
     public async Task Read_Superuser_ReturnsServiceAndDisablesCaching()
     {
@@ -34,25 +53,23 @@ public sealed class ServiceCatalogueEndpointsTests
         Assert.Equal(serviceId, document.RootElement[0].GetProperty("id").GetGuid());
         Assert.Equal(1200m, document.RootElement[0].GetProperty("prices")[0].GetProperty("amount").GetDecimal());
         Assert.Equal(1, store.Reads);
-        Assert.False(document.RootElement[0].GetProperty("canArchive").GetBoolean());
-        Assert.Equal(ServicesCatalogueService.ArchiveBlockedReason,
-            document.RootElement[0].GetProperty("archiveBlockedReason").GetString());
+        Assert.True(document.RootElement[0].GetProperty("canArchive").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, document.RootElement[0].GetProperty("archiveBlockedReason").ValueKind);
     }
 
     [Fact]
-    public async Task Archive_DependenciesUnavailable_ReturnsConflictWithoutWriting()
+    public async Task Archive_Superuser_PassesVersionToStore()
     {
         var store = new Store();
         await using var host = await StaffApiHost.StartAsync(Superuser, Token, services: store);
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
 
         using var response = await host.Client.PostAsJsonAsync($"/api/catalogues/services/{Guid.CreateVersion7()}/archive",
-            new { commandId = Guid.CreateVersion7(), expectedRevision = 1 }, Token);
-        var body = await response.Content.ReadAsStringAsync(Token);
+            new { commandId = Guid.CreateVersion7(), expectedRevision = 3 }, Token);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("catalogue.archive_dependencies_not_migrated", body);
-        Assert.Equal(0, store.Restores);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(1, store.Archives);
+        Assert.Equal(3L, store.ArchiveRevision);
     }
 
     [Fact]
@@ -156,6 +173,17 @@ public sealed class ServiceCatalogueEndpointsTests
         internal bool CreatedConsultation { get; private set; }
         internal int Restores { get; private set; }
         internal long RestoreRevision { get; private set; }
+        internal int Archives { get; private set; }
+        internal long ArchiveRevision { get; private set; }
+
+        public Task<UnitResult<ErrorList>> ArchiveAsync(ServiceCatalogueCommand command, long expectedRevision,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Archives++;
+            ArchiveRevision = expectedRevision;
+            return Task.FromResult(UnitResult.Success<ErrorList>());
+        }
 
         public Task<UnitResult<ErrorList>> RestoreAsync(ServiceCatalogueCommand command, long expectedRevision,
             CancellationToken cancellationToken)

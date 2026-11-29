@@ -4,7 +4,7 @@
 // @ts-ignore
 import { createClientSourceEntryFromDiscriminatorValue, createProblemDetailsFromDiscriminatorValue, serializeCreateClientSourceRequest, type ClientSourceEntry, type CreateClientSourceRequest, type ProblemDetails } from '../../../models/index.js';
 // @ts-ignore
-import { ClientSourcesItemRequestBuilderRequestsMetadata, type ClientSourcesItemRequestBuilder } from './item/index.js';
+import { ClientSourcesItemRequestBuilderNavigationMetadata, ClientSourcesItemRequestBuilderRequestsMetadata, type ClientSourcesItemRequestBuilder } from './item/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
@@ -60,6 +60,7 @@ export const ClientSourcesRequestBuilderUriTemplate = "{+baseurl}/api/catalogues
 export const ClientSourcesRequestBuilderNavigationMetadata: Record<Exclude<keyof ClientSourcesRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
     byId: {
         requestsMetadata: ClientSourcesItemRequestBuilderRequestsMetadata,
+        navigationMetadata: ClientSourcesItemRequestBuilderNavigationMetadata,
         pathParametersMappings: ["id"],
     },
 };

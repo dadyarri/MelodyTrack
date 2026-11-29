@@ -89,6 +89,28 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
     });
 
     [Fact]
+    public Task SetClientSourceArchived_UsedSource_PreservesHistoricalReferenceAndReplays() => WithStore(async (store, database) =>
+    {
+        var initial = Assert.Single(await store.ReadSourcesAsync(Token));
+        Assert.True(initial.IsUsed);
+        Assert.False(initial.IsArchived);
+        var commandId = Guid.NewGuid();
+
+        var archived = await store.SetClientSourceArchivedAsync(Command("client-source.archive", Source, commandId),
+            "Referral", false, true, Token);
+        var replay = await store.SetClientSourceArchivedAsync(Command("client-source.archive", Source, commandId),
+            "Referral", false, true, Token);
+        var source = Assert.Single(await store.ReadSourcesAsync(Token));
+
+        Assert.True(archived.IsSuccess);
+        Assert.True(replay.IsSuccess);
+        Assert.True(source.IsArchived);
+        Assert.True(source.IsUsed);
+        Assert.Equal(Source, await database.Query("SELECT source_id FROM public.clients WHERE id=@id")
+            .WithParameter("id", Client).GetSingleAsync<Guid>(Token));
+    });
+
+    [Fact]
     public Task UpdateContactKind_StaleExpectedState_DoesNotOverwriteConcurrentRename()
         => WithStore(async (store, database) =>
         {
@@ -106,7 +128,7 @@ public sealed class ClientCataloguesStoreTests(PostgreSqlFixture fixture) : ICla
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql" })
+        foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0044_ArchiveClientSources.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);

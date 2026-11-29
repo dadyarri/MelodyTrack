@@ -11,8 +11,8 @@ public sealed record ServicePriceEntry(DateTimeOffset EffectiveFrom, decimal Amo
 public sealed record ServiceCatalogueEntry(Guid Id, string Name, string? PublicName, int DurationMinutes,
     bool IsConsultation, bool IsArchived, long Revision, IReadOnlyList<ServicePriceEntry> Prices)
 {
-    public bool CanArchive => false;
-    public string ArchiveBlockedReason => ServicesCatalogueService.ArchiveBlockedReason;
+    public bool CanArchive => !IsArchived;
+    public string? ArchiveBlockedReason => null;
 }
 
 public sealed record ServiceCatalogueCommand(Guid Id, StaffId AuthorId, string Operation,
@@ -33,6 +33,8 @@ public interface IServicesCatalogueStore
         CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> SchedulePriceAsync(ServiceCatalogueCommand command, long expectedRevision,
         decimal amount, DateTimeOffset? effectiveFrom, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<UnitResult<ErrorList>> ArchiveAsync(ServiceCatalogueCommand command, long expectedRevision,
+        CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> RestoreAsync(ServiceCatalogueCommand command, long expectedRevision,
         CancellationToken cancellationToken);
 }
@@ -40,12 +42,11 @@ public interface IServicesCatalogueStore
 /// <summary>Authorizes and coordinates the supported service catalogue operations.</summary>
 public sealed class ServicesCatalogueService(IServicesCatalogueStore store, TimeProvider timeProvider)
 {
-    public const string ArchiveBlockedReason = "Архивирование недоступно до подключения занятий, серий и оплат.";
-
     public Task<UnitResult<OperationError>> ArchiveAsync(Guid commandId, Guid id, long expectedRevision,
         Actor actor, CancellationToken cancellationToken) => MutateAsync(commandId, id, "service.archive",
-        new { expectedRevision }, actor, _ => Task.FromResult(UnitResult.Failure(
-            ErrorList.Single(new CatalogueError.ArchiveDependenciesNotMigrated(), "archive"))), cancellationToken);
+        new { expectedRevision }, actor, command => expectedRevision <= 0
+            ? Task.FromResult(UnitResult.Failure(ErrorList.Single(new ModelError.InvalidValue(), "expectedRevision")))
+            : store.ArchiveAsync(command, expectedRevision, cancellationToken), cancellationToken);
 
     public Task<UnitResult<OperationError>> RestoreAsync(Guid commandId, Guid id, long expectedRevision,
         Actor actor, CancellationToken cancellationToken) => MutateAsync(commandId, id, "service.restore",
@@ -67,6 +68,8 @@ public sealed class ServicesCatalogueService(IServicesCatalogueStore store, Time
         Actor actor, CancellationToken cancellationToken) => MutateAsync(commandId, id, "service.create",
         new { name, publicName, durationMinutes, isConsultation, initialPrice }, actor, async command =>
         {
+            if (durationMinutes > 775)
+                return ErrorList.Single(new SchedulingError.InvalidLessonDuration(durationMinutes));
             var duration = LessonDuration.Create(durationMinutes);
             if (duration.IsFailure) return duration.Error;
             var price = ServicePrice.Create(DatabaseTimestamp(timeProvider.GetUtcNow()), initialPrice);
@@ -89,6 +92,8 @@ public sealed class ServicesCatalogueService(IServicesCatalogueStore store, Time
         {
             if (expectedRevision <= 0)
                 return ErrorList.Single(new ModelError.InvalidValue(), "expectedRevision");
+            if (durationMinutes > 775)
+                return ErrorList.Single(new SchedulingError.InvalidLessonDuration(durationMinutes));
             var duration = LessonDuration.Create(durationMinutes);
             if (duration.IsFailure) return duration.Error;
             var initialPrice = ServicePrice.Create(timeProvider.GetUtcNow(), 0).Value;
@@ -147,7 +152,7 @@ public sealed class ServicesCatalogueService(IServicesCatalogueStore store, Time
         if (errors.Issues.Any(issue => issue.Error is ModelError.NotFound))
             return UnitResult.Failure<OperationError>(new OperationError.NotFound());
         if (errors.Issues.Any(issue => issue.Error is ModelError.InvalidState or ModelError.Duplicate
-            or CatalogueError.DuplicatePriceDate or CatalogueError.ArchiveDependenciesNotMigrated))
+            or CatalogueError.DuplicatePriceDate))
             return UnitResult.Failure<OperationError>(new OperationError.Conflict(errors));
         return UnitResult.Failure<OperationError>(new OperationError.Validation(errors));
     }

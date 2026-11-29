@@ -4,12 +4,24 @@
 // @ts-ignore
 import { createProblemDetailsFromDiscriminatorValue, serializeDeleteClientSourceRequest, serializeUpdateClientSourceRequest, type DeleteClientSourceRequest, type ProblemDetails, type UpdateClientSourceRequest } from '../../../../models/index.js';
 // @ts-ignore
-import { type BaseRequestBuilder, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
+import { ArchiveRequestBuilderRequestsMetadata, type ArchiveRequestBuilder } from './archive/index.js';
+// @ts-ignore
+import { RestoreRequestBuilderRequestsMetadata, type RestoreRequestBuilder } from './restore/index.js';
+// @ts-ignore
+import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
 /**
  * Builds and executes requests for operations under /api/catalogues/client-sources/{id}
  */
 export interface ClientSourcesItemRequestBuilder extends BaseRequestBuilder<ClientSourcesItemRequestBuilder> {
+    /**
+     * The archive property
+     */
+    get archive(): ArchiveRequestBuilder;
+    /**
+     * The restore property
+     */
+    get restore(): RestoreRequestBuilder;
     /**
      * @param body The request body
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
@@ -47,6 +59,17 @@ export interface ClientSourcesItemRequestBuilder extends BaseRequestBuilder<Clie
  * Uri template for the request builder.
  */
 export const ClientSourcesItemRequestBuilderUriTemplate = "{+baseurl}/api/catalogues/client-sources/{id}";
+/**
+ * Metadata for all the navigation properties in the request builder.
+ */
+export const ClientSourcesItemRequestBuilderNavigationMetadata: Record<Exclude<keyof ClientSourcesItemRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    archive: {
+        requestsMetadata: ArchiveRequestBuilderRequestsMetadata,
+    },
+    restore: {
+        requestsMetadata: RestoreRequestBuilderRequestsMetadata,
+    },
+};
 /**
  * Metadata for all the requests in the request builder.
  */

@@ -176,7 +176,7 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
     private static ErrorList Conflict(string field) => ErrorList.Single(new ModelError.InvalidState(), field);
 
     private sealed record ClientRow(bool IsArchived);
-    private sealed record ServiceRow(Guid Id, string Name, short DurationMinutes, bool IsConsultation, bool IsArchived);
+    private sealed record ServiceRow(Guid Id, string Name, int DurationMinutes, bool IsConsultation, bool IsArchived);
     private sealed record PriceRow(DateTime EffectiveFrom, decimal Amount);
     private sealed record PaymentRow(Guid Id, Guid ClientId, Guid ServiceId, Guid AuthorId, int? Quantity,
         decimal? UnitPrice, decimal Amount, DateTime PaidAt, string? ProtectedComment, string? Fingerprint);

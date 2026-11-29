@@ -51,6 +51,14 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
     });
 
     [Fact]
+    public Task Create_ServiceDurationBeyondSmallintRange_IsReadable() => WithStore(async setup =>
+    {
+        var result = await setup.CreateAsync(Guid.CreateVersion7(), Values());
+
+        Assert.True(result.IsSuccess);
+    }, serviceDurationMinutes: 40000);
+
+    [Fact]
     public Task Replay_DifferentAuthorClientOrFingerprint_IsRejected() => WithStore(async setup =>
     {
         var commandId = Guid.NewGuid();
@@ -248,7 +256,7 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
                 .WithParameter("id", commandId).GetSingleAsync<bool>(Token));
         });
 
-    private async Task WithStore(Func<StoreSetup, Task> scenario)
+    private async Task WithStore(Func<StoreSetup, Task> scenario, int serviceDurationMinutes = 60)
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
@@ -258,7 +266,8 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
             "0008_CreateStaffPermissions.sql",
             "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql",
             "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
-            "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
+            "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql",
+            "0043_AllowFiveMinuteServiceDurations.sql", "0046_RemoveServiceDurationUpperLimit.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
@@ -270,11 +279,12 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
             INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES (@client,'Test','Client',CURRENT_TIMESTAMP);
             INSERT INTO public.client_card_commands(command_id,author_staff_id,client_id,operation,protected_request_fingerprint,applied_at)
                 VALUES (@command,@author,@client,'create','opaque',CURRENT_TIMESTAMP);
-            INSERT INTO public.services(id,name,duration_minutes,is_consultation) VALUES (@service,'Lesson',60,false);
+            INSERT INTO public.services(id,name,duration_minutes,is_consultation) VALUES (@service,'Lesson',@duration,false);
             INSERT INTO public.service_prices(service_id,effective_from,amount) VALUES (@service,@priceAt,10);
             """).WithParameter("author", Author.Value).WithParameter("otherAuthor", OtherAuthor.Value)
             .WithParameter("client", Client.Value)
             .WithParameter("command", Guid.NewGuid()).WithParameter("service", Service.Value)
+            .WithParameter("duration", serviceDurationMinutes)
             .WithParameter("priceAt", DateTime.UtcNow.AddDays(-30)).ExecuteAsync(Token);
 
         using var protector = new PersonalDataProtector("test", new Dictionary<string, string>

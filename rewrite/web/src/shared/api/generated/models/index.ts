@@ -370,6 +370,10 @@ export interface ClientDirectorySource extends Parsable {
      */
     id?: Guid | null | undefined;
     /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
      * The name property
      */
     name?: string | null | undefined;
@@ -520,6 +524,10 @@ export interface ClientSourceEntry extends Parsable {
      */
     id?: Guid | null | undefined;
     /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
      * The isUsed property
      */
     isUsed?: boolean | null | undefined;
@@ -527,6 +535,20 @@ export interface ClientSourceEntry extends Parsable {
      * The name property
      */
     name?: string | null | undefined;
+}
+export interface ClientSourceStateRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
 }
 export interface ContactKindEntry extends Parsable {
     /**
@@ -875,6 +897,15 @@ export interface CreateClientSourceRequest extends Parsable {
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ClientSourceStateRequest}
+ */
+// @ts-ignore
+export function createClientSourceStateRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoClientSourceStateRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ContactKindEntry}
  */
 // @ts-ignore
@@ -1075,6 +1106,15 @@ export interface CreatedPaymentResponse extends Parsable {
      * The unitPrice property
      */
     unitPrice?: number | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ExpenseCategoryArchiveRequest}
+ */
+// @ts-ignore
+export function createExpenseCategoryArchiveRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoExpenseCategoryArchiveRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1877,6 +1917,7 @@ export function deserializeIntoClientDirectoryPage(clientDirectoryPage: Partial<
 export function deserializeIntoClientDirectorySource(clientDirectorySource: Partial<ClientDirectorySource> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "id": n => { clientDirectorySource.id = n.getGuidValue(); },
+        "isArchived": n => { clientDirectorySource.isArchived = n.getBooleanValue() ?? false; },
         "name": n => { clientDirectorySource.name = n.getStringValue(); },
     }
 }
@@ -2019,8 +2060,22 @@ export function deserializeIntoClientPaymentsPage(clientPaymentsPage: Partial<Cl
 export function deserializeIntoClientSourceEntry(clientSourceEntry: Partial<ClientSourceEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "id": n => { clientSourceEntry.id = n.getGuidValue(); },
+        "isArchived": n => { clientSourceEntry.isArchived = n.getBooleanValue(); },
         "isUsed": n => { clientSourceEntry.isUsed = n.getBooleanValue(); },
         "name": n => { clientSourceEntry.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ClientSourceStateRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoClientSourceStateRequest(clientSourceStateRequest: Partial<ClientSourceStateRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { clientSourceStateRequest.commandId = n.getGuidValue(); },
+        "expectedIsArchived": n => { clientSourceStateRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { clientSourceStateRequest.expectedName = n.getStringValue(); },
     }
 }
 /**
@@ -2256,6 +2311,19 @@ export function deserializeIntoDeletePaymentRequest(deletePaymentRequest: Partia
 }
 /**
  * The deserialization information for the current model
+ * @param ExpenseCategoryArchiveRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoExpenseCategoryArchiveRequest(expenseCategoryArchiveRequest: Partial<ExpenseCategoryArchiveRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { expenseCategoryArchiveRequest.commandId = n.getGuidValue(); },
+        "expectedIsArchived": n => { expenseCategoryArchiveRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { expenseCategoryArchiveRequest.expectedName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ExpenseCategoryEntry The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2263,6 +2331,7 @@ export function deserializeIntoDeletePaymentRequest(deletePaymentRequest: Partia
 export function deserializeIntoExpenseCategoryEntry(expenseCategoryEntry: Partial<ExpenseCategoryEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "id": n => { expenseCategoryEntry.id = n.getGuidValue(); },
+        "isArchived": n => { expenseCategoryEntry.isArchived = n.getBooleanValue(); },
         "isUsed": n => { expenseCategoryEntry.isUsed = n.getBooleanValue(); },
         "name": n => { expenseCategoryEntry.name = n.getStringValue(); },
     }
@@ -2913,11 +2982,29 @@ export function deserializeIntoUpdateServiceRequest(updateServiceRequest: Partia
         "publicName": n => { updateServiceRequest.publicName = n.getStringValue(); },
     }
 }
+export interface ExpenseCategoryArchiveRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+}
 export interface ExpenseCategoryEntry extends Parsable {
     /**
      * The id property
      */
     id?: Guid | null | undefined;
+    /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
     /**
      * The isUsed property
      */
@@ -3590,6 +3677,7 @@ export function serializeClientDirectoryPage(writer: SerializationWriter, client
 export function serializeClientDirectorySource(writer: SerializationWriter, clientDirectorySource: Partial<ClientDirectorySource> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientDirectorySource || isSerializingDerivedType) { return; }
     writer.writeGuidValue("id", clientDirectorySource.id);
+    writer.writeBooleanValue("isArchived", clientDirectorySource.isArchived ?? false);
     writer.writeStringValue("name", clientDirectorySource.name);
 }
 /**
@@ -3732,8 +3820,22 @@ export function serializeClientPaymentsPage(writer: SerializationWriter, clientP
 export function serializeClientSourceEntry(writer: SerializationWriter, clientSourceEntry: Partial<ClientSourceEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientSourceEntry || isSerializingDerivedType) { return; }
     writer.writeGuidValue("id", clientSourceEntry.id);
+    writer.writeBooleanValue("isArchived", clientSourceEntry.isArchived);
     writer.writeBooleanValue("isUsed", clientSourceEntry.isUsed);
     writer.writeStringValue("name", clientSourceEntry.name);
+}
+/**
+ * Serializes information the current object
+ * @param ClientSourceStateRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeClientSourceStateRequest(writer: SerializationWriter, clientSourceStateRequest: Partial<ClientSourceStateRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!clientSourceStateRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", clientSourceStateRequest.commandId);
+    writer.writeBooleanValue("expectedIsArchived", clientSourceStateRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", clientSourceStateRequest.expectedName);
 }
 /**
  * Serializes information the current object
@@ -3968,6 +4070,19 @@ export function serializeDeletePaymentRequest(writer: SerializationWriter, delet
 }
 /**
  * Serializes information the current object
+ * @param ExpenseCategoryArchiveRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeExpenseCategoryArchiveRequest(writer: SerializationWriter, expenseCategoryArchiveRequest: Partial<ExpenseCategoryArchiveRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!expenseCategoryArchiveRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", expenseCategoryArchiveRequest.commandId);
+    writer.writeBooleanValue("expectedIsArchived", expenseCategoryArchiveRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", expenseCategoryArchiveRequest.expectedName);
+}
+/**
+ * Serializes information the current object
  * @param ExpenseCategoryEntry The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -3976,6 +4091,7 @@ export function serializeDeletePaymentRequest(writer: SerializationWriter, delet
 export function serializeExpenseCategoryEntry(writer: SerializationWriter, expenseCategoryEntry: Partial<ExpenseCategoryEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!expenseCategoryEntry || isSerializingDerivedType) { return; }
     writer.writeGuidValue("id", expenseCategoryEntry.id);
+    writer.writeBooleanValue("isArchived", expenseCategoryEntry.isArchived);
     writer.writeBooleanValue("isUsed", expenseCategoryEntry.isUsed);
     writer.writeStringValue("name", expenseCategoryEntry.name);
 }

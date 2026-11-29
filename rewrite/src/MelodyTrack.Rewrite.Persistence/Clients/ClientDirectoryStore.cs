@@ -77,7 +77,7 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").ExecuteAsync(cancellationToken);
-        var sources = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\" FROM public.client_sources ORDER BY name, id")
+        var sources = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\", is_archived AS \"IsArchived\" FROM public.client_sources ORDER BY name, id")
             .GetAllAsync<ClientDirectorySource>(cancellationToken);
         var kinds = await transaction.Query("SELECT id AS \"Id\", name AS \"Name\", format::text AS \"Format\", icon::text AS \"Icon\", is_archived AS \"IsArchived\", conversion AS \"Conversion\" FROM public.contact_kinds ORDER BY name, id")
             .GetAllAsync<ContactKindRow>(cancellationToken);

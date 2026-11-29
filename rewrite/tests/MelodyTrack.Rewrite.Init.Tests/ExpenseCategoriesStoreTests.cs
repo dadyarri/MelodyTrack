@@ -113,6 +113,41 @@ public sealed class ExpenseCategoriesStoreTests(PostgreSqlFixture fixture) : ICl
             .WithParameter("id", Category).GetSingleAsync<string>(Token));
     });
 
+    [Fact]
+    public Task ArchiveUsedCategory_PreventsNewAssignmentsAndPreservesExistingExpenses() => WithStore(async (store, database) =>
+    {
+        var stale = await store.SetArchivedAsync(Command("expense-category.archive"), "Rent", true, true, Token);
+        Assert.True(stale.IsFailure);
+
+        await database.Query("""
+            INSERT INTO public.expenses(id,description,amount,date,category_id)
+            VALUES (@expense,'Rent',100,'2026-11-01',@category)
+            """).WithParameter("expense", Expense).WithParameter("category", Category).ExecuteAsync(Token);
+
+        var archiveCommand = Command("expense-category.archive");
+        var archived = await store.SetArchivedAsync(archiveCommand, "Rent", false, true, Token);
+        Assert.True(archived.IsSuccess);
+        Assert.True((await store.SetArchivedAsync(archiveCommand, "Rent", false, true, Token)).IsSuccess);
+        var entry = Assert.Single(await store.ReadAsync(Token));
+        Assert.True(entry.IsArchived);
+        Assert.True(entry.IsUsed);
+
+        var rejected = await Assert.ThrowsAsync<PostgresException>(() => database.Query("""
+            INSERT INTO public.expenses(id,description,amount,date,category_id)
+            VALUES (@id,'New expense',10,'2026-11-02',@category)
+            """).WithParameter("id", Guid.NewGuid()).WithParameter("category", Category).ExecuteAsync(Token));
+        Assert.Equal("ck_expenses_active_category", rejected.ConstraintName);
+
+        await database.Query("UPDATE public.expenses SET description='Corrected rent' WHERE id=@id")
+            .WithParameter("id", Expense).ExecuteAsync(Token);
+        Assert.Equal(Category, await database.Query("SELECT category_id FROM public.expenses WHERE id=@id")
+            .WithParameter("id", Expense).GetSingleAsync<Guid>(Token));
+
+        var restored = await store.SetArchivedAsync(Command("expense-category.restore"), "Rent", true, false, Token);
+        Assert.True(restored.IsSuccess);
+        Assert.False(Assert.Single(await store.ReadAsync(Token)).IsArchived);
+    });
+
     private async Task WithStore(Func<ExpenseCategoriesStore, Database, Task> scenario)
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
@@ -122,7 +157,8 @@ public sealed class ExpenseCategoriesStoreTests(PostgreSqlFixture fixture) : ICl
             "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0006_CreateExpenses.sql",
             "0008_CreateStaffPermissions.sql", "0009_CreateExpenseAuditMarkers.sql",
             "0019_TrackContactKindUse.sql", "0020_TrackExpenseCategoryUse.sql",
-            "0002_CreateImportMappings.sql", "0021_EnableExpenseCategoryImport.sql"
+            "0002_CreateImportMappings.sql", "0021_EnableExpenseCategoryImport.sql",
+            "0042_ArchiveExpenseCategories.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

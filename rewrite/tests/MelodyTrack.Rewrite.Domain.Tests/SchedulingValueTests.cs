@@ -19,9 +19,18 @@ public sealed class SchedulingValueTests
     public void Create_StartHourOutsideDay_RejectsValue(int value) => AssertError(new SchedulingError.InvalidStartHour(value), StartHour.Create(value));
     [Theory]
     [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(7)]
+    public void Create_UnsupportedDuration_RejectsValue(int value) => AssertError(new SchedulingError.InvalidLessonDuration(value), LessonDuration.Create(value));
+    [Theory]
+    [InlineData(5)]
     [InlineData(15)]
     [InlineData(75)]
-    public void Create_UnsupportedDuration_RejectsValue(int value) => AssertError(new SchedulingError.InvalidLessonDuration(value), LessonDuration.Create(value));
+    [InlineData(115)]
+    [InlineData(120)]
+    [InlineData(125)]
+    [InlineData(2147483645)]
+    public void Create_DurationInFiveMinuteSteps_PreservesMinutes(int value) => Assert.Equal(value, LessonDuration.Create(value).Value.Minutes);
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -44,6 +53,6 @@ public sealed class SchedulingValueTests
     [InlineData(45)]
     [InlineData(60)]
     [InlineData(90)]
-    [InlineData(120)]
+    [InlineData(125)]
     public void Create_SupportedDuration_PreservesMinutes(int minutes) => Assert.Equal(TimeSpan.FromMinutes(minutes), Duration(minutes).ToTimeSpan());
 }

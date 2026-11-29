@@ -102,6 +102,5 @@ public static class ServiceCatalogueEndpoints
             current.Actor, cancellationToken)).ToHttpResult(MapIssue);
 
     private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code,
-        issue.Error is CatalogueError.ArchiveDependenciesNotMigrated
-            ? ServicesCatalogueService.ArchiveBlockedReason : "Не удалось сохранить услугу.", issue.Field);
+        "Не удалось сохранить услугу.", issue.Field);
 }

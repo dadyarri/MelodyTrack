@@ -27,7 +27,7 @@ public sealed record LessonDuration
     private LessonDuration(int minutes) => Minutes = minutes;
     public int Minutes { get; }
     public TimeSpan ToTimeSpan() => TimeSpan.FromMinutes(Minutes);
-    public static Result<LessonDuration, ErrorList> Create(int minutes) => minutes is 30 or 45 or 60 or 90 or 120
+    public static Result<LessonDuration, ErrorList> Create(int minutes) => minutes >= 5 && minutes % 5 == 0
         ? new LessonDuration(minutes) : ErrorList.Single(new SchedulingError.InvalidLessonDuration(minutes));
 }
 

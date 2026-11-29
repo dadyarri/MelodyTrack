@@ -10,12 +10,13 @@ namespace MelodyTrack.Rewrite.Persistence.Clients;
 /// <param name="database">The rewrite database connection provider.</param>
 public sealed class ClientCataloguesStore(Database database) : IClientCataloguesStore
 {
-    /// <summary>Returns client sources and whether each is currently referenced by a client.</summary>
+    /// <summary>Returns client sources with usage and archive state.</summary>
     /// <param name="cancellationToken">Cancels the database read.</param>
     public async Task<IReadOnlyList<ClientSourceEntry>> ReadSourcesAsync(CancellationToken cancellationToken) =>
         await database.Query("""
             SELECT source.id AS "Id", source.name AS "Name",
-                EXISTS(SELECT 1 FROM public.clients client WHERE client.source_id=source.id) AS "IsUsed"
+                EXISTS(SELECT 1 FROM public.clients client WHERE client.source_id=source.id) AS "IsUsed",
+                source.is_archived AS "IsArchived"
             FROM public.client_sources source ORDER BY source.name, source.id
             """).GetAllAsync<ClientSourceEntry>(cancellationToken);
 
@@ -76,6 +77,27 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         if (renamed.IsFailure) return renamed.Error;
         await tx.Query("UPDATE public.client_sources SET name=@name WHERE id=@id")
             .WithParameter("id", id).WithParameter("name", renamed.Value.Name).ExecuteAsync(cancellationToken);
+        await SaveCommandAsync(tx, command, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
+    /// <summary>Changes source archive state only when its expected name and state still match.</summary>
+    public async Task<UnitResult<ErrorList>> SetClientSourceArchivedAsync(CatalogueCommand command, string? expectedName,
+        bool expectedArchived, bool archived, CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var replay = await ReplayAsync(tx, command, cancellationToken);
+        if (replay.IsFailure) return replay.Error;
+        if (replay.Value) return UnitResult.Success<ErrorList>();
+        var row = await tx.Query("SELECT name AS \"Name\", is_archived AS \"IsArchived\" FROM public.client_sources WHERE id=@id FOR UPDATE")
+            .WithParameter("id", command.TargetId).GetSingleOrDefaultAsync<ClientSourceStateRow>(cancellationToken);
+        if (row is null) return NotFound();
+        if (!string.Equals(row.Name, expectedName, StringComparison.Ordinal) || row.IsArchived != expectedArchived)
+            return Conflict();
+        if (row.IsArchived != archived)
+            await tx.Query("UPDATE public.client_sources SET is_archived=@archived WHERE id=@id")
+                .WithParameter("id", command.TargetId).WithParameter("archived", archived).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return UnitResult.Success<ErrorList>();
@@ -328,4 +350,5 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
     private sealed record ContactKindRow(Guid Id, string Name, string Format, bool IsArchived, bool HasBeenUsed, string Icon,
         string Conversion);
     private sealed record CommandRow(Guid AuthorId, string Operation, Guid TargetId, byte[] Fingerprint);
+    private sealed record ClientSourceStateRow(string Name, bool IsArchived);
 }
