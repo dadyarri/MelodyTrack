@@ -10,7 +10,7 @@ import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
 import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
-import { PaperButton, PaperDrawer } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./AppShell.module.css";
 
 export function AppShell({
@@ -58,103 +58,94 @@ function ShellContent({
   }, [location.pathname]);
   const navigation = (collapsed: boolean) => (
     <>
-      <NavLink
-        to="/workspace"
-        title={collapsed ? "Главная" : undefined}
-        aria-label="Главная"
-        onClick={() => setMenuOpen(false)}
-      >
-        <Icon name="home" /> <span className={styles.navigationLabel}>Главная</span>
-      </NavLink>
-      {staff?.permissions.some((grant) => grant.permission === "clientsRead" && grant.allowed) && (
-        <NavLink
-          to="/clients"
-          title={collapsed ? "Клиенты" : undefined}
-          aria-label="Клиенты"
-          onClick={() => setMenuOpen(false)}
-        >
-          <Icon name="users" /> <span className={styles.navigationLabel}>Клиенты</span>
+      <PaperTooltip title={collapsed && "Главная"} side="right">
+        <NavLink to="/workspace" aria-label="Главная" onClick={() => setMenuOpen(false)}>
+          <Icon name="home" /> <span className={styles.navigationLabel}>Главная</span>
         </NavLink>
+      </PaperTooltip>
+      {staff?.permissions.some((grant) => grant.permission === "clientsRead" && grant.allowed) && (
+        <PaperTooltip title={collapsed && "Клиенты"} side="right">
+          <NavLink to="/clients" aria-label="Клиенты" onClick={() => setMenuOpen(false)}>
+            <Icon name="users" /> <span className={styles.navigationLabel}>Клиенты</span>
+          </NavLink>
+        </PaperTooltip>
       )}
       {staff?.permissions.some(
         (grant) =>
-          grant.permission === "financeRead" &&
           grant.allowed &&
           grant.dataScope === "available" &&
-          grant.timeScope === "any",
+          (grant.permission === "paymentRecord" ||
+            (grant.permission === "financeRead" && grant.timeScope === "any")),
       ) && (
-        <NavLink
-          to="/payments"
-          title={collapsed ? "Платежи" : undefined}
-          aria-label="Платежи"
-          onClick={() => setMenuOpen(false)}
-        >
-          <Icon name="history" /> <span className={styles.navigationLabel}>Платежи</span>
-        </NavLink>
+        <PaperTooltip title={collapsed && "Платежи"} side="right">
+          <NavLink to="/payments" aria-label="Платежи" onClick={() => setMenuOpen(false)}>
+            <Icon name="history" /> <span className={styles.navigationLabel}>Платежи</span>
+          </NavLink>
+        </PaperTooltip>
       )}
       {staff?.role === "superuser" && (
-        <Collapsible.Root
-          open={cataloguesOpen}
-          onOpenChange={(open) => setCataloguesOpen(collapsed || open)}
-        >
-          <Collapsible.Trigger
-            className={styles.catalogueTrigger}
-            aria-label="Справочники"
-            title={collapsed ? "Справочники" : undefined}
-            onClick={() => {
-              if (collapsed) setSidebarCollapsed(false);
-            }}
+        <Collapsible.Root open={cataloguesOpen} onOpenChange={setCataloguesOpen}>
+          <PaperTooltip
+            title={collapsed && (cataloguesOpen ? "Скрыть справочники" : "Раскрыть справочники")}
+            side="right"
           >
-            <Icon name="database" />
-            <span className={styles.navigationLabel}>Справочники</span>
-            <span className={styles.catalogueChevron}>
-              <Icon name="chevronDown" size={16} />
-            </span>
-          </Collapsible.Trigger>
+            <Collapsible.Trigger className={styles.catalogueTrigger} aria-label="Справочники">
+              <Icon name="database" />
+              <span className={styles.navigationLabel}>Справочники</span>
+              <span className={styles.catalogueChevron}>
+                <Icon name="chevronDown" size={16} />
+              </span>
+            </Collapsible.Trigger>
+          </PaperTooltip>
           <Collapsible.Panel className={styles.catalogueLinks}>
-            <NavLink
-              to="/catalogues/client-sources"
-              title={collapsed ? "Источники клиентов" : undefined}
-              aria-label="Источники клиентов"
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="clientSources" />{" "}
-              <span className={styles.navigationLabel}>Источники</span>
-            </NavLink>
-            <NavLink
-              to="/catalogues/contact-kinds"
-              title={collapsed ? "Виды контактов" : undefined}
-              aria-label="Виды контактов"
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="contactKinds" />{" "}
-              <span className={styles.navigationLabel}>Виды контактов</span>
-            </NavLink>
-            <NavLink
-              to="/catalogues/expense-categories"
-              title={collapsed ? "Категории расходов" : undefined}
-              aria-label="Категории расходов"
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="expenseCategories" />{" "}
-              <span className={styles.navigationLabel}>Категории расходов</span>
-            </NavLink>
-            <NavLink
-              to="/catalogues/services"
-              title={collapsed ? "Услуги" : undefined}
-              aria-label="Услуги"
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="services" /> <span className={styles.navigationLabel}>Услуги</span>
-            </NavLink>
-            <NavLink
-              to="/catalogues/users"
-              title={collapsed ? "Пользователи" : undefined}
-              aria-label="Пользователи"
-              onClick={() => setMenuOpen(false)}
-            >
-              <Icon name="staff" /> <span className={styles.navigationLabel}>Пользователи</span>
-            </NavLink>
+            <PaperTooltip title={collapsed && "Источники клиентов"} side="right">
+              <NavLink
+                to="/catalogues/client-sources"
+                aria-label="Источники клиентов"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="clientSources" />{" "}
+                <span className={styles.navigationLabel}>Источники</span>
+              </NavLink>
+            </PaperTooltip>
+            <PaperTooltip title={collapsed && "Виды контактов"} side="right">
+              <NavLink
+                to="/catalogues/contact-kinds"
+                aria-label="Виды контактов"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="contactKinds" />{" "}
+                <span className={styles.navigationLabel}>Виды контактов</span>
+              </NavLink>
+            </PaperTooltip>
+            <PaperTooltip title={collapsed && "Категории расходов"} side="right">
+              <NavLink
+                to="/catalogues/expense-categories"
+                aria-label="Категории расходов"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="expenseCategories" />{" "}
+                <span className={styles.navigationLabel}>Категории расходов</span>
+              </NavLink>
+            </PaperTooltip>
+            <PaperTooltip title={collapsed && "Услуги"} side="right">
+              <NavLink
+                to="/catalogues/services"
+                aria-label="Услуги"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="services" /> <span className={styles.navigationLabel}>Услуги</span>
+              </NavLink>
+            </PaperTooltip>
+            <PaperTooltip title={collapsed && "Пользователи"} side="right">
+              <NavLink
+                to="/catalogues/users"
+                aria-label="Пользователи"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="staff" /> <span className={styles.navigationLabel}>Пользователи</span>
+              </NavLink>
+            </PaperTooltip>
           </Collapsible.Panel>
         </Collapsible.Root>
       )}
@@ -186,9 +177,11 @@ function ShellContent({
       className={`${styles.workspaceLayout} ${sidebarCollapsed ? styles.workspaceLayoutCollapsed : ""}`}
     >
       <aside className={styles.workspaceSidebar}>
-        <NavLink to="/workspace" className={styles.brandLink ?? ""}>
-          <Brand compact={sidebarCollapsed} />
-        </NavLink>
+        <PaperTooltip title={sidebarCollapsed && "Главная"} side="right">
+          <NavLink to="/workspace" className={styles.brandLink ?? ""}>
+            <Brand compact={sidebarCollapsed} />
+          </NavLink>
+        </PaperTooltip>
         <nav
           id="desktop-app-navigation"
           className={styles.workspaceNavigation}
@@ -203,15 +196,16 @@ function ShellContent({
 
       <div className={styles.workspaceMain}>
         <header className={styles.workspaceHeader}>
-          <PaperButton
-            className={styles.desktopMenuToggle}
-            title={sidebarCollapsed ? "Развернуть меню" : undefined}
-            aria-label={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"}
-            aria-expanded={!sidebarCollapsed}
-            aria-controls="desktop-app-navigation"
-            icon={<Icon name={sidebarCollapsed ? "next" : "previous"} />}
-            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-          />
+          <PaperTooltip title={sidebarCollapsed && "Развернуть меню"} side="right">
+            <PaperButton
+              className={styles.desktopMenuToggle}
+              aria-label={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="desktop-app-navigation"
+              icon={<Icon name={sidebarCollapsed ? "next" : "previous"} />}
+              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            />
+          </PaperTooltip>
           <div className={styles.mobileBrand}>
             <PaperButton
               className={styles.mobileMenuTrigger}

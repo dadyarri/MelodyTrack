@@ -302,9 +302,12 @@
   padding-inline: 0;
 }
 
-.workspaceLayoutCollapsed .workspaceSidebar .catalogueChevron,
-.workspaceLayoutCollapsed .workspaceSidebar .catalogueLinks {
+.workspaceLayoutCollapsed .workspaceSidebar .catalogueChevron {
   display: none;
+}
+
+.workspaceLayoutCollapsed .workspaceSidebar .catalogueLinks {
+  padding-left: 0;
 }
 
 .workspaceLayoutCollapsed .workspaceVersionFooter {
