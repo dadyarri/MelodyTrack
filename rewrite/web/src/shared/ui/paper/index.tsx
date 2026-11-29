@@ -1,6 +1,7 @@
 export type { PaperAccordionItem } from "./PaperAccordion";
 export { PaperAccordion } from "./PaperAccordion";
 export { PaperButton } from "./PaperButton";
+export { PaperCombobox } from "./PaperCombobox";
 export { PaperConfirm } from "./PaperConfirm";
 export { PaperDialog } from "./PaperDialog";
 export { PaperDrawer } from "./PaperDrawer";

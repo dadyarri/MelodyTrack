@@ -69,6 +69,15 @@
   color: var(--color-muted);
   font-size: 20px;
 }
+.dateTimeInput .dateRangeTrigger {
+  flex: 1;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-inline: 12px;
+  text-align: left;
+  font-size: 16px;
+}
 .dateTimeInputInvalid {
   border-color: var(--color-error);
 }
@@ -208,6 +217,10 @@
 .dateTimeCalendar .dateTimeCalendarSelected {
   background: var(--color-primary);
   color: var(--color-elevated);
+}
+.dateTimeCalendar .dateTimeCalendarInRange {
+  background: var(--color-soft);
+  border-radius: 0;
 }
 .dateTimeCalendar .dateTimeCalendarSelected:hover:not(:disabled) {
   background: var(--color-primary);

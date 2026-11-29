@@ -29,6 +29,7 @@ export function Calendar({
   onSelect,
   onClose,
   autoFocus = true,
+  selectedRange,
 }: {
   value: string | null;
   min: string | undefined;
@@ -36,6 +37,7 @@ export function Calendar({
   onSelect: (value: string) => void;
   onClose: () => void;
   autoFocus?: boolean;
+  selectedRange?: { from: string | null; to: string | null };
 }) {
   const [focused, setFocused] = useState(() =>
     clampDate(parseDate(value) ?? todayDate(), min, max),
@@ -182,6 +184,15 @@ export function Calendar({
                 if (!date) return <td key={key} />;
                 const iso = dateValue(date);
                 const disabled = !withinDateRange(iso, min, max);
+                const selected = selectedRange
+                  ? iso === selectedRange.from || iso === selectedRange.to
+                  : iso === value;
+                const inRange = Boolean(
+                  selectedRange?.from &&
+                    selectedRange.to &&
+                    iso > selectedRange.from &&
+                    iso < selectedRange.to,
+                );
                 return (
                   <td key={iso}>
                     <button
@@ -190,10 +201,10 @@ export function Calendar({
                         else cells.current.delete(iso);
                       }}
                       type="button"
-                      className={`${styles.dateTimeCalendarDay}${date.month !== month.month ? ` ${styles.dateTimeCalendarOutside}` : ""}${iso === value ? ` ${styles.dateTimeCalendarSelected}` : ""}`}
+                      className={`${styles.dateTimeCalendarDay}${date.month !== month.month ? ` ${styles.dateTimeCalendarOutside}` : ""}${inRange ? ` ${styles.dateTimeCalendarInRange}` : ""}${selected ? ` ${styles.dateTimeCalendarSelected}` : ""}`}
                       aria-label={dayFormat.format(dateAsUtc(date))}
                       aria-current={iso === today ? "date" : undefined}
-                      aria-pressed={iso === value}
+                      aria-pressed={Boolean(selected || inRange)}
                       tabIndex={iso === dateValue(focused) ? 0 : -1}
                       disabled={disabled}
                       onFocus={() => {

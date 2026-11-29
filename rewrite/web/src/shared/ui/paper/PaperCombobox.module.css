@@ -1,0 +1,40 @@
+.field {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.field .input {
+  padding-inline-end: 52px;
+}
+
+.clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--control-radius, 6px);
+  padding: 0;
+  color: var(--color-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.clear:hover:not(:disabled) {
+  color: var(--color-primary);
+}
+
+.clear:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.clear:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
