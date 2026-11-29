@@ -99,7 +99,7 @@ export function DateRangeInput({
                   `.${styles.dateTimeCalendarDay}[tabindex='0']`,
                 ) ?? false
               }
-              finalFocus={trigger}
+              finalFocus
             >
               <Calendar
                 value={start ?? value.from ?? value.to}

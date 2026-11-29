@@ -8,6 +8,7 @@
   color: var(--color-text);
   border-color: var(--color-line);
   font-size: 14px;
+  padding-inline-end: 56px;
 }
 
 .notifications [data-sonner-toast][data-styled="true"] [data-description] {
@@ -25,17 +26,23 @@
   font-size: 14px;
 }
 
-.notifications [data-sonner-toast] [data-close-button] {
-  width: 32px;
-  height: 32px;
-  background: var(--color-elevated);
-  color: var(--color-text);
-  border-color: var(--color-line);
+.notifications[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  inset: 2px 2px auto auto;
+  transform: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius, 6px);
+  background: transparent;
+  color: var(--color-muted);
 }
 
-.notifications [data-sonner-toast] [data-close-button]:hover {
+.notifications[data-sonner-toaster]
+  [data-sonner-toast][data-styled="true"]
+  [data-close-button]:hover {
   background: var(--color-surface);
   border-color: var(--color-primary);
+  color: var(--color-text);
 }
 
 .notifications [data-sonner-toast]:focus-visible,

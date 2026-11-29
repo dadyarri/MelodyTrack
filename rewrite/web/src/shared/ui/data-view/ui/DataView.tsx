@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
-import { PaperButton, PaperPagination } from "@/shared/ui/paper";
+import { PaperButton, PaperPagination, PaperTooltip } from "@/shared/ui/paper";
+import inputStyles from "@/shared/ui/paper/PaperInput.module.css";
 import styles from "./data-view.module.css";
 
 export type DataViewSort = { key: string; direction: "asc" | "desc" };
@@ -63,6 +64,7 @@ export function CollectionDataView<T>({
   onRowClick,
 }: DataViewProps<T>) {
   const table = useRef<HTMLTableElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const element = table.current;
@@ -102,14 +104,30 @@ export function CollectionDataView<T>({
   return (
     <section className={styles.dataView} aria-label={ariaLabel}>
       <div className={styles.toolbar}>
-        <input
-          type="search"
-          className={styles.search}
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-        />
+        <div className={styles.searchField}>
+          <input
+            ref={searchInput}
+            type="search"
+            className={`${inputStyles.input} ${styles.search}`}
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+          />
+          {search !== "" && (
+            <PaperTooltip title="Очистить поиск">
+              <PaperButton
+                className={styles.clearSearch}
+                aria-label="Очистить поиск"
+                icon={<Icon name="close" size={18} />}
+                onClick={() => {
+                  onSearchChange("");
+                  searchInput.current?.focus();
+                }}
+              />
+            </PaperTooltip>
+          )}
+        </div>
         <div className={styles.toolbarActions}>{actions}</div>
       </div>
       {(filters || activeFilterCount > 0) && (

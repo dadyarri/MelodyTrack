@@ -252,6 +252,28 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .catalogueLinks {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      height var(--motion-panel) var(--motion-ease),
+      opacity var(--motion-panel) ease,
+      transform var(--motion-panel) var(--motion-ease);
+  }
+
+  .catalogueLinks[data-starting-style],
+  .catalogueLinks[data-ending-style] {
+    height: 0;
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  .catalogueChevron {
+    transition: transform var(--motion-panel) var(--motion-ease);
+  }
+
   .workspaceNavigation a,
   .accountMenuTrigger {
     transition:
