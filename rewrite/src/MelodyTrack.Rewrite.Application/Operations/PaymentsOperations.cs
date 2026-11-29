@@ -36,19 +36,19 @@ public static class PaymentOperations
             return ErrorList.Single(new ModelError.Forbidden());
         if (actor is Actor.Staff { Role: StaffRole.Administrator } && string.IsNullOrWhiteSpace(comment))
             return ErrorList.Single(new CatalogueError.Required("comment"), "comment");
-        if (model.Conditions is not { } conditions) return ErrorList.Single(new ModelError.DecisionRequired(), "historicalPayment");
-        if (service.Id != conditions.ServiceId) return ErrorList.Single(new ModelError.InvalidValue(), "serviceId");
+        if (model.Conditions is null) return ErrorList.Single(new ModelError.DecisionRequired(), "historicalPayment");
         var settlements = history.ToArray();
-        if (model.WasUsed(settlements)) return ErrorList.Single(new ModelError.InvalidState(), "usedPayment");
-        if (discount?.Id != conditions.DiscountId || discount?.Discount != conditions.Discount)
-            return ErrorList.Single(new ModelError.DecisionRequired(), "paymentDiscountCorrection");
         var payments = previous.ToArray();
         if (payments.Select(item => item.Id).Distinct().Count() != payments.Length)
             return ErrorList.Single(new ModelError.Duplicate(), "payments");
         if (payments.Any(item => item.Id == model.Id && item != model))
             return ErrorList.Single(new ModelError.InvalidState(), "payment");
+        var snapshot = PaymentSnapshotRules.Validate(model.ClientId, model.Conditions.ServiceId,
+            payments.Where(item => item.Id != model.Id).Append(model), settlements);
+        if (snapshot.IsFailure) return snapshot.Error;
         var changed = PaymentRules.Create(model.Id, model.ClientId, service, quantity, paidAt, comment, discount,
-            payments.Where(item => item.Id != model.Id), settlements);
+            payments.Where(item => item.Id != model.Id),
+            settlements.Where(item => item.Source is not SettlementSource.Prepaid source || source.Id != model.Id));
         if (changed.IsFailure) return changed.Error;
         return new PaymentChange(model, changed.Value, ((Actor.Staff)actor).Id, now.ToUniversalTime(), comment?.Trim());
     }

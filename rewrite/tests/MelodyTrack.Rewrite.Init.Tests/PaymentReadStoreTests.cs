@@ -16,6 +16,72 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     private static readonly ClientId Client = new(Guid.Parse("019a2c63-8c00-7000-8000-000000009902"));
     private static readonly ServiceId Service = new(Guid.Parse("019a2c63-8c00-7000-8000-000000009903"));
 
+    [Theory]
+    [InlineData("сем ёг")]
+    [InlineData("  ЕГОР   СЕМЕНОВ  ")]
+    [InlineData("егар семенов")]
+    public Task EditOptions_NameSearch_UsesDirectoryMatchingBeforeLimitingOptions(string query) =>
+        WithStore(async setup =>
+        {
+            var paymentId = Guid.CreateVersion7();
+            var matchingClient = Guid.CreateVersion7();
+            await setup.AddPaymentAsync(paymentId, DateTime.UtcNow, "description");
+            await setup.Database.Query("""
+                INSERT INTO public.clients(id,first_name,last_name,created_at)
+                    SELECT gen_random_uuid(),'Unrelated','AAAA' || number,CURRENT_TIMESTAMP
+                    FROM generate_series(1,26) AS number;
+                INSERT INTO public.clients(id,first_name,last_name,created_at)
+                    VALUES (@id,'Егор','Семёнов',CURRENT_TIMESTAMP);
+                """).WithParameter("id", matchingClient).ExecuteAsync(Token);
+            var store = new PaymentMaintenanceStore(setup.Database, setup.Protection);
+
+            var result = await store.ReadEditOptionsAsync(paymentId, Reader, query, null, null, Token);
+
+            Assert.True(result.IsSuccess);
+            Assert.False(result.Value.ClientOptionsHasMore);
+            Assert.Equal(new[] { Client.Value, matchingClient }, result.Value.ClientOptions.Select(option => option.Id));
+        });
+
+    [Fact]
+    public Task EditOptions_ExactNameMatch_ExcludesFuzzyAlternatives() => WithStore(async setup =>
+    {
+        var paymentId = Guid.CreateVersion7();
+        var matchingClient = Guid.CreateVersion7();
+        await setup.AddPaymentAsync(paymentId, DateTime.UtcNow, "description");
+        await setup.Database.Query("""
+            INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES
+                (@id,'Bogdanov','Name',CURRENT_TIMESTAMP),
+                (gen_random_uuid(),'Bogdanox','Name',CURRENT_TIMESTAMP),
+                (gen_random_uuid(),'Bogdanxx','Name',CURRENT_TIMESTAMP);
+            """).WithParameter("id", matchingClient).ExecuteAsync(Token);
+        var store = new PaymentMaintenanceStore(setup.Database, setup.Protection);
+
+        var result = await store.ReadEditOptionsAsync(paymentId, Reader, "Bogdanov", null, null, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new[] { Client.Value, matchingClient }, result.Value.ClientOptions.Select(option => option.Id));
+    });
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Client")]
+    [InlineData("no-match")]
+    public Task EditOptions_WithOptionalClientSearch_ReturnsPaymentAndCurrentClient(string? clientQuery) =>
+        WithStore(async setup =>
+        {
+            var paymentId = Guid.CreateVersion7();
+            await setup.AddPaymentAsync(paymentId, DateTime.UtcNow, "description");
+            var store = new PaymentMaintenanceStore(setup.Database, setup.Protection);
+
+            var result = await store.ReadEditOptionsAsync(paymentId, Reader, clientQuery, null, null, Token);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(paymentId, result.Value.Payment.Id);
+            Assert.Equal("description", result.Value.Payment.Comment);
+            Assert.Equal(Client.Value, Assert.Single(result.Value.ClientOptions).Id);
+            Assert.Equal(Service.Value, Assert.Single(result.Value.Services).Id);
+        });
+
     [Fact]
     public Task Read_ReturnsProtectedRowsNewestFirstAndCompleteProvenance() => WithStore(async setup =>
     {
@@ -137,7 +203,8 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql",
             "0008_CreateStaffPermissions.sql",
             "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql",
-            "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql"
+            "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
+            "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

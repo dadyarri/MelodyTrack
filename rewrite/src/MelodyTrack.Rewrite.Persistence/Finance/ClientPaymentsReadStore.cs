@@ -42,8 +42,9 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
             ORDER BY service.name, service.id
             """).WithParameter("paidAt", paidAt.UtcDateTime).GetAllAsync<PaymentOption>(cancellationToken);
 
+        var priceHistory = await PaymentPriceHistoryReader.ReadAsync(transaction, false, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new PaymentOptions(paidAt, services);
+        return new PaymentOptions(paidAt, services) { PriceHistory = priceHistory };
     }
 
     /// <inheritdoc />
@@ -72,7 +73,7 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
                 SELECT 1 FROM public.import_id_map WHERE source_table='Clients' AND target_id=@clientId
             )
             """).WithParameter("clientId", clientId.Value).GetSingleAsync<bool>(cancellationToken);
-        var totalCount = await transaction.Query("SELECT count(*)::integer FROM public.payments WHERE client_id=@clientId")
+        var totalCount = await transaction.Query("SELECT count(*)::integer FROM public.payments WHERE client_id=@clientId AND NOT is_deleted")
             .WithParameter("clientId", clientId.Value).GetSingleAsync<int>(cancellationToken);
         var offset = ((long)query.Page - 1) * query.PageSize;
         var rows = await transaction.Query("""
@@ -81,7 +82,7 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
                 payment.unit_price AS "UnitPrice", payment.amount AS "Amount", payment.paid_at AS "PaidAt",
                 payment.protected_comment AS "ProtectedComment"
             FROM public.payments payment JOIN public.services service ON service.id=payment.service_id
-            WHERE payment.client_id=@clientId
+            WHERE payment.client_id=@clientId AND NOT payment.is_deleted
             ORDER BY "PaidAt" DESC, "Id" DESC
             LIMIT @pageSize OFFSET @offset
             """).WithParameter("clientId", clientId.Value).WithParameter("pageSize", query.PageSize)

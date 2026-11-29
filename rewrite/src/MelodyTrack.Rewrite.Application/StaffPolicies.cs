@@ -10,7 +10,8 @@ public sealed class StaffPolicies(IStaffPolicyStore store)
         StaffPermission permission, PermissionGrant grant, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!CanManage(author) || role == StaffRole.Superuser)
+        if (!CanManage(author) || role == StaffRole.Superuser
+            || permission == StaffPermission.PaymentDelete && grant.Allowed)
             return Task.FromResult(UnitResult.Failure(ErrorList.Single(new ModelError.Forbidden())));
         return store.SetRolePolicyAsync(commandId, author.Id, role, permission, grant, cancellationToken);
     }

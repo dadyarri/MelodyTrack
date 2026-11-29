@@ -33,6 +33,32 @@ public sealed record CreatedPaymentResponse(Guid Id, Guid ClientId, Guid Service
     public override string ToString() => nameof(CreatedPaymentResponse);
 }
 
+public sealed record CorrectPaymentRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] int ExpectedVersion,
+    [property: JsonRequired] Guid ClientId,
+    [property: JsonRequired] Guid ServiceId,
+    [property: JsonRequired] int? Quantity,
+    [property: JsonRequired] DateTimeOffset PaidAt,
+    string? Comment,
+    [property: JsonRequired] decimal? ExpectedUnitPrice)
+{
+    public override string ToString() => nameof(CorrectPaymentRequest);
+}
+public sealed record DeletePaymentRequest([property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] int ExpectedVersion)
+{
+    public override string ToString() => nameof(DeletePaymentRequest);
+}
+
+public sealed class PaymentEditOptionsRequest
+{
+    [FromQuery(Name = "q")] public string? Q { get; init; }
+    [FromQuery(Name = "serviceId")] public Guid? ServiceId { get; init; }
+    [FromQuery(Name = "paidAt")] public DateTimeOffset? PaidAt { get; init; }
+    public override string ToString() => nameof(PaymentEditOptionsRequest);
+}
+
 /// <summary>Limit for the latest client financial history entries.</summary>
 public sealed class ClientPaymentsRequest
 {
@@ -82,6 +108,24 @@ public static class PaymentsEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        endpoints.MapGet("/api/payments/{paymentId:guid}/edit-options", ReadEditOptionsAsync)
+            .WithName("GetPaymentEditOptions")
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.PaymentCorrect))
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        endpoints.MapPut("/api/payments/{paymentId:guid}", CorrectAsync)
+            .WithName("CorrectPayment")
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.PaymentCorrect))
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        endpoints.MapDelete("/api/payments/{paymentId:guid}", DeleteAsync)
+            .WithName("DeletePayment")
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.PaymentDelete))
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         return endpoints;
     }
 
@@ -119,6 +163,42 @@ public static class PaymentsEndpoints
             payment.ClientId.Value, payment.Conditions!.ServiceId.Value, payment.Conditions.Quantity,
             payment.Conditions.UnitPrice.Amount, payment.Amount.Amount, payment.PaidAt, payment.Comment)), MapIssue);
     }
+
+    private static async Task<Results<Ok<PaymentEditOptions>, ProblemHttpResult>> ReadEditOptionsAsync(Guid paymentId,
+        [AsParameters] PaymentEditOptionsRequest request, HttpContext context, CurrentStaff current,
+        PaymentMaintenanceService service, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return (await service.ReadEditOptionsAsync(paymentId, request.Q, request.ServiceId, request.PaidAt,
+            current.Actor, cancellationToken)).ToHttpResult(TypedResults.Ok, MapMaintenanceIssue);
+    }
+
+    private static async Task<Results<Ok<PaymentMutationReceipt>, ProblemHttpResult>> CorrectAsync(Guid paymentId,
+        [FromBody] CorrectPaymentRequest request, HttpContext context, CurrentStaff current,
+        PaymentMaintenanceService service, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return (await service.CorrectAsync(paymentId, request.CommandId, request.ExpectedVersion,
+            new(request.ClientId, request.ServiceId, request.Quantity, request.PaidAt, request.Comment,
+                request.ExpectedUnitPrice), current.Actor, cancellationToken)).ToHttpResult(TypedResults.Ok, MapMaintenanceIssue);
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(Guid paymentId,
+        [FromBody] DeletePaymentRequest request, HttpContext context, CurrentStaff current,
+        PaymentMaintenanceService service, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var result = await service.DeleteAsync(paymentId, request.CommandId, request.ExpectedVersion,
+            current.Actor, cancellationToken);
+        return result.ToHttpResult(_ => TypedResults.NoContent(), MapMaintenanceIssue);
+    }
+
+    private static ApiIssue MapMaintenanceIssue(DomainIssue issue) => new(issue.Error.Code, issue.Error switch
+    {
+        FinanceError.PriceChanged => "Цена услуги изменилась. Обновите варианты и повторите исправление.",
+        FinanceError.MissingPrice => "Для выбранной даты нет цены услуги.",
+        _ => "Не удалось исправить платёж."
+    }, issue.Field);
 
     private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code, issue.Error switch
     {

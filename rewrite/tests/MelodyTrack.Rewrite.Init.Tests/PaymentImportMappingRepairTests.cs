@@ -38,15 +38,11 @@ public sealed class PaymentImportMappingRepairTests(PostgreSqlFixture fixture) :
             );
             CREATE TABLE public.clients(id uuid PRIMARY KEY);
             CREATE TABLE public.services(id uuid PRIMARY KEY);
-            CREATE TYPE public.staff_access_role AS ENUM ('superuser','administrator','teacher');
-            CREATE TABLE public.staff_access_state(
-                staff_id uuid PRIMARY KEY, role public.staff_access_role NOT NULL,
-                is_blocked boolean NOT NULL DEFAULT false, is_archived boolean NOT NULL DEFAULT false
-            );
             """);
         foreach (var migration in new[]
                  {
-                     "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql"
+                     "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
+                     "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
                  })
             await ApplyMigrationFile(target, migration);
 

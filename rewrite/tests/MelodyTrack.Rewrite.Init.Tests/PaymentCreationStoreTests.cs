@@ -257,7 +257,8 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql",
             "0008_CreateStaffPermissions.sql",
             "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql",
-            "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql"
+            "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
+            "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

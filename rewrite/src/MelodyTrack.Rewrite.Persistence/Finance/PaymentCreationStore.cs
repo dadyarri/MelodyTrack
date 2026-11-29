@@ -31,20 +31,22 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
         if (firstAuthorization.IsFailure) return firstAuthorization.Error;
 
         var receipt = await transaction.Query("""
-            SELECT id AS "Id", client_id AS "ClientId", service_id AS "ServiceId", author_staff_id AS "AuthorId",
+            SELECT payment_id AS "Id", client_id AS "ClientId", service_id AS "ServiceId", author_staff_id AS "AuthorId",
                 quantity AS "Quantity", unit_price AS "UnitPrice", amount AS "Amount", paid_at AS "PaidAt",
                 protected_comment AS "ProtectedComment", protected_request_fingerprint AS "Fingerprint"
-            FROM public.payments WHERE id=@id
+            FROM public.payment_create_receipts WHERE payment_id=@id
             """).WithParameter("id", command.Id).GetSingleOrDefaultAsync<PaymentRow>(cancellationToken);
         if (receipt is not null)
         {
-            if (receipt.Quantity is null || receipt.UnitPrice is null || receipt.Fingerprint is null)
-                return Conflict("commandId");
             if (receipt.AuthorId != command.AuthorId.Value || receipt.ClientId != command.ClientId.Value
+                || receipt.Fingerprint is null
                 || !MatchesFingerprint(command.Id, receipt.Fingerprint, command.Fingerprint))
                 return Conflict("commandId");
             return Restore(receipt);
         }
+        var paymentIdExists = await transaction.Query("SELECT EXISTS(SELECT 1 FROM public.payments WHERE id=@id)")
+            .WithParameter("id", command.Id).GetSingleAsync<bool>(cancellationToken);
+        if (paymentIdExists) return Conflict("commandId");
 
         var paidAtCandidate = command.Values.PaidAt;
         var newAuthorization = await StaffPolicyStore.AuthorizeWriteAsync(transaction, command.AuthorId,
@@ -92,7 +94,7 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
                     quantity AS "Quantity", unit_price AS "UnitPrice", amount AS "Amount", paid_at AS "PaidAt",
                     protected_comment AS "ProtectedComment",
                     protected_request_fingerprint AS "Fingerprint"
-                FROM public.payments WHERE client_id=@clientId AND quantity IS NOT NULL AND unit_price IS NOT NULL
+                FROM public.payments WHERE client_id=@clientId AND NOT is_deleted AND quantity IS NOT NULL AND unit_price IS NOT NULL
                 """).WithParameter("clientId", command.ClientId.Value).GetAllAsync<PaymentRow>(cancellationToken);
         payments.EnsureCapacity(paymentRows.Count);
         foreach (var row in paymentRows)
@@ -126,6 +128,16 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
             .WithParameter("amount", payment.Amount.Amount).WithParameter("paidAt", payment.PaidAt)
             .WithParameter("recordedAt", now).WithParameter("comment", protectedComment)
             .WithParameter("fingerprint", protectedFingerprint).ExecuteAsync(cancellationToken);
+        await transaction.Query("""
+            INSERT INTO public.payment_create_receipts(payment_id,client_id,author_staff_id,service_id,quantity,
+                unit_price,amount,paid_at,protected_comment,protected_request_fingerprint)
+            VALUES (@id,@clientId,@authorId,@serviceId,@quantity,@unitPrice,@amount,@paidAt,@comment,@fingerprint)
+            """).WithParameter("id", payment.Id.Value).WithParameter("clientId", payment.ClientId.Value)
+            .WithParameter("authorId", command.AuthorId.Value).WithParameter("serviceId", terms.ServiceId.Value)
+            .WithParameter("quantity", terms.Quantity).WithParameter("unitPrice", terms.UnitPrice.Amount)
+            .WithParameter("amount", payment.Amount.Amount).WithParameter("paidAt", payment.PaidAt)
+            .WithParameter("comment", protectedComment).WithParameter("fingerprint", protectedFingerprint)
+            .ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return payment;
     }

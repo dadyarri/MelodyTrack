@@ -36,6 +36,7 @@ public sealed class PaymentHistoryRequest
 public sealed record PaymentHistoryEntryResponse(Guid Id, Guid ClientId, string ClientName, Guid ServiceId,
     string ServiceName, int? Quantity, decimal? UnitPrice, decimal Amount, DateTimeOffset PaidAt, string? Comment)
 {
+    public int Version { get; init; }
     /// <summary>Returns a value-safe diagnostic label.</summary>
     public override string ToString() => nameof(PaymentHistoryEntryResponse);
 }
@@ -88,7 +89,7 @@ public static class FinanceReadEndpoints
             sort, request.Page ?? 1, request.PageSize ?? 10), current.Actor, cancellationToken);
         return result.ToHttpResult(value => TypedResults.Ok(new PaymentHistoryPageResponse(value.Items.Select(x =>
             new PaymentHistoryEntryResponse(x.Id, x.ClientId, x.ClientName, x.ServiceId, x.ServiceName, x.Quantity,
-                x.UnitPrice, x.Amount, x.PaidAt, x.Comment)).ToArray(), value.Page, value.PageSize, value.TotalCount, value.TotalPages)),
+                x.UnitPrice, x.Amount, x.PaidAt, x.Comment) { Version = x.Version }).ToArray(), value.Page, value.PageSize, value.TotalCount, value.TotalPages)),
             issue => new ApiIssue(issue.Error.Code, "Проверьте параметры истории платежей.", issue.Field));
     }
 

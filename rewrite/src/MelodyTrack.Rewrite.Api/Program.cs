@@ -50,6 +50,8 @@ builder.Services.AddSingleton<IExpenseStore, ExpenseStore>();
 builder.Services.AddSingleton<ExpenseService>();
 builder.Services.AddSingleton<IPaymentCreationStore, PaymentCreationStore>();
 builder.Services.AddSingleton<PaymentCreationService>();
+builder.Services.AddSingleton<IPaymentMaintenanceStore, PaymentMaintenanceStore>();
+builder.Services.AddSingleton<PaymentMaintenanceService>();
 builder.Services.AddSingleton<IClientPaymentsReadStore, ClientPaymentsReadStore>();
 builder.Services.AddSingleton<ClientPaymentsReadService>();
 builder.Services.AddSingleton<IFinanceReadStore, FinanceReadStore>();

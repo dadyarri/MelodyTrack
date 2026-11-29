@@ -66,6 +66,7 @@ public enum PaymentSortDirection
 public sealed record PaymentHistoryEntry(Guid Id, Guid ClientId, string ClientName, Guid ServiceId, string ServiceName,
     int? Quantity, decimal? UnitPrice, decimal Amount, DateTimeOffset PaidAt, string? Comment)
 {
+    public int Version { get; init; }
     /// <summary>Returns a value-safe diagnostic label.</summary>
     public override string ToString() => nameof(PaymentHistoryEntry);
 }

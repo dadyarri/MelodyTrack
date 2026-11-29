@@ -324,10 +324,10 @@ public sealed class PaymentImportTests(PostgreSqlFixture fixture) : IClassFixtur
             CREATE TABLE public.import_id_map(source_table text NOT NULL CHECK (source_table IN ('ClientSources','Clients','ClientContacts','ExpenseCategories','Services','ServicePriceHistory','Payments')), source_id bytea NOT NULL, part text NOT NULL, target_id uuid PRIMARY KEY, UNIQUE(source_table,source_id,part));
             CREATE TABLE public.clients(id uuid PRIMARY KEY);
             CREATE TABLE public.services(id uuid PRIMARY KEY);
-            CREATE TYPE public.staff_access_role AS ENUM ('superuser','administrator','teacher');
-            CREATE TABLE public.staff_access_state(staff_id uuid PRIMARY KEY, role public.staff_access_role NOT NULL, is_blocked boolean NOT NULL DEFAULT false, is_archived boolean NOT NULL DEFAULT false);
             """);
-        foreach (var migration in new[] { "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql" })
+        foreach (var migration in new[] { "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0029_CreatePayments.sql",
+                     "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
+                     "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql" })
             await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
         await action(source, target);
     }

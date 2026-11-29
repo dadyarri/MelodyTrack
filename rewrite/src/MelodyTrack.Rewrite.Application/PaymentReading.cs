@@ -73,9 +73,16 @@ public sealed record PaymentOption(Guid Id, string Name, decimal UnitPrice)
 /// <param name="Services">Services with known positive prices for the quote time.</param>
 public sealed record PaymentOptions(DateTimeOffset PaidAt, IReadOnlyList<PaymentOption> Services)
 {
+    /// <summary>Known service tariff periods for offline quoting.</summary>
+    public IReadOnlyList<PaymentServicePrice> PriceHistory { get; init; } = [];
     /// <summary>Returns a value-safe diagnostic label.</summary>
     public override string ToString() => nameof(PaymentOptions);
 }
+
+/// <summary>A service tariff period available for offline payment quoting.</summary>
+/// <param name="ServiceId">Service ID.</param><param name="ServiceName">Current service name.</param>
+/// <param name="EffectiveFrom">Inclusive UTC start.</param><param name="Amount">Price until the next period.</param>
+public sealed record PaymentServicePrice(Guid ServiceId, string ServiceName, DateTimeOffset EffectiveFrom, decimal Amount);
 
 /// <summary>Persistence contract for reading client payment history and quote options.</summary>
 public interface IClientPaymentsReadStore

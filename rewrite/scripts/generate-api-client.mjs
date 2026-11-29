@@ -40,6 +40,8 @@ run([
   "--include-path", "/api/clients/{clientId}/**",
   "--include-path", "/api/payments",
   "--include-path", "/api/payments/options",
+  "--include-path", "/api/payments/{paymentId}/**",
+  "--include-path", "/api/payments/{paymentId}",
   "--include-path", "/api/catalogues/**",
   "--include-path", "/api/changes/events",
 ]);

@@ -8,10 +8,35 @@ namespace MelodyTrack.Rewrite.Domain.Tests;
 
 public sealed class PaymentTests
 {
+    [Fact]
+    public void Correct_MetadataOnly_PreservesUnknownFinancialTerms()
+    {
+        var terms = Ok(PaymentCorrectionRules.ResolveTerms(TestData.ServiceId, null, null, 742.35m, Now,
+            TestData.ServiceId, null, Now, null, null));
+
+        Assert.Equal(new PaymentFinancialTerms(null, null, 742.35m), terms);
+    }
+
+    [Fact]
+    public void Correct_ChangedDate_RepricesUsingSelectedDateTariff()
+    {
+        var terms = Ok(PaymentCorrectionRules.ResolveTerms(TestData.ServiceId, 2, 900m, 1800m, Utc(1, 0),
+            TestData.ServiceId, 3, Utc(2, 0), 1250m, 1250m));
+
+        Assert.Equal(new PaymentFinancialTerms(3, 1250m, 3750m), terms);
+    }
+
+    [Fact]
+    public void Correct_RepricingOverflow_ReturnsValidationError()
+    {
+        AssertError(new ModelError.InvalidValue(), PaymentCorrectionRules.ResolveTerms(TestData.ServiceId, 1,
+            1m, 1m, Utc(1, 0), TestData.ServiceId, int.MaxValue, Utc(2, 0), decimal.MaxValue, decimal.MaxValue));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Edit_PaymentHasHistoricalUse_RejectsChangingFact(bool reversed)
+    public void Edit_PaymentHasHistoricalUse_DoesNotBlockCorrection(bool reversed)
     {
         var service = MakeService();
         var payment = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, service, 2, Utc(1, 0), null, null, [], []));
@@ -22,8 +47,8 @@ public sealed class PaymentTests
         var result = payment.Edit(service, 3, Utc(1, 0), Utc(6, 0), "Исправление", null, [payment],
             [reversed ? settlement.Reverse() : settlement], Super);
 
-        AssertError(new ModelError.InvalidState(), result);
-        Assert.Contains(result.Error.Issues, issue => issue.Field == "usedPayment");
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, result.Value.After.Conditions!.Quantity);
         Assert.Equal(2, payment.Conditions!.Quantity);
     }
 

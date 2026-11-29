@@ -30,6 +30,7 @@ public sealed record Payment
 
 public sealed record PaymentDebtCoverage(SettlementId SettlementId, Money Amount);
 public sealed record PaymentConditions(ServiceId ServiceId, int Quantity, Money UnitPrice, DiscountActivationId? DiscountId, Discount? Discount);
+public sealed record PaymentFinancialTerms(int? Quantity, decimal? UnitPrice, decimal Amount);
 public sealed record ServiceBalance(ServiceId ServiceId, decimal Amount, int RemainingLessons, int DiscountedLessons);
 
 public sealed record Refund

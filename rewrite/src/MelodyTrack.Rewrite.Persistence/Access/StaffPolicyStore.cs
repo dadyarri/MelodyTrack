@@ -23,7 +23,7 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
     internal static async Task<UnitResult<ErrorList>> AuthorizeWriteAsync(DatabaseTransaction transaction,
         StaffId staffId, StaffPermission permission, IReadOnlyList<DateTimeOffset> recordDates, CancellationToken cancellationToken,
         string? correctionComment = null, PermissionDataScope? requiredDataScope = null,
-        PermissionTimeScope? requiredTimeScope = null)
+        PermissionTimeScope? requiredTimeScope = null, bool requireCorrectionComment = true)
     {
         var identity = await transaction.Query("""
             SELECT role::text AS "Role", is_blocked AS "Blocked", is_archived AS "Archived", clock_timestamp() AS "CurrentAt"
@@ -62,8 +62,11 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
         var actor = new Actor.Staff(staffId, role, StaffPermissions.Resolve(role, rolePolicy.ToImmutable(), personal.ToImmutable()));
         var now = new DateTimeOffset(identity.CurrentAt, TimeSpan.Zero);
         var recordDateRestricted = permission is StaffPermission.ExpensesRecord or StaffPermission.ExpensesCorrect
-            or StaffPermission.ExpensesDelete or StaffPermission.PaymentRecord;
+            or StaffPermission.ExpensesDelete or StaffPermission.PaymentRecord or StaffPermission.PaymentCorrect;
         if (role == StaffRole.Administrator && permission is (StaffPermission.ExpensesCorrect or StaffPermission.ExpensesDelete)
+            && string.IsNullOrWhiteSpace(correctionComment))
+            return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
+        if (requireCorrectionComment && role == StaffRole.Administrator && permission == StaffPermission.PaymentCorrect
             && string.IsNullOrWhiteSpace(correctionComment))
             return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
         return recordDates.Count > 0 && recordDates.All(date => actor.HasPermission(permission, recordAt: date, now: now)
@@ -151,6 +154,8 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
             : transaction.Query("SELECT allowed AS \"Allowed\", data_scope::text AS \"Data\", time_scope::text AS \"Time\" FROM public.role_permission_policy WHERE role=CAST(@role AS public.staff_access_role) AND permission=CAST(@permission AS public.staff_permission) FOR UPDATE").WithParameter("role", Label(targetRole!.Value));
         var before = await beforeQuery.WithParameter("permission", Label(permission)).GetSingleOrDefaultAsync<GrantRow>(cancellationToken);
         if (targetRole is not null && before is null) return Fail(new ModelError.InvalidState(), "rolePolicy");
+        if (targetRole is not null && permission == StaffPermission.PaymentDelete && grant?.Allowed == true)
+            return Fail(new ModelError.Forbidden(), "permission");
 
         var inserted = await transaction.Query("""
             INSERT INTO public.staff_policy_commands(command_id, author_staff_id, target_staff_id, target_role, permission,

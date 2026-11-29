@@ -84,6 +84,44 @@ public static class PaymentRules
         !model.DebtCoverage.IsEmpty || history.Any(item => item.Source is SettlementSource.Prepaid source && source.Id == model.Id);
 }
 
+/// <summary>Resolves the financial terms to keep or recalculate when correcting a payment.</summary>
+public static class PaymentCorrectionRules
+{
+    public static bool RequiresRepricing(ServiceId currentServiceId, int? currentQuantity, DateTimeOffset currentPaidAt,
+        ServiceId selectedServiceId, int? selectedQuantity, DateTimeOffset selectedPaidAt) =>
+        currentServiceId != selectedServiceId || currentQuantity != selectedQuantity
+        || currentPaidAt.ToUniversalTime() != selectedPaidAt.ToUniversalTime();
+
+    public static Result<PaymentFinancialTerms, ErrorList> ResolveTerms(ServiceId currentServiceId, int? currentQuantity,
+        decimal? currentUnitPrice, decimal currentAmount, DateTimeOffset currentPaidAt, ServiceId selectedServiceId,
+        int? selectedQuantity, DateTimeOffset selectedPaidAt, decimal? tariff, decimal? expectedUnitPrice)
+    {
+        if (!RequiresRepricing(currentServiceId, currentQuantity, currentPaidAt, selectedServiceId, selectedQuantity, selectedPaidAt))
+            return new PaymentFinancialTerms(currentQuantity, currentUnitPrice, currentAmount);
+        if (selectedQuantity is not { } quantity || quantity <= 0)
+            return ErrorList.Single(new ModelError.InvalidValue(), "quantity");
+        if (tariff is not { } unitPrice)
+            return ErrorList.Single(new FinanceError.MissingPrice(), "paidAt");
+        if (expectedUnitPrice is not { } expectedPrice)
+            return ErrorList.Single(new ModelError.InvalidValue(), "expectedUnitPrice");
+        if (unitPrice != expectedPrice)
+            return ErrorList.Single(new FinanceError.PriceChanged(), "expectedUnitPrice");
+        var price = Money.Create(unitPrice);
+        if (price.IsFailure) return price.Error;
+        try
+        {
+            var amount = Money.Create(unitPrice * quantity);
+            return amount.IsFailure
+                ? amount.Error
+                : new PaymentFinancialTerms(quantity, price.Value.Amount, amount.Value.Amount);
+        }
+        catch (OverflowException)
+        {
+            return ErrorList.Single(new ModelError.InvalidValue(), "quantity");
+        }
+    }
+}
+
 public static class RefundRules
 {
     public static Result<Refund, ErrorList> Create(RefundId id, ClientId clientId, Money amount, DateTimeOffset refundedAt, string? comment)

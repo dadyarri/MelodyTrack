@@ -94,7 +94,7 @@ public static class PaymentImport
                 else
                     await Execute(target, transaction, """
                         UPDATE public.payments SET quantity=$2,unit_price=$3
-                        WHERE id=$1 AND quantity IS NULL AND unit_price IS NULL
+                        WHERE id=$1 AND NOT is_deleted AND quantity IS NULL AND unit_price IS NULL
                             AND protected_request_fingerprint IS NULL
                         """, cancellationToken, idMap.Id, quantity.Value, unitPrice);
             }
@@ -140,14 +140,15 @@ public static class PaymentImport
         PersonalDataProtector protector, CancellationToken token)
     {
         await using var command = Command(connection, transaction,
-            "SELECT client_id,service_id,quantity,unit_price,author_staff_id,recorded_at,amount,paid_at,protected_comment,protected_request_fingerprint FROM public.payments WHERE id=$1 FOR UPDATE", id);
+            "SELECT client_id,service_id,quantity,unit_price,author_staff_id,recorded_at,amount,paid_at,protected_comment,protected_request_fingerprint,is_deleted FROM public.payments WHERE id=$1 FOR UPDATE", id);
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token) || reader.GetGuid(0) != clientId
             || reader.GetGuid(1) != serviceId
             || !(reader.IsDBNull(2) && reader.IsDBNull(3)
                 || !reader.IsDBNull(2) && !reader.IsDBNull(3) && reader.GetInt32(2) == quantity && reader.GetDecimal(3) == unitPrice)
             || reader.IsDBNull(4) || reader.IsDBNull(5)
-            || reader.GetDecimal(6) != amount || reader.GetFieldValue<DateTimeOffset>(7) != paidAt || !reader.IsDBNull(9)) return false;
+            || reader.GetDecimal(6) != amount || reader.GetFieldValue<DateTimeOffset>(7) != paidAt || !reader.IsDBNull(9)
+            || reader.GetBoolean(10)) return false;
         try { return protector.Unprotect(reader.GetString(8), CommentContext(id)) == description; }
         catch (System.Security.Cryptography.CryptographicException) { return false; }
     }

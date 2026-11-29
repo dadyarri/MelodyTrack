@@ -131,7 +131,8 @@ public sealed class ImportCommandTests(PostgreSqlFixture fixture) : IClassFixtur
             "0023_CreateServicesCatalogue.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
             "0026_AddServiceCatalogueCommands.sql", "0027_EnableServiceImport.sql", "0029_CreatePayments.sql",
             "0030_EnablePaymentImport.sql", "0032_TrackConsultationImportResolution.sql", "0033_UnifyPayments.sql",
-            "0034_UnifyContactKindImportMappings.sql", "0035_ClearOrphanPaymentImportMappings.sql"
+            "0034_UnifyContactKindImportMappings.sql", "0035_ClearOrphanPaymentImportMappings.sql",
+            "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
         })
             await Execute(target, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token));
         await Execute(target, "INSERT INTO public.staff_access_state(staff_id,role) VALUES ('11111111-1111-4111-8111-111111111111','superuser')");

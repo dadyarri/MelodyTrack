@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createPaymentHistoryPageResponseFromDiscriminatorValue, type PaymentHistoryPageResponse } from '../../models/index.js';
 // @ts-ignore
+import { type WithPaymentItemRequestBuilder, WithPaymentItemRequestBuilderNavigationMetadata, WithPaymentItemRequestBuilderRequestsMetadata } from './item/index.js';
+// @ts-ignore
 import { OptionsRequestBuilderRequestsMetadata, type OptionsRequestBuilder } from './options/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
@@ -16,6 +18,12 @@ export interface PaymentsRequestBuilder extends BaseRequestBuilder<PaymentsReque
      * The optionsPath property
      */
     get optionsPath(): OptionsRequestBuilder;
+    /**
+     * Gets an item from the ApiSdk.api.payments.item collection
+     * @param paymentId Unique identifier of the item
+     * @returns {WithPaymentItemRequestBuilder}
+     */
+     byPaymentId(paymentId: Guid) : WithPaymentItemRequestBuilder;
     /**
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
      * @returns {Promise<PaymentHistoryPageResponse>}
@@ -45,6 +53,11 @@ export const PaymentsRequestBuilderUriTemplate = "{+baseurl}/api/payments{?clien
  * Metadata for all the navigation properties in the request builder.
  */
 export const PaymentsRequestBuilderNavigationMetadata: Record<Exclude<keyof PaymentsRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    byPaymentId: {
+        requestsMetadata: WithPaymentItemRequestBuilderRequestsMetadata,
+        navigationMetadata: WithPaymentItemRequestBuilderNavigationMetadata,
+        pathParametersMappings: ["paymentId"],
+    },
     optionsPath: {
         requestsMetadata: OptionsRequestBuilderRequestsMetadata,
     },

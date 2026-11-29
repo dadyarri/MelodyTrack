@@ -23,7 +23,7 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         var from = query.From is { } f ? SchoolTime.At(f, TimeOnly.MinValue).Value : (DateTimeOffset?)null;
         var until = query.To is { } t && t != DateOnly.MaxValue
             ? SchoolTime.At(t.AddDays(1), TimeOnly.MinValue).Value : (DateTimeOffset?)null;
-        var where = "WHERE (@clientId IS NULL OR p.client_id=@clientId) AND (@serviceId IS NULL OR p.service_id=@serviceId) " +
+        var where = "WHERE NOT p.is_deleted AND (@clientId IS NULL OR p.client_id=@clientId) AND (@serviceId IS NULL OR p.service_id=@serviceId) " +
                     "AND (@from IS NULL OR p.paid_at>=@from) AND (@until IS NULL OR p.paid_at<@until) " +
                     "AND (@q IS NULL OR concat_ws(' ', c.last_name, c.first_name, c.middle_name) ILIKE @pattern)";
         var parameters = new Dictionary<string, object?>
@@ -38,7 +38,7 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         var offset = ((long)query.Page - 1) * query.PageSize;
         parameters["pageSize"] = query.PageSize; parameters["offset"] = offset;
         var rows = await Bind(transaction.Query($"""
-            SELECT p.id AS "Id", p.client_id AS "ClientId",
+            SELECT p.id AS "Id", p.version AS "Version", p.client_id AS "ClientId",
                 concat_ws(' ', c.last_name, c.first_name, c.middle_name) AS "ClientName", p.service_id AS "ServiceId",
                 s.name AS "ServiceName", p.quantity AS "Quantity", p.unit_price AS "UnitPrice", p.amount AS "Amount",
                 p.paid_at AS "PaidAt", p.protected_comment AS "ProtectedComment"
@@ -50,8 +50,10 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         {
             cancellationToken.ThrowIfCancellationRequested();
             var comment = protection.Unprotect(row.ProtectedComment, $"payments/{row.Id:N}/comment");
-            items.Add(new(row.Id, row.ClientId, row.ClientName, row.ServiceId, row.ServiceName, row.Quantity, row.UnitPrice,
-                row.Amount, new DateTimeOffset(DateTime.SpecifyKind(row.PaidAt, DateTimeKind.Utc), TimeSpan.Zero), comment));
+            items.Add(new PaymentHistoryEntry(row.Id, row.ClientId, row.ClientName, row.ServiceId, row.ServiceName,
+                row.Quantity, row.UnitPrice, row.Amount,
+                new DateTimeOffset(DateTime.SpecifyKind(row.PaidAt, DateTimeKind.Utc), TimeSpan.Zero), comment)
+                { Version = row.Version });
         }
         await transaction.CommitAsync(cancellationToken);
         return new PaymentHistoryPage(items, query.Page, query.PageSize, total,
@@ -69,7 +71,7 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         if (auth.IsFailure) return auth.Error;
         var services = await transaction.Query("""
             SELECT DISTINCT s.id AS "Id", s.name AS "Name" FROM public.services s
-            JOIN public.payments p ON p.service_id=s.id ORDER BY s.name, s.id
+            JOIN public.payments p ON p.service_id=s.id AND NOT p.is_deleted ORDER BY s.name, s.id
             """).GetAllAsync<PaymentHistoryServiceOption>(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PaymentHistoryOptions(services);
@@ -104,6 +106,6 @@ public sealed class FinanceReadStore(Database database, PersonalDataProtector pr
         }
         return query;
     }
-    private sealed record PaymentRow(Guid Id, Guid ClientId, string ClientName, Guid ServiceId, string ServiceName,
+    private sealed record PaymentRow(Guid Id, int Version, Guid ClientId, string ClientName, Guid ServiceId, string ServiceName,
         int? Quantity, decimal? UnitPrice, decimal Amount, DateTime PaidAt, string? ProtectedComment);
 }

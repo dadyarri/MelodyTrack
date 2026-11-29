@@ -68,6 +68,11 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         builder.Services.AddSingleton<ClientCardsService>();
         builder.Services.AddSingleton<IExpenseStore>(expenses ?? new ExpenseState());
         builder.Services.AddSingleton<ExpenseService>();
+        if (payments is not null || paymentReader is not null)
+        {
+            builder.Services.AddSingleton<IPaymentMaintenanceStore, UnavailablePaymentMaintenanceStore>();
+            builder.Services.AddSingleton<PaymentMaintenanceService>();
+        }
         if (payments is not null)
         {
             builder.Services.AddSingleton(payments);
@@ -373,6 +378,30 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
             Current = change.After;
             Last = change;
             return Task.FromResult(Result.Success<ExpenseChange, ErrorList>(change));
+        }
+    }
+
+    private sealed class UnavailablePaymentMaintenanceStore : IPaymentMaintenanceStore
+    {
+        public Task<Result<PaymentEditOptions, ErrorList>> ReadEditOptionsAsync(Guid paymentId, StaffId staffId,
+            string? clientQuery, Guid? serviceId, DateTimeOffset? paidAt, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<PaymentEditOptions, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
+        }
+
+        public Task<Result<PaymentMutationReceipt, ErrorList>> CorrectAsync(Guid paymentId, Guid commandId,
+            int expectedVersion, PaymentCorrection correction, StaffId staffId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<PaymentMutationReceipt, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
+        }
+
+        public Task<Result<PaymentMutationReceipt, ErrorList>> DeleteAsync(Guid paymentId, Guid commandId,
+            int expectedVersion, StaffId staffId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Failure<PaymentMutationReceipt, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
         }
     }
 
