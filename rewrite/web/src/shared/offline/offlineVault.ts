@@ -156,6 +156,16 @@ function isRecordKind(kind: unknown): kind is OfflineRecordKind {
   return kind === "cache" || kind === "applied" || kind === "pending" || kind === "conflict";
 }
 
+// Client editing restrictions do not revoke independent payment work.
+function survivesClientWriteRevocation(record: { id?: unknown; kind?: unknown }): boolean {
+  return (
+    typeof record.id === "string" &&
+    ((record.id.startsWith("server-cache:") && record.kind === "cache") ||
+      record.id.startsWith("payment-offline:") ||
+      record.id.startsWith("payment-work:"))
+  );
+}
+
 function isRecordEnvelope(value: unknown, ownerKey: string, id: string): value is RecordEnvelope {
   if (!value || typeof value !== "object") return false;
   const record = value as Partial<RecordEnvelope>;
@@ -525,7 +535,7 @@ class OfflineVaultImpl implements OfflineVault {
             }
             if (
               accessMarkerState(accessRequest.result, this.ownerKey).workBlocked &&
-              !(record.id.startsWith("server-cache:") && record.kind === "cache")
+              !survivesClientWriteRevocation(record)
             ) {
               complete("blocked");
               return;
@@ -780,14 +790,7 @@ export async function setOfflineClientWriteAccess(
               const entry = cursor.result;
               if (!entry) return;
               const record = entry.value as Partial<RecordEnvelope>;
-              if (
-                !(
-                  typeof record.id === "string" &&
-                  record.id.startsWith("server-cache:") &&
-                  record.kind === "cache"
-                )
-              )
-                records.delete(entry.primaryKey);
+              if (!survivesClientWriteRevocation(record)) records.delete(entry.primaryKey);
               entry.continue();
             };
           }

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { EmployeeTrainingProvider } from "@/features/employee-training";
+import { PaymentOfflineProvider } from "@/features/payment-offline/model/PaymentOfflineProvider";
 import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/live-data";
 import type { Appearance } from "@/shared/lib/appearance";
 import { LoadingState } from "@/shared/ui/loading";
@@ -48,56 +49,58 @@ export default function AuthenticatedApplication(props: {
     };
   }, [status, request, synchronizeIdentity]);
   return (
-    <CatalogueOfflineProvider key={props.staffId}>
-      <EmployeeTrainingProvider
-        key={props.staffId}
-        staffId={props.staffId}
-        canUseClientDirectory={
-          staff?.permissions.some(
-            (permission) => permission.permission === "clientsRead" && permission.allowed,
-          ) === true
-        }
-        canUsePayments={
-          staff?.permissions.some(
-            (permission) =>
-              permission.permission === "financeRead" &&
-              permission.allowed &&
-              permission.dataScope === "available" &&
-              permission.timeScope === "any",
-          ) === true
-        }
-        canManageCatalogues={staff?.role === "superuser"}
-      >
-        <Suspense
-          fallback={
-            <div className={styles.loading}>
-              <LoadingState />
-            </div>
+    <PaymentOfflineProvider key={`${props.staffId}:payments`}>
+      <CatalogueOfflineProvider key={props.staffId}>
+        <EmployeeTrainingProvider
+          key={props.staffId}
+          staffId={props.staffId}
+          canUseClientDirectory={
+            staff?.permissions.some(
+              (permission) => permission.permission === "clientsRead" && permission.allowed,
+            ) === true
           }
+          canUsePayments={
+            staff?.permissions.some(
+              (permission) =>
+                permission.allowed &&
+                permission.dataScope === "available" &&
+                (permission.permission === "paymentRecord" ||
+                  (permission.permission === "financeRead" && permission.timeScope === "any")),
+            ) === true
+          }
+          canManageCatalogues={staff?.role === "superuser"}
         >
-          <Routes>
-            <Route
-              element={
-                <AppShell
-                  appearance={props.appearance}
-                  onToggleAppearance={props.onToggleAppearance}
-                />
-              }
-            >
-              <Route path="/workspace" element={<WorkspacePage />} />
-              <Route path="/clients" element={<ClientsPage />} />
-              <Route path="/payments" element={<PaymentsPage />} />
-              <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
-              <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
-              <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
-              <Route path="/catalogues/services" element={<ServicesPage />} />
-              <Route path="/catalogues/users" element={<UsersPage />} />
-              <Route path="/learning" element={<Navigate to="/workspace" replace />} />
-              <Route path="*" element={<Navigate to="/workspace" replace />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </EmployeeTrainingProvider>
-    </CatalogueOfflineProvider>
+          <Suspense
+            fallback={
+              <div className={styles.loading}>
+                <LoadingState />
+              </div>
+            }
+          >
+            <Routes>
+              <Route
+                element={
+                  <AppShell
+                    appearance={props.appearance}
+                    onToggleAppearance={props.onToggleAppearance}
+                  />
+                }
+              >
+                <Route path="/workspace" element={<WorkspacePage />} />
+                <Route path="/clients" element={<ClientsPage />} />
+                <Route path="/payments" element={<PaymentsPage />} />
+                <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
+                <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
+                <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
+                <Route path="/catalogues/services" element={<ServicesPage />} />
+                <Route path="/catalogues/users" element={<UsersPage />} />
+                <Route path="/learning" element={<Navigate to="/workspace" replace />} />
+                <Route path="*" element={<Navigate to="/workspace" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </EmployeeTrainingProvider>
+      </CatalogueOfflineProvider>
+    </PaymentOfflineProvider>
   );
 }

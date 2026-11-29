@@ -14,9 +14,6 @@ import { useStaffSession } from "@/entities/session";
 import {
   type ClientPaymentPage,
   ClientPaymentsPanel,
-  createClientPayment,
-  getClientFinancialHistory,
-  getClientPaymentOptions,
   type NewPaymentCommand,
   type PaymentOptions,
 } from "@/features/client-payments";
@@ -34,6 +31,7 @@ import {
   updateClientNotes,
 } from "@/features/edit-client";
 import { useEmployeeTraining } from "@/features/employee-training";
+import { usePaymentOffline } from "@/features/payment-offline";
 import { ApiError, isAbortError, subscribeDataChanges, toApiError } from "@/shared/api";
 import { readContactIcon } from "@/shared/lib/contact-icons";
 import { contactHref } from "@/shared/lib/contact-links";
@@ -215,7 +213,17 @@ export function ClientsPage() {
 }
 
 function ClientDirectory() {
-  const { request, staff, status: sessionStatus } = useStaffSession();
+  const { request, staff } = useStaffSession();
+  const paymentsOffline = usePaymentOffline();
+  const paymentRevisionRef = useRef(paymentsOffline.revision);
+  paymentRevisionRef.current = paymentsOffline.revision;
+  const {
+    readClientHistory,
+    readCreateOptions,
+    projectClientHistory,
+    enqueueCreate,
+    hasPendingClientCommands,
+  } = paymentsOffline;
   const offlineStorage = useOfflineStorage();
   const {
     directory: loadDirectory,
@@ -249,7 +257,6 @@ function ClientDirectory() {
   const [paymentOptions, setPaymentOptions] = useState<PaymentOptions | null>(null);
   const [paymentOptionsLoading, setPaymentOptionsLoading] = useState(false);
   const [paymentReload, setPaymentReload] = useState(() => new AbortController());
-  const [browserOnline, setBrowserOnline] = useState(navigator.onLine);
   const [paymentPending, setPaymentPending] = useState(false);
   const paymentPendingRef = useRef(false);
   const navigationBlocker = useBlocker(paymentPending);
@@ -341,18 +348,6 @@ function ClientDirectory() {
     permissionAllowed(staff, "clientNotesWrite", "available", ["any", "today", "currentMonth"]);
   canReadNotesRef.current = canReadNotes;
   const canReadPayments = permissionAllowed(staff, "financeRead", "available", ["any"]);
-  useEffect(() => {
-    const online = () => setBrowserOnline(true);
-    const offline = () => {
-      setBrowserOnline(false);
-    };
-    window.addEventListener("online", online);
-    window.addEventListener("offline", offline);
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("offline", offline);
-    };
-  }, []);
   const paymentRecordGrant = staff?.permissions.find(
     (entry) => entry.permission === "paymentRecord",
   );
@@ -499,16 +494,19 @@ function ClientDirectory() {
       return;
     }
     const controller = new AbortController();
+    const revision = paymentsOffline.revision;
     const signal = AbortSignal.any([controller.signal, reload.signal, paymentReload.signal]);
     setPaymentPage(null);
     setPaymentLoading(true);
     setPaymentError(null);
-    void request(
-      (api, requestSignal) => getClientFinancialHistory(api, requestSignal, clientId, 3),
-      signal,
-    )
+    void readClientHistory(clientId, 3, signal)
       .then((page) => {
-        if (!signal.aborted && selectedIdRef.current === clientId) setPaymentPage(page);
+        if (
+          !signal.aborted &&
+          selectedIdRef.current === clientId &&
+          paymentRevisionRef.current === revision
+        )
+          setPaymentPage(page);
       })
       .catch((failure: unknown) => {
         if (signal.aborted || isAbortError(failure)) return;
@@ -519,7 +517,14 @@ function ClientDirectory() {
         if (!signal.aborted) setPaymentLoading(false);
       });
     return () => controller.abort();
-  }, [selected?.id, canReadPayments, paymentReload, request, reload]);
+  }, [
+    selected?.id,
+    canReadPayments,
+    paymentReload,
+    readClientHistory,
+    reload,
+    paymentsOffline.revision,
+  ]);
 
   useEffect(() => () => paymentOptionsRequest.current?.abort(), []);
 
@@ -1140,13 +1145,13 @@ function ClientDirectory() {
         title: "Баланс",
         render: (client) => {
           if (!canReadPayments) return <UnknownValue label="Нет доступа к финансовым данным" />;
-          if (!browserOnline || sessionStatus !== "authenticated") {
+          if (hasPendingClientCommands(client.id)) {
             return (
-              <PaperTooltip title="Баланс недоступен без подключения к серверу.">
+              <PaperTooltip title="Баланс ожидает синхронизации платежей.">
                 <button
                   type="button"
                   className={styles.balanceBadge}
-                  aria-label="Баланс недоступен без подключения"
+                  aria-label="Баланс ожидает синхронизации"
                   onClick={(event) => event.stopPropagation()}
                 >
                   —
@@ -1252,10 +1257,7 @@ function ClientDirectory() {
     setPaymentOptionsLoading(true);
     setPaymentError(null);
     try {
-      const result = await request(
-        (api, signal) => getClientPaymentOptions(api, signal, selected.id, paidAt),
-        controller.signal,
-      );
+      const result = await readCreateOptions(selected.id, paidAt, controller.signal);
       if (!controller.signal.aborted && selectedIdRef.current === selected.id)
         setPaymentOptions(result);
     } catch (failure) {
@@ -1272,10 +1274,21 @@ function ClientDirectory() {
   }
 
   async function saveClientPayment(command: NewPaymentCommand) {
-    await request(
-      (api, signal) => createClientPayment(api, signal, command),
-      operationScope.current.signal,
-    );
+    const service = paymentOptions?.services.find((entry) => entry.id === command.serviceId);
+    if (!selected || !service) throw new Error("Обновите параметры платежа перед сохранением.");
+    await enqueueCreate(command, {
+      id: command.commandId,
+      version: 1,
+      clientId: command.clientId,
+      clientName: clientName(selected),
+      serviceId: service.id,
+      serviceName: service.name,
+      quantity: command.quantity,
+      unitPrice: command.expectedUnitPrice,
+      amount: (Math.round(command.expectedUnitPrice * 100) * command.quantity) / 100,
+      paidAt: command.paidAt,
+      comment: command.comment,
+    });
     setPaymentReload((current) => {
       current.abort();
       return new AbortController();
@@ -1537,9 +1550,10 @@ function ClientDirectory() {
                     adminTodayOnly={adminPaymentDateOnly}
                     options={paymentOptions}
                     optionsLoading={paymentOptionsLoading}
-                    page={paymentPage}
+                    page={projectClientHistory(paymentPage, selectedCard.id)}
                     loading={canReadPayments && paymentLoading}
                     error={paymentError}
+                    syncPending={hasPendingClientCommands(selectedCard.id)}
                     onLoadOptions={(paidAt) => void loadPaymentOptions(paidAt)}
                     onReload={reloadPayments}
                     onCreate={saveClientPayment}

@@ -4,24 +4,20 @@
   align-items: end;
   gap: 12px;
 }
-.filters label {
+.filters > label {
   display: grid;
   gap: 5px;
+  width: 240px;
+  max-width: 100%;
+  min-width: 0;
   color: var(--color-muted);
   font-size: 13px;
 }
-.filters input,
-.filters select {
-  min-height: 38px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  padding: 6px 10px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-}
 .table {
   min-width: 900px;
+}
+.filters > .periodFilter {
+  width: 340px;
 }
 .amount {
   font-variant-numeric: tabular-nums;
@@ -29,4 +25,51 @@
 }
 .muted {
   color: var(--color-muted);
+}
+.editorDrawer {
+  width: min(560px, 100vw);
+}
+.queue {
+  display: grid;
+  gap: 10px;
+}
+.queueItem {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.queueItem p {
+  margin: 0 0 8px;
+}
+.editorForm {
+  display: grid;
+  gap: 16px;
+}
+.editorForm > label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.editorForm > label :global(input),
+.editorForm > label :global(button) {
+  max-width: 100%;
+}
+.editorAmount {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--color-surface-raised, var(--color-surface));
+  color: var(--color-text);
+}
+.editorActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .editorActions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
 }

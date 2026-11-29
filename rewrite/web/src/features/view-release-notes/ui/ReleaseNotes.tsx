@@ -20,7 +20,7 @@ import { isAbortError, subscribeDataChanges, toApiError } from "@/shared/api";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
-import { PaperButton, PaperDialog, PaperPagination } from "@/shared/ui/paper";
+import { PaperButton, PaperDialog, PaperPagination, PaperTooltip } from "@/shared/ui/paper";
 import {
   readSeenVersion,
   releaseNotesSeenKey,
@@ -344,23 +344,26 @@ export function ReleaseVersion({
       ? "Версия…"
       : "Версия недоступна";
   return context.canViewHistory ? (
-    <button
-      type="button"
-      className={styles.version}
-      title={compact ? label : undefined}
-      disabled={!context.canOpen}
-      onClick={() => {
-        onOpen?.();
-        context.openHistory();
-      }}
-      aria-label={version ? `Список изменений версии ${version}` : "Список изменений"}
-    >
-      {compact ? <Icon name="history" /> : label}
-    </button>
+    <PaperTooltip title={compact && label} side="right">
+      <button
+        type="button"
+        className={styles.version}
+        disabled={!context.canOpen}
+        onClick={() => {
+          onOpen?.();
+          context.openHistory();
+        }}
+        aria-label={version ? `Список изменений версии ${version}` : "Список изменений"}
+      >
+        {compact ? <Icon name="history" /> : label}
+      </button>
+    </PaperTooltip>
   ) : compact ? (
-    <span className={styles.version} title={label} role="img" aria-label={label}>
-      <Icon name="history" />
-    </span>
+    <PaperTooltip title={label} side="right">
+      <span className={styles.version} role="img" aria-label={label}>
+        <Icon name="history" />
+      </span>
+    </PaperTooltip>
   ) : (
     <span className={styles.version}>{label}</span>
   );

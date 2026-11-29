@@ -10,6 +10,7 @@ import {
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import { getClientCard, readCard } from "@/features/edit-client";
+import { usePaymentOffline } from "@/features/payment-offline";
 import { toApiError } from "@/shared/api";
 import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
 
@@ -31,10 +32,19 @@ type ReadState = Omit<CacheRead<unknown>, "value">;
 export function useClientServerCache() {
   const { request, staff } = useStaffSession();
   const storage = useOfflineStorage();
+  const { getBalanceGeneration, confirmClientBalanceRefresh } = usePaymentOffline();
   const get = storage?.get;
   const put = storage?.put;
   const revoke = storage?.revokeClientAccess;
   const ready = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
+  const canReadFinance =
+    staff?.permissions.some(
+      (grant) =>
+        grant.permission === "financeRead" &&
+        grant.allowed &&
+        grant.dataScope === "available" &&
+        grant.timeScope === "any",
+    ) === true;
   const [states, setStates] = useState<Record<string, ReadState>>({});
   const versions = useRef(new Map<string, number>());
   const cached = useCallback(
@@ -44,6 +54,7 @@ export function useClientServerCache() {
       read: (value: unknown) => T,
       signal: AbortSignal,
       cacheValue?: (value: T) => unknown,
+      afterServer?: (value: T) => Promise<void>,
     ) => {
       const version = (versions.current.get(key) ?? 0) + 1;
       versions.current.set(key, version);
@@ -69,6 +80,7 @@ export function useClientServerCache() {
         throw error;
       }
       signal.throwIfAborted();
+      if (result.source === "server" && !result.cacheError) await afterServer?.(result.value);
       if (versions.current.get(key) === version) {
         const state = {
           source: result.source,
@@ -82,15 +94,27 @@ export function useClientServerCache() {
     [ready, get, put, revoke],
   );
   const directory = useCallback(
-    (query: DirectoryQuery, signal: AbortSignal) =>
-      cached(
+    (query: DirectoryQuery, signal: AbortSignal) => {
+      const balanceGeneration = getBalanceGeneration();
+      return cached(
         directoryCacheKey(query),
         () => request((api, token) => getClientDirectory(api, token, query), signal),
-        readDirectoryPage,
+        (value) => {
+          const page = readDirectoryPage(value);
+          return canReadFinance ? page : directoryPageWithoutBalances(page);
+        },
         signal,
-        directoryPageWithoutBalances,
-      ),
-    [cached, request],
+        (page) => (canReadFinance ? page : directoryPageWithoutBalances(page)),
+        canReadFinance
+          ? (page) =>
+              confirmClientBalanceRefresh(
+                page.items.map((client) => client.id),
+                balanceGeneration,
+              )
+          : undefined,
+      );
+    },
+    [cached, request, canReadFinance, getBalanceGeneration, confirmClientBalanceRefresh],
   );
   const options = useCallback(
     (signal: AbortSignal) =>

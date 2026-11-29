@@ -40,6 +40,15 @@ test("retains readable server snapshots and prevents stale tabs from restoring r
     const snapshot = await vault.get("server-cache:clients:options");
     const draft = await vault.get("new-client-draft");
     const command = await vault.get("new-client-command");
+    await staleTab.put({ id: "payment-offline:queue", value: { commands: [] }, kind: "pending" });
+    await staleTab.put({
+      id: "payment-work:draft:client:test",
+      value: { quantity: 2 },
+      kind: "pending",
+    });
+    await setOfflineClientWriteAccess(staffId, false, databaseName);
+    const paymentQueue = await vault.get("payment-offline:queue");
+    const paymentDraft = await vault.get("payment-work:draft:client:test");
     await setOfflineClientWriteAccess(staffId, true, databaseName);
     await vault.put({ id: "new-client-draft", value: { firstName: "New" }, kind: "cache" });
     const writable = !!(await vault.get("new-client-draft"));
@@ -65,6 +74,8 @@ test("retains readable server snapshots and prevents stale tabs from restoring r
       snapshot: snapshot?.value,
       draft,
       command,
+      paymentQueue: paymentQueue?.value,
+      paymentDraft: paymentDraft?.value,
       writable,
       fallbackWriteBlocked,
       fallbackReadable,
@@ -76,6 +87,8 @@ test("retains readable server snapshots and prevents stale tabs from restoring r
     snapshot: { sources: ["updated"] },
     draft: undefined,
     command: undefined,
+    paymentQueue: { commands: [] },
+    paymentDraft: { quantity: 2 },
     writable: true,
     fallbackWriteBlocked: true,
     fallbackReadable: true,

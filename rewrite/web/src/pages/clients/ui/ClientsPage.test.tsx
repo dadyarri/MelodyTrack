@@ -11,6 +11,7 @@ import { createContext, type ReactNode, useContext, useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfflineStorageContextValue } from "@/entities/offline-storage";
+import { PaymentOfflineProvider } from "@/features/payment-offline";
 import { applicationApi } from "@/shared/api";
 import { Notifications } from "@/shared/ui/notifications";
 import { ClientsPage } from "./ClientsPage";
@@ -20,7 +21,7 @@ const RoutedChildrenContext = createContext<ReactNode>(null);
 function RoutedChildren() {
   return (
     <>
-      {useContext(RoutedChildrenContext)}
+      <PaymentOfflineProvider>{useContext(RoutedChildrenContext)}</PaymentOfflineProvider>
       <Notifications appearance="light" />
     </>
   );

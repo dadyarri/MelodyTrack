@@ -189,6 +189,7 @@ async function installApi(
         if (!payment) {
           payment = {
             id: command.commandId,
+            version: 1,
             clientId: client().id,
             serviceId,
             serviceName: "Фортепиано",
@@ -231,6 +232,7 @@ async function installApi(
       const params = new URL(route.request().url()).searchParams;
       const item = {
         id: "019a2c63-8c00-7000-8000-000000000099",
+        version: 1,
         clientId: client().id,
         clientName: "Синтетический Клиент",
         serviceId,
@@ -337,21 +339,16 @@ test("retries the original payment after a lost response without creating a seco
   await panel.getByLabel("Количество занятий", { exact: true }).fill("2");
   await panel.getByLabel("Комментарий к платежу", { exact: true }).fill("Синтетический платёж");
   await panel.getByRole("button", { name: "Сохранить", exact: true }).click();
-  await expect(
-    panel.getByText("Ответ сервера не получен. Повторите отправку с теми же данными."),
-  ).toBeVisible();
-  await expect(panel.getByLabel("Количество занятий", { exact: true })).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).click();
-  await expect(panel).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/clients$/);
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Повторить отправку", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
+  await expect.poll(() => api.paymentCommands.length).toBe(1);
+  await expect(panel.getByText("Изменения платежей ожидают синхронизации.")).toBeVisible();
+  await expect(panel.getByText("Синтетический платёж", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => api.paymentCommands.length).toBe(2);
+  await expect(panel.getByText("Изменения платежей ожидают синхронизации.")).toHaveCount(0);
   await expect(panel.getByText("Синтетический платёж", { exact: true })).toBeVisible();
   await expect(panel.getByRole("listitem")).toHaveCount(1);
-  await expect(panel.getByText(/Фортепиано · 2 занятия/)).toBeVisible();
+  await expect(panel.getByText(/Фортепиано · 2 × 1\s234,56\s₽/)).toBeVisible();
   expect(api.paymentCommands).toHaveLength(2);
   expect(api.paymentCommands[1]).toEqual(api.paymentCommands[0]);
   expect(api.paymentCommands[0]).toMatchObject({ quantity: 2, expectedUnitPrice: 1234.56 });
@@ -429,9 +426,18 @@ test("shows current client balances and filters the payment history", async ({ p
   await expect(page.getByText("Загрузка…", { exact: true })).toBeVisible();
   releasePayments();
   await expect(page.getByRole("row", { name: /Синтетический Клиент.*Фортепиано/ })).toBeVisible();
-  await page.getByLabel("С даты").fill("2026-11-27");
-  await page.getByLabel("По дату").fill("2026-11-27");
-  await page.getByLabel("Фильтр по услуге").selectOption("019a2c63-8c00-7000-8000-000000000007");
+  await page
+    .getByRole("button", { name: /^Период платежей:/ })
+    .first()
+    .click();
+  const calendar = page.getByRole("dialog", { name: "Календарь", exact: true });
+  await calendar.getByRole("button", { name: /27 ноября 2026/ }).click();
+  await calendar.getByRole("button", { name: /27 ноября 2026/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Период платежей: 27.11.2026 — 27.11.2026", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Фильтр по услуге").click();
+  await page.getByRole("option", { name: "Вокал", exact: true }).click();
   await expect(page.getByText("Ничего не найдено")).toBeVisible();
   await page.getByRole("button", { name: /Сбросить фильтры/ }).click();
   await expect(page.getByRole("row", { name: /Синтетический Клиент.*Фортепиано/ })).toBeVisible();

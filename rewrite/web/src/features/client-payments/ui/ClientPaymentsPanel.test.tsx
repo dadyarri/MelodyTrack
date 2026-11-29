@@ -97,15 +97,15 @@ describe("client payments panel", () => {
     expect(submitted?.commandId).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
-  it("keeps the same command and payload for an ambiguous retry", async () => {
+  it("keeps the same command when saving to the local queue is retried", async () => {
     const onCreate = vi.fn().mockRejectedValueOnce(new ApiError("connection lost"));
     onCreate.mockResolvedValueOnce(undefined);
     const { props } = renderPanel({ onCreate });
 
     fireEvent.click(screen.getByRole("button", { name: "Внести платёж" }));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    const retry = await screen.findByRole("button", { name: "Повторить отправку" });
-    fireEvent.click(retry);
+    await screen.findByText("connection lost");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
     expect(onCreate.mock.calls[1]?.[0]).toEqual(onCreate.mock.calls[0]?.[0]);
@@ -113,40 +113,20 @@ describe("client payments panel", () => {
     expect(props.onPendingChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("retries the original command after archive and quote changes without changing its payload", async () => {
+  it("allows closing the form after a local queue write fails", async () => {
     const onCreate = vi.fn().mockRejectedValueOnce(new ApiError("connection lost"));
     onCreate.mockResolvedValueOnce(undefined);
-    const { props, rerender } = renderPanel({ onCreate });
+    const { props } = renderPanel({ onCreate });
     fireEvent.click(screen.getByRole("button", { name: "Внести платёж" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Количество занятий" }), {
       target: { value: "2" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
-    await screen.findByRole("button", { name: "Повторить отправку" });
-    const originalCommand = onCreate.mock.calls[0]?.[0];
-
-    rerender(
-      <ClientPaymentsPanel
-        {...props}
-        clientArchived
-        options={{
-          paidAt: "2026-11-28T09:15:00.000Z",
-          services: [{ id: "service-a", name: "Гитара", unitPrice: 1500 }],
-        }}
-        optionsLoading
-        page={{ ...completePage, historyIsComplete: false }}
-      />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Повторить отправку" }));
-
-    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
-    expect(onCreate.mock.calls[1]?.[0]).toEqual(originalCommand);
-    expect(onCreate.mock.calls[1]?.[0]).toMatchObject({
-      serviceId: "service-a",
-      quantity: 2,
-      expectedUnitPrice: 1234.56,
-      paidAt: options.paidAt,
-    });
+    await screen.findByText("connection lost");
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(screen.queryByRole("button", { name: "Сохранить" })).toBeNull();
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(props.onPendingChange).toHaveBeenLastCalledWith(false);
   });
 
   it("requests a fresh price quote each time the payment form opens", () => {
@@ -206,7 +186,7 @@ describe("client payments panel", () => {
     renderPanel({ page: incompletePage });
 
     expect(screen.getByText("Оплата")).not.toBeNull();
-    expect(screen.getByText(/Гитара · 1 занятие/)).not.toBeNull();
+    expect(screen.getByText(/Гитара · 1 ×/)).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Внести платёж" }));
     expect(screen.getByRole("spinbutton", { name: "Количество занятий" })).not.toBeNull();
     expect(screen.queryByText(/Баланс клиента:\s*[\d\s,.]+/i)).toBeNull();
