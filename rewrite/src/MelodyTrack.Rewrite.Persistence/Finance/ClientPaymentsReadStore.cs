@@ -11,8 +11,17 @@ namespace MelodyTrack.Rewrite.Persistence.Finance;
 public sealed class ClientPaymentsReadStore(Database database, PersonalDataProtector protection) : IClientPaymentsReadStore
 {
     /// <inheritdoc />
-    public async Task<CSharpFunctionalExtensions.Result<PaymentOptions, ErrorList>> ReadOptionsAsync(
+    public Task<CSharpFunctionalExtensions.Result<PaymentOptions, ErrorList>> ReadOptionsAsync(
         ClientId clientId, StaffId readerId, DateTimeOffset? requestedPaidAt, CancellationToken cancellationToken)
+        => ReadOptionsAsync((ClientId?)clientId, readerId, requestedPaidAt, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CSharpFunctionalExtensions.Result<PaymentOptions, ErrorList>> ReadCreateOptionsAsync(
+        StaffId readerId, DateTimeOffset? requestedPaidAt, CancellationToken cancellationToken)
+        => ReadOptionsAsync(null, readerId, requestedPaidAt, cancellationToken);
+
+    private async Task<CSharpFunctionalExtensions.Result<PaymentOptions, ErrorList>> ReadOptionsAsync(
+        ClientId? clientId, StaffId readerId, DateTimeOffset? requestedPaidAt, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
@@ -25,10 +34,13 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
             requiredDataScope: PermissionDataScope.Available);
         if (authorization.IsFailure) return authorization.Error;
 
-        var client = await transaction.Query("SELECT is_archived AS \"IsArchived\" FROM public.clients WHERE id=@id")
-            .WithParameter("id", clientId.Value).GetSingleOrDefaultAsync<ClientRow>(cancellationToken);
-        if (client is null) return ErrorList.Single(new ModelError.NotFound(), "clientId");
-        if (client.IsArchived) return ErrorList.Single(new FinanceError.ClientArchived(), "clientId");
+        if (clientId is { } requestedClientId)
+        {
+            var client = await transaction.Query("SELECT is_archived AS \"IsArchived\" FROM public.clients WHERE id=@id")
+                .WithParameter("id", requestedClientId.Value).GetSingleOrDefaultAsync<ClientRow>(cancellationToken);
+            if (client is null) return ErrorList.Single(new ModelError.NotFound(), "clientId");
+            if (client.IsArchived) return ErrorList.Single(new FinanceError.ClientArchived(), "clientId");
+        }
 
         var services = await transaction.Query("""
             SELECT service.id AS "Id", service.name AS "Name", price.amount AS "UnitPrice"

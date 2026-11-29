@@ -13,7 +13,7 @@ import {
   createClientPayment,
   deletePayment,
   getClientFinancialHistory,
-  getClientPaymentOptions,
+  getPaymentCreationOptions,
   type NewPaymentCommand,
   type PaymentHistoryItem,
   type PaymentUpdateCommand,
@@ -93,9 +93,9 @@ type OfflineValue = {
     signal: AbortSignal,
   ): Promise<ClientPaymentPage>;
   readCreateOptions(
-    clientId: string,
     paidAt: string | null,
     signal: AbortSignal,
+    legacyClientId?: string,
   ): Promise<ReturnType<typeof readClientPaymentOptions>>;
   projectClientHistory(page: ClientPaymentPage | null, clientId: string): ClientPaymentPage | null;
   hasPendingClientCommands(clientId: string): boolean;
@@ -472,16 +472,16 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
     [readCache, request, staff],
   );
   const readCreateOptions = useCallback(
-    async (clientId: string, paidAt: string | null, signal: AbortSignal) => {
+    async (paidAt: string | null, signal: AbortSignal, legacyClientId?: string) => {
       if (
         !staff?.permissions.some((grant) => grant.permission === "paymentRecord" && grant.allowed)
       )
         throw new ApiError("Нет доступа к внесению платежей.", 403);
-      const key = `server-cache:payments:create-options:${clientId}:${paidAt ?? "current"}`;
+      const key = `server-cache:payments:create-options:${paidAt ?? "current"}`;
       const fromCachedTimeline = async (target: string, fallbackHistory?: unknown) => {
         const effectiveAt = Date.parse(target);
         if (!Number.isFinite(effectiveAt) || effectiveAt > Date.now()) return null;
-        const cachedHistory = fallbackHistory ?? (await get(`price-history:${clientId}`));
+        const cachedHistory = fallbackHistory ?? (await get("creation-price-history"));
         if (!Array.isArray(cachedHistory)) return null;
         const history =
           readClientPaymentOptions({ paidAt: target, services: [], priceHistory: cachedHistory })
@@ -506,8 +506,7 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
       try {
         result = await readCache(
           key,
-          () =>
-            request((api, token) => getClientPaymentOptions(api, token, clientId, paidAt), signal),
+          () => request((api, token) => getPaymentCreationOptions(api, token, paidAt), signal),
           readClientPaymentOptions,
           signal,
         );
@@ -516,10 +515,22 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
         if (isAbortError(cause) || !failure.transient) throw cause;
         const fallback = await fromCachedTimeline(paidAt ?? new Date().toISOString());
         if (fallback) return fallback;
+        if (legacyClientId) {
+          const legacy = await readCache(
+            `server-cache:payments:create-options:${legacyClientId}:${paidAt ?? "current"}`,
+            () => Promise.reject(cause),
+            readClientPaymentOptions,
+            signal,
+          );
+          return paidAt === null
+            ? ((await fromCachedTimeline(new Date().toISOString(), legacy.value.priceHistory)) ??
+                legacy.value)
+            : legacy.value;
+        }
         throw cause;
       }
       if (result.value.priceHistory?.length && result.source === "server")
-        void put(`price-history:${clientId}`, result.value.priceHistory).catch(() => undefined);
+        void put("creation-price-history", result.value.priceHistory).catch(() => undefined);
       if (result.source === "server" || paidAt !== null) return result.value;
       const current = new Date().toISOString();
       const currentOptions = await fromCachedTimeline(current, result.value.priceHistory);

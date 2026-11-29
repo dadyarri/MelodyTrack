@@ -3,7 +3,6 @@ import { clientName, type DirectoryQuery, getClientDirectory } from "@/entities/
 import {
   createClientPayment,
   deletePayment,
-  getClientPaymentOptions,
   getPaymentEditOptions,
   getPaymentHistory,
   getPaymentHistoryOptions,
@@ -60,8 +59,6 @@ const historyCacheKey = (query: {
 }) =>
   `history:${JSON.stringify([query.q, query.serviceId, query.from, query.to, query.sort, query.page, query.pageSize])}`;
 const historyOptionsCacheKey = "history:options";
-const paymentOptionsCacheKey = (clientId: string, paidAt: string) =>
-  `create-options:${clientId}:${paidAt}`;
 const editOptionsCacheKey = (
   paymentId: string,
   query: { q: string; serviceId: string; paidAt: string },
@@ -330,7 +327,7 @@ export function PaymentsPage() {
     return () => controller.abort();
   }, [canRead, status, staff?.staffId, request, offline.readCache, reloadSignal]);
   const loadClientPaymentOptions = useCallback(
-    (clientId: string, paidAt: string) => {
+    (paidAt: string, legacyClientId?: string) => {
       createOptionsAbort.current?.abort();
       const controller = new AbortController();
       createOptionsAbort.current = controller;
@@ -338,44 +335,16 @@ export function PaymentsPage() {
       setCreateOptions(null);
       setCreateOptionsError(null);
       void offline
-        .readCache(
-          paymentOptionsCacheKey(clientId, paidAt),
-          () =>
-            request(
-              (api, signal) => getClientPaymentOptions(api, signal, clientId, paidAt),
-              controller.signal,
-            ),
-          readClientPaymentOptions,
-          controller.signal,
-        )
+        .readCreateOptions(paidAt, controller.signal, legacyClientId)
         .then((result) => {
           if (!controller.signal.aborted) {
-            setCreateOptions(result.value);
-            if (result.value.priceHistory?.length)
-              void offline
-                .put(`price-history:${clientId}`, result.value.priceHistory)
-                .catch(() => undefined);
+            setCreateOptions(result);
           }
         })
-        .catch(async (failure) => {
+        .catch((failure) => {
           if (!controller.signal.aborted && !isAbortError(failure)) {
-            try {
-              if (!toApiError(failure).transient) throw failure;
-              const savedHistory = await offline.get(`price-history:${clientId}`);
-              const history = readPaymentPriceHistory(savedHistory);
-              const services = priceHistoryAt(history, paidAt);
-              if (!controller.signal.aborted && services.length) {
-                setCreateOptions({ paidAt, services, priceHistory: history });
-                setCreateOptionsError(null);
-                return;
-              }
-            } catch {
-              // Keep the original request error when no cached tariff history is available.
-            }
-            if (!controller.signal.aborted) {
-              setCreateOptions(null);
-              setCreateOptionsError(toApiError(failure).message);
-            }
+            setCreateOptions(null);
+            setCreateOptionsError(toApiError(failure).message);
           }
         })
         .finally(() => {
@@ -386,7 +355,7 @@ export function PaymentsPage() {
         if (createOptionsAbort.current === controller) createOptionsAbort.current = null;
       };
     },
-    [offline.readCache, offline.get, offline.put, request],
+    [offline.readCreateOptions],
   );
   useEffect(() => {
     if (!createOpen || !canSearchClients || (status !== "authenticated" && status !== "offline")) {
@@ -916,7 +885,8 @@ export function PaymentsPage() {
         ] as DataViewColumn<PaymentHistoryItem>[])
       : []),
   ];
-  const filterCount = Number(Boolean(serviceId)) + Number(Boolean(from || to));
+  const filterCount =
+    Number(Boolean(search)) + Number(Boolean(serviceId)) + Number(Boolean(from || to));
   const showEditor =
     editingOwner === staff?.staffId &&
     canRead &&
@@ -1018,6 +988,7 @@ export function PaymentsPage() {
             }
             activeFilterCount={filterCount}
             onResetFilters={() => {
+              setSearch("");
               setServiceId("");
               setFrom("");
               setTo("");

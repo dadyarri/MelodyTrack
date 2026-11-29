@@ -2,6 +2,7 @@ export {
   createClientPayment,
   getClientFinancialHistory,
   getClientPaymentOptions,
+  getPaymentCreationOptions,
   readClientPaymentOptions,
   readClientPaymentPage,
 } from "./api/clientPaymentsApi";

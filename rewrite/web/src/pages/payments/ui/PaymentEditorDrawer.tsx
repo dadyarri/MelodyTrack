@@ -124,6 +124,7 @@ export function PaymentEditorDrawer({
   const fieldId = useId();
   const { ready: offlineReady, get, put, remove } = usePaymentOffline();
   const [draftReady, setDraftReady] = useState(false);
+  const [clearingDraft, setClearingDraft] = useState(false);
   const [draftCommandId, setDraftCommandId] = useState(uuidv7);
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
   const [clientId, setClientId] = useState("");
@@ -229,8 +230,26 @@ export function PaymentEditorDrawer({
     get,
   ]);
 
+  const hasDraftChanges = Boolean(
+    options &&
+      (clientId !== originalClientId ||
+        serviceId !== originalServiceId ||
+        quantity !== originalQuantity ||
+        dateTouched ||
+        paidAt !== localDateTime(originalPaidAt ?? options.payment.paidAt) ||
+        comment !== (originalComment ?? "")),
+  );
+
   useEffect(() => {
-    if (!paymentId || originalVersion === undefined || !offlineReady || !draftReady || saving)
+    if (
+      !paymentId ||
+      originalVersion === undefined ||
+      !offlineReady ||
+      !draftReady ||
+      saving ||
+      clearingDraft ||
+      !hasDraftChanges
+    )
       return;
     const id = paymentId;
     const timer = window.setTimeout(() => {
@@ -265,6 +284,8 @@ export function PaymentEditorDrawer({
     offlineReady,
     draftReady,
     saving,
+    clearingDraft,
+    hasDraftChanges,
     put,
     draftCommandId,
     clientId,
@@ -327,6 +348,7 @@ export function PaymentEditorDrawer({
       !conflict &&
       !loading &&
       !saving &&
+      !clearingDraft &&
       draftReady &&
       clientId &&
       serviceId &&
@@ -419,15 +441,50 @@ export function PaymentEditorDrawer({
     }
   }
 
+  async function clearDraft() {
+    if (!original || !payment || saving || clearingDraft || pendingSave || !draftReady) return;
+    setClearingDraft(true);
+    setSubmitError(null);
+    try {
+      await draftWrites.current.catch(() => undefined);
+      if (offlineReady) await remove(`edit-draft:${payment.id}`);
+      setClientId(original.clientId);
+      setSelectedClient({ id: original.clientId, name: original.clientName });
+      setServiceId(original.serviceId);
+      setQuantity(original.quantity);
+      setPaidAt(localDateTime(original.paidAt));
+      setDateTouched(false);
+      setComment(original.comment ?? "");
+      setDraftCommandId(uuidv7());
+      setConflict(false);
+      conflictOptionsRef.current = null;
+      conflictReloadRequested.current = false;
+    } catch {
+      setSubmitError("Не удалось удалить черновик исправления.");
+    } finally {
+      setClearingDraft(false);
+    }
+  }
+
   return (
     <PaperDrawer
       open={payment !== null}
-      onClose={onClose}
+      onClose={() => {
+        if (!saving && !clearingDraft) onClose();
+      }}
       title="Редактирование платежа"
       className={styles.editorDrawer}
       footer={
         <div className={styles.editorActions}>
-          <PaperButton onClick={onClose} disabled={saving}>
+          <PaperButton
+            className={styles.clearDraft}
+            variant="danger"
+            onClick={() => void clearDraft()}
+            disabled={saving || clearingDraft || loading || !draftReady || pendingSave !== null}
+          >
+            Удалить черновик
+          </PaperButton>
+          <PaperButton onClick={onClose} disabled={saving || clearingDraft}>
             Отмена
           </PaperButton>
           <PaperButton
@@ -451,7 +508,7 @@ export function PaymentEditorDrawer({
         </div>
       ) : null}
       {original ? (
-        <div className={styles.editorForm}>
+        <fieldset className={styles.editorForm} disabled={clearingDraft}>
           {!allowedDate(original.paidAt) || (nextInstant && !allowedDate(nextInstant)) ? (
             <p role="alert">Платёж должен быть в разрешённом периоде исправления.</p>
           ) : null}
@@ -472,32 +529,53 @@ export function PaymentEditorDrawer({
               disabled={saving || pendingSave !== null}
             />
           </label>
-          {options?.clientOptionsHasMore ? (
-            <p role="status">Уточните поиск, чтобы найти клиента.</p>
+          <div className={styles.serviceRow}>
+            <label htmlFor={`${fieldId}-quantity`}>
+              Кол-во
+              <PaperNumberInput
+                id={`${fieldId}-quantity`}
+                aria-label="Количество занятий"
+                value={quantity}
+                onValueChange={(value) => setQuantity(value)}
+                min={1}
+                step={1}
+                disabled={saving || pendingSave !== null}
+              />
+            </label>
+            <span className={styles.multiply} aria-hidden="true">
+              ×
+            </span>
+            <label htmlFor={`${fieldId}-service`}>
+              Услуга
+              <PaperSelect
+                id={`${fieldId}-service`}
+                aria-label="Услуга платежа"
+                value={serviceId}
+                options={serviceOptions.map((entry) => ({ value: entry.id, label: entry.name }))}
+                onValueChange={setServiceId}
+                disabled={saving || pendingSave !== null || serviceOptions.length === 0}
+              />
+            </label>
+          </div>
+          <label htmlFor={`${fieldId}-amount`}>
+            Итого
+            <PaperInput
+              id={`${fieldId}-amount`}
+              aria-label="Сумма платежа"
+              value={
+                priceChanged
+                  ? recalculatedAmount === null
+                    ? "—"
+                    : moneyFormat.format(recalculatedAmount)
+                  : moneyFormat.format(original.amount)
+              }
+              disabled
+            />
+          </label>
+          {priceChanged && !quoteMatches ? <p role="status">Рассчитываем тариф…</p> : null}
+          {priceChanged && quoteMatches && unitPrice === null ? (
+            <p role="status">Тариф на эту дату не найден.</p>
           ) : null}
-          <label htmlFor={`${fieldId}-service`}>
-            Услуга
-            <PaperSelect
-              id={`${fieldId}-service`}
-              aria-label="Услуга платежа"
-              value={serviceId}
-              options={serviceOptions.map((entry) => ({ value: entry.id, label: entry.name }))}
-              onValueChange={setServiceId}
-              disabled={saving || pendingSave !== null || serviceOptions.length === 0}
-            />
-          </label>
-          <label htmlFor={`${fieldId}-quantity`}>
-            Количество занятий
-            <PaperNumberInput
-              id={`${fieldId}-quantity`}
-              aria-label="Количество занятий"
-              value={quantity}
-              onValueChange={(value) => setQuantity(value)}
-              min={1}
-              step={1}
-              disabled={saving || pendingSave !== null}
-            />
-          </label>
           {quantity === null ? (
             <p role="status">
               Количество и тариф неизвестны. Заполните количество, чтобы пересчитать сумму.
@@ -528,25 +606,11 @@ export function PaymentEditorDrawer({
               aria-required={adminTodayOnly || undefined}
             />
           </label>
-          <div className={styles.editorAmount} aria-live="polite">
-            Сумма:{" "}
-            <strong>
-              {priceChanged
-                ? recalculatedAmount === null
-                  ? "—"
-                  : moneyFormat.format(recalculatedAmount)
-                : moneyFormat.format(original.amount)}
-            </strong>
-            {priceChanged && !quoteMatches ? <span> — рассчитываем тариф…</span> : null}
-            {priceChanged && quoteMatches && unitPrice === null ? (
-              <span> — тариф на эту дату не найден</span>
-            ) : null}
-          </div>
           {submitError ? <p role="alert">{submitError}</p> : null}
           {conflict ? (
             <PaperButton onClick={reloadConflict}>Загрузить актуальные данные</PaperButton>
           ) : null}
-        </div>
+        </fieldset>
       ) : null}
     </PaperDrawer>
   );

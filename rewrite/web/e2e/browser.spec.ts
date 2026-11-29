@@ -171,7 +171,7 @@ async function installApi(
     const json = (body: unknown, headers = {}) => route.fulfill({ json: body, headers });
     if (path === "/api/releases/current")
       return json({ version: "2026.11.1", codename: null, codenameMeaning: null });
-    if (path === `/api/clients/${client().id}/payments/options`) {
+    if (path === "/api/payments/create-options") {
       return json({
         paidAt: new URL(route.request().url()).searchParams.get("paidAt") ?? "2026-11-27T10:00:00Z",
         services: [{ id: serviceId, name: "Фортепиано", unitPrice: 1234.56 }],

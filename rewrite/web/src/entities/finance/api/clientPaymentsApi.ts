@@ -124,6 +124,19 @@ export async function getClientPaymentOptions(
   return readClientPaymentOptions(response);
 }
 
+export async function getPaymentCreationOptions(
+  api: Api,
+  signal: AbortSignal,
+  paidAt: string | null,
+): Promise<PaymentOptions> {
+  const response = await api.payments.createOptions.get({
+    ...apiOptions(signal),
+    ...(paidAt ? { queryParameters: { paidAt: new Date(paidAt) } } : {}),
+  });
+  if (!response) throw invalidResponse();
+  return readClientPaymentOptions(response);
+}
+
 export async function createClientPayment(
   api: Api,
   signal: AbortSignal,

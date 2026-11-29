@@ -36,7 +36,7 @@ type Props = {
   saving: boolean;
   initialDraft: PaymentCreateDraft | null;
   onSearchClients(query: string): void;
-  onLoadPaymentOptions(clientId: string, paidAt: string): undefined | (() => void);
+  onLoadPaymentOptions(paidAt: string, legacyClientId?: string): undefined | (() => void);
   onDraftChange(draft: PaymentCreateDraft): Promise<void>;
   onDraftClear(): Promise<void>;
   onSave(command: NewPaymentCommand): Promise<void>;
@@ -69,7 +69,6 @@ export function PaymentCreateDrawer({
   open,
   clientSearchAvailable,
   clientOptions,
-  clientOptionsHasMore,
   clientOptionsLoading,
   clientOptionsError,
   paymentOptions,
@@ -90,6 +89,8 @@ export function PaymentCreateDrawer({
   const [serviceId, setServiceId] = useState("");
   const [quantity, setQuantity] = useState<number | null>(1);
   const [paidAt, setPaidAt] = useState(moscowInput);
+  const emptyPaidAt = useRef(paidAt);
+  const [clearingDraft, setClearingDraft] = useState(false);
   const [comment, setComment] = useState("");
   const [pending, setPending] = useState<NewPaymentCommand | null>(null);
   const [draftCommandId, setDraftCommandId] = useState<string | null>(null);
@@ -100,10 +101,11 @@ export function PaymentCreateDrawer({
   useEffect(() => {
     if (!open) return;
     const draft = initialDraftRef.current;
+    emptyPaidAt.current = moscowInput();
     setSelectedClient(draft?.clientId ? { id: draft.clientId, name: draft.clientName } : null);
     setServiceId(draft?.serviceId ?? "");
     setQuantity(draft?.quantity ?? 1);
-    setPaidAt(draft?.paidAt ? moscowInput(new Date(draft.paidAt)) : moscowInput());
+    setPaidAt(draft?.paidAt ? moscowInput(new Date(draft.paidAt)) : emptyPaidAt.current);
     setComment(draft?.comment ?? "");
     setPending(null);
     setDraftCommandId(draft?.commandId ?? null);
@@ -123,6 +125,7 @@ export function PaymentCreateDrawer({
     open &&
       canSave &&
       !saving &&
+      !clearingDraft &&
       !clientOptionsLoading &&
       !paymentOptionsLoading &&
       selectedClient &&
@@ -135,7 +138,17 @@ export function PaymentCreateDrawer({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || clearingDraft) return;
+    if (
+      !selectedClient &&
+      !serviceId &&
+      quantity === 1 &&
+      paidAt === emptyPaidAt.current &&
+      !comment &&
+      !pending?.commandId &&
+      !draftCommandId
+    )
+      return;
     void onDraftChange({
       clientId: selectedClient?.id ?? "",
       clientName: selectedClient?.name ?? "",
@@ -153,10 +166,12 @@ export function PaymentCreateDrawer({
     );
   }, [
     open,
+    clearingDraft,
     selectedClient,
     serviceId,
     quantity,
     instant,
+    paidAt,
     comment,
     pending?.commandId,
     draftCommandId,
@@ -164,9 +179,9 @@ export function PaymentCreateDrawer({
   ]);
 
   useEffect(() => {
-    if (open && selectedClient && instant) return onLoadPaymentOptions(selectedClient.id, instant);
+    if (open && instant) return onLoadPaymentOptions(instant, selectedClient?.id);
     return;
-  }, [open, selectedClient, instant, onLoadPaymentOptions]);
+  }, [open, instant, onLoadPaymentOptions, selectedClient?.id]);
 
   async function submit() {
     if (saving || !canSave) return;
@@ -213,16 +228,66 @@ export function PaymentCreateDrawer({
   }
 
   function close() {
-    if (saving) return;
+    if (saving || clearingDraft) return;
     onClose();
   }
 
+  async function clearDraft() {
+    if (saving || clearingDraft || pending) return;
+    setClearingDraft(true);
+    setSubmitError(null);
+    try {
+      await onDraftClear();
+      emptyPaidAt.current = moscowInput();
+      setSelectedClient(null);
+      setServiceId("");
+      setQuantity(1);
+      setPaidAt(emptyPaidAt.current);
+      setComment("");
+      setPending(null);
+      setDraftCommandId(null);
+      onSearchClients("");
+    } catch {
+      setSubmitError("Не удалось удалить черновик платежа.");
+    } finally {
+      setClearingDraft(false);
+    }
+  }
+
   return (
-    <PaperDrawer open={open} onClose={close} title="Новый платёж" className={styles.editorDrawer}>
+    <PaperDrawer
+      open={open}
+      onClose={close}
+      title="Новый платёж"
+      className={styles.editorDrawer}
+      footer={
+        <div className={styles.editorActions}>
+          <PaperButton
+            className={styles.clearDraft}
+            variant="danger"
+            onClick={() => void clearDraft()}
+            disabled={saving || clearingDraft || pending !== null}
+          >
+            Удалить черновик
+          </PaperButton>
+          <PaperButton onClick={close} disabled={saving || clearingDraft}>
+            Отмена
+          </PaperButton>
+          <PaperButton
+            variant="primary"
+            onClick={() => void submit()}
+            loading={saving}
+            disabled={!canSubmit}
+          >
+            Сохранить
+          </PaperButton>
+        </div>
+      }
+    >
       {!clientSearchAvailable ? (
         <p role="status">Нет доступа к поиску клиентов.</p>
       ) : (
-        <div className={styles.editorForm}>
+        <fieldset className={styles.editorForm} disabled={clearingDraft}>
           <label htmlFor={`${fieldId}-client`}>
             Клиент
             <PaperCombobox
@@ -235,7 +300,6 @@ export function PaymentCreateDrawer({
               onValueChange={(id) => {
                 const selected = retainedClients.find((item) => item.id === id) ?? null;
                 setSelectedClient(selected);
-                setServiceId("");
                 setPending(null);
                 setDraftCommandId(null);
                 setSubmitError(null);
@@ -243,8 +307,54 @@ export function PaymentCreateDrawer({
               disabled={saving}
             />
           </label>
-          {clientOptionsHasMore ? <p role="status">Уточните поиск, чтобы найти клиента.</p> : null}
           {clientOptionsError ? <p role="alert">{clientOptionsError}</p> : null}
+          <div className={styles.serviceRow}>
+            <label htmlFor={`${fieldId}-quantity`}>
+              Кол-во
+              <PaperNumberInput
+                id={`${fieldId}-quantity`}
+                aria-label="Количество занятий"
+                value={quantity}
+                onValueChange={(value) => {
+                  setQuantity(value);
+                  setPending(null);
+                  setDraftCommandId(null);
+                  setSubmitError(null);
+                }}
+                min={1}
+                step={1}
+                disabled={saving}
+              />
+            </label>
+            <span className={styles.multiply} aria-hidden="true">
+              ×
+            </span>
+            <label htmlFor={`${fieldId}-service`}>
+              Услуга
+              <PaperSelect
+                id={`${fieldId}-service`}
+                aria-label="Услуга платежа"
+                value={selectedService?.id ?? ""}
+                options={options.map((item) => ({ value: item.id, label: item.name }))}
+                onValueChange={(value) => {
+                  setServiceId(value);
+                  setPending(null);
+                  setDraftCommandId(null);
+                  setSubmitError(null);
+                }}
+                disabled={saving || paymentOptionsLoading || options.length === 0}
+              />
+            </label>
+          </div>
+          <label htmlFor={`${fieldId}-amount`}>
+            Итого
+            <PaperInput
+              id={`${fieldId}-amount`}
+              aria-label="Сумма платежа"
+              value={amount === null ? "—" : moneyFormat.format(amount)}
+              disabled
+            />
+          </label>
           <label htmlFor={`${fieldId}-date`}>
             Дата и время
             <DateTimeInput
@@ -257,39 +367,6 @@ export function PaymentCreateDrawer({
                 setDraftCommandId(null);
                 setSubmitError(null);
               }}
-              disabled={saving}
-            />
-          </label>
-          <label htmlFor={`${fieldId}-service`}>
-            Услуга
-            <PaperSelect
-              id={`${fieldId}-service`}
-              aria-label="Услуга платежа"
-              value={selectedService?.id ?? ""}
-              options={options.map((item) => ({ value: item.id, label: item.name }))}
-              onValueChange={(value) => {
-                setServiceId(value);
-                setPending(null);
-                setDraftCommandId(null);
-                setSubmitError(null);
-              }}
-              disabled={saving || paymentOptionsLoading || options.length === 0}
-            />
-          </label>
-          <label htmlFor={`${fieldId}-quantity`}>
-            Количество занятий
-            <PaperNumberInput
-              id={`${fieldId}-quantity`}
-              aria-label="Количество занятий"
-              value={quantity}
-              onValueChange={(value) => {
-                setQuantity(value);
-                setPending(null);
-                setDraftCommandId(null);
-                setSubmitError(null);
-              }}
-              min={1}
-              step={1}
               disabled={saving}
             />
           </label>
@@ -308,18 +385,13 @@ export function PaymentCreateDrawer({
               disabled={saving}
             />
           </label>
-          <p className={styles.editorAmount} aria-live="polite">
-            {selectedService && quantity
-              ? `${moneyFormat.format(selectedService.unitPrice)} × ${quantity} = ${moneyFormat.format(amount ?? 0)}`
-              : "Выберите клиента и услугу с действующей ценой."}
-          </p>
           {paymentOptionsLoading ? <p role="status">Проверяем цену…</p> : null}
           {paymentOptionsError ? (
             <div role="alert">
               <p>{paymentOptionsError}</p>
             </div>
           ) : null}
-          {options.length === 0 && !paymentOptionsLoading && selectedClient ? (
+          {options.length === 0 && !paymentOptionsLoading && instant ? (
             <p>Нет услуг с действующей ценой на эту дату.</p>
           ) : null}
           {submitError ? (
@@ -327,20 +399,7 @@ export function PaymentCreateDrawer({
               <p>{submitError}</p>
             </div>
           ) : null}
-          <div className={styles.editorActions}>
-            <PaperButton onClick={close} disabled={saving}>
-              Отмена
-            </PaperButton>
-            <PaperButton
-              variant="primary"
-              onClick={() => void submit()}
-              loading={saving}
-              disabled={!canSubmit}
-            >
-              Сохранить
-            </PaperButton>
-          </div>
-        </div>
+        </fieldset>
       )}
     </PaperDrawer>
   );

@@ -108,6 +108,13 @@ public static class PaymentsEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        endpoints.MapGet("/api/payments/create-options", ReadCreateOptionsAsync)
+            .WithName("GetPaymentCreateOptions")
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.PaymentRecord))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         endpoints.MapGet("/api/payments/{paymentId:guid}/edit-options", ReadEditOptionsAsync)
             .WithName("GetPaymentEditOptions")
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.PaymentCorrect))
@@ -149,6 +156,16 @@ public static class PaymentsEndpoints
         return result.ToHttpResult(TypedResults.Ok, issue => new ApiIssue(issue.Error.Code,
             issue.Error is FinanceError.ClientArchived ? "Сначала восстановите клиента из архива." : "Не удалось прочитать варианты оплаты.",
             issue.Field));
+    }
+
+    private static async Task<Results<Ok<PaymentOptions>, ProblemHttpResult>> ReadCreateOptionsAsync(
+        [AsParameters] PaymentOptionsRequest request, HttpContext context, CurrentStaff current,
+        ClientPaymentsReadService service, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var result = await service.ReadCreateOptionsAsync(request.PaidAt, current.Actor, cancellationToken);
+        return result.ToHttpResult(TypedResults.Ok, issue => new ApiIssue(issue.Error.Code,
+            "Не удалось прочитать варианты оплаты.", issue.Field));
     }
 
     private static async Task<Results<Ok<CreatedPaymentResponse>, ProblemHttpResult>> CreateAsync(Guid clientId,

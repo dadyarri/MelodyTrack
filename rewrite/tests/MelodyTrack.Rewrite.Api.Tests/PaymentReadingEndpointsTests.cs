@@ -46,6 +46,24 @@ public sealed class PaymentReadingEndpointsTests
     }
 
     [Fact]
+    public async Task Read_CreateOptionsUseRequestedDateWithoutClient()
+    {
+        var reader = new PaymentReader();
+        await using var host = await StaffApiHost.StartAsync(Administrator, Token, now: Now, paymentReader: reader);
+        using var request = Request(HttpMethod.Get, "/api/payments/create-options?paidAt=2026-11-08T12:00:00Z");
+
+        using var response = await host.Client.SendAsync(request, Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        var options = await response.Content.ReadFromJsonAsync<PaymentOptions>(Token);
+        Assert.NotNull(options);
+        Assert.Equal(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero), options.PaidAt);
+        Assert.Equal(options.PaidAt, reader.LastOptionsPaidAt);
+        Assert.Equal(1, reader.Calls);
+    }
+
+    [Fact]
     public async Task Read_InvalidPaginationReturnsBadRequestWithoutCallingStore()
     {
         var reader = new PaymentReader();
@@ -83,6 +101,15 @@ public sealed class PaymentReadingEndpointsTests
         internal int Calls { get; private set; }
         internal ClientPaymentsQuery? LastQuery { get; private set; }
         internal DateTimeOffset? LastOptionsPaidAt { get; private set; }
+
+        public Task<Result<PaymentOptions, ErrorList>> ReadCreateOptionsAsync(StaffId readerId,
+            DateTimeOffset? paidAt, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls++;
+            LastOptionsPaidAt = paidAt;
+            return Task.FromResult(Result.Success<PaymentOptions, ErrorList>(new(paidAt ?? Now, [])));
+        }
 
         public Task<Result<ClientPaymentsPage, ErrorList>> ReadAsync(ClientId clientId, StaffId readerId,
             ClientPaymentsQuery query, CancellationToken cancellationToken)

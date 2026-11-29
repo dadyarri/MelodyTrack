@@ -104,6 +104,15 @@ public interface IClientPaymentsReadStore
     /// <returns>Options and their normalized quote time, or a safe domain error.</returns>
     Task<Result<PaymentOptions, ErrorList>> ReadOptionsAsync(ClientId clientId, StaffId readerId,
         DateTimeOffset? paidAt, CancellationToken cancellationToken);
+
+    /// <summary>Reads payment options without associating them with a client.</summary>
+    /// <param name="readerId">Staff member whose current payment-record permission is checked transactionally.</param>
+    /// <param name="paidAt">Requested payment time, or null to use database time.</param>
+    /// <param name="cancellationToken">Cancels pending storage operations.</param>
+    /// <returns>Options and their normalized quote time, or a safe domain error.</returns>
+    Task<Result<PaymentOptions, ErrorList>> ReadCreateOptionsAsync(StaffId readerId,
+        DateTimeOffset? paidAt, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Failure<PaymentOptions, ErrorList>(ErrorList.Single(new ModelError.Forbidden())));
 }
 
 /// <summary>Authorizes and coordinates client payment-history and payment-option reads.</summary>
@@ -126,6 +135,27 @@ public sealed class ClientPaymentsReadService(IClientPaymentsReadStore store)
                 { Allowed: true, DataScope: PermissionDataScope.Available })
             return new OperationError.Forbidden();
         var result = await store.ReadOptionsAsync(clientId, staff.Id, paidAt, cancellationToken);
+        if (result.IsSuccess) return result.Value;
+        if (result.Error.Issues.Any(issue => issue.Error is ModelError.Forbidden)) return new OperationError.Forbidden();
+        if (result.Error.Issues.Any(issue => issue.Error is ModelError.NotFound)) return new OperationError.NotFound();
+        return new OperationError.Conflict(result.Error);
+    }
+
+    /// <summary>Reads payment options for the standalone payment form.</summary>
+    /// <param name="paidAt">Optional payment time for pricing.</param>
+    /// <param name="actor">Current staff actor.</param>
+    /// <param name="cancellationToken">Cancels the operation before storage access.</param>
+    /// <returns>Payment options or an operation error.</returns>
+    public async Task<Result<PaymentOptions, OperationError>> ReadCreateOptionsAsync(DateTimeOffset? paidAt,
+        Actor actor, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff { Permissions: { } permissions } staff
+            || actor.Validate().IsFailure
+            || permissions.For(StaffPermission.PaymentRecord) is not
+                { Allowed: true, DataScope: PermissionDataScope.Available })
+            return new OperationError.Forbidden();
+        var result = await store.ReadCreateOptionsAsync(staff.Id, paidAt, cancellationToken);
         if (result.IsSuccess) return result.Value;
         if (result.Error.Issues.Any(issue => issue.Error is ModelError.Forbidden)) return new OperationError.Forbidden();
         if (result.Error.Issues.Any(issue => issue.Error is ModelError.NotFound)) return new OperationError.NotFound();

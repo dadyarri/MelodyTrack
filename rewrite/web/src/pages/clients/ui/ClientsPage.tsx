@@ -1257,7 +1257,7 @@ function ClientDirectory() {
     setPaymentOptionsLoading(true);
     setPaymentError(null);
     try {
-      const result = await readCreateOptions(selected.id, paidAt, controller.signal);
+      const result = await readCreateOptions(paidAt, controller.signal, selected.id);
       if (!controller.signal.aborted && selectedIdRef.current === selected.id)
         setPaymentOptions(result);
     } catch (failure) {

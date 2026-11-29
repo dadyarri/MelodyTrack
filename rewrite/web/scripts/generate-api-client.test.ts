@@ -100,6 +100,7 @@ describe("rewrite API generation command", () => {
       "/api/clients/{clientId}/**",
       "/api/payments",
       "/api/payments/options",
+      "/api/payments/create-options",
       "/api/payments/{paymentId}/**",
       "/api/payments/{paymentId}",
       "/api/catalogues/**",

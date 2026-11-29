@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createPaymentHistoryPageResponseFromDiscriminatorValue, type PaymentHistoryPageResponse } from '../../models/index.js';
 // @ts-ignore
+import { CreateOptionsRequestBuilderRequestsMetadata, type CreateOptionsRequestBuilder } from './createOptions/index.js';
+// @ts-ignore
 import { type WithPaymentItemRequestBuilder, WithPaymentItemRequestBuilderNavigationMetadata, WithPaymentItemRequestBuilderRequestsMetadata } from './item/index.js';
 // @ts-ignore
 import { OptionsRequestBuilderRequestsMetadata, type OptionsRequestBuilder } from './options/index.js';
@@ -14,6 +16,10 @@ import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMeta
  * Builds and executes requests for operations under /api/payments
  */
 export interface PaymentsRequestBuilder extends BaseRequestBuilder<PaymentsRequestBuilder> {
+    /**
+     * The createOptions property
+     */
+    get createOptions(): CreateOptionsRequestBuilder;
     /**
      * The optionsPath property
      */
@@ -57,6 +63,9 @@ export const PaymentsRequestBuilderNavigationMetadata: Record<Exclude<keyof Paym
         requestsMetadata: WithPaymentItemRequestBuilderRequestsMetadata,
         navigationMetadata: WithPaymentItemRequestBuilderNavigationMetadata,
         pathParametersMappings: ["paymentId"],
+    },
+    createOptions: {
+        requestsMetadata: CreateOptionsRequestBuilderRequestsMetadata,
     },
     optionsPath: {
         requestsMetadata: OptionsRequestBuilderRequestsMetadata,

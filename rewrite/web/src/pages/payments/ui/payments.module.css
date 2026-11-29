@@ -44,32 +44,54 @@
 .editorForm {
   display: grid;
   gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.editorForm > label {
+.editorForm > label,
+.serviceRow > label {
   display: grid;
+  min-width: 0;
   gap: 6px;
   color: var(--color-muted);
   font-size: 13px;
 }
+.serviceRow :global(input),
+.serviceRow :global(button),
 .editorForm > label :global(input),
 .editorForm > label :global(button) {
   max-width: 100%;
 }
-.editorAmount {
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--color-surface-raised, var(--color-surface));
-  color: var(--color-text);
+.serviceRow {
+  display: grid;
+  grid-template-columns: minmax(96px, 120px) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+}
+.multiply {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height, 44px);
+  color: var(--color-muted);
+  font-size: 20px;
 }
 .editorActions {
   display: flex;
+  width: 100%;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+.clearDraft {
+  margin-inline-end: auto;
 }
 @media (max-width: 600px) {
   .editorActions {
     display: grid;
     grid-template-columns: 1fr;
+  }
+  .clearDraft {
+    margin-inline-end: 0;
   }
 }
