@@ -53,7 +53,7 @@ export function isContactConversionCompatible(
   const compatibleConversions: Record<ContactFormat, readonly ContactConversion[]> = {
     phone: ["phone", "telegram", "whatsapp", "viber"],
     email: ["email"],
-    link: ["link", "telegram", "vk", "whatsapp", "instagram", "viber"],
+    link: ["link", "telegram", "vk", "whatsapp", "instagram", "viber", "max"],
   };
   return compatibleConversions[format].includes(readContactConversion(conversion, format));
 }

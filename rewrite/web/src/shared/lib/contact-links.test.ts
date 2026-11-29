@@ -20,7 +20,8 @@ describe("Contact links", () => {
   });
   it.each([
     ["telegram", "@someone", "https://t.me/someone"],
-    ["vk", "@id12345", "https://vk.com/id12345"],
+    ["vk", "@id12345", "https://vk.ru/id12345"],
+    ["max", "@someone_bot", "https://max.ru/someone_bot"],
     ["instagram", "@some.one", "https://instagram.com/some.one"],
     ["telegram", "+44 (20) 1234-5678", "https://t.me/+442012345678"],
     ["whatsapp", "8 (900) 123-45-67", "https://wa.me/79001234567"],
@@ -42,6 +43,17 @@ describe("Contact links", () => {
       expect(resolveContactHref("link", "telegram", value)).toBeUndefined();
     },
   );
+
+  it("normalizes MAX handles and preserves full links without converting phone numbers", () => {
+    expect(normalizeContactValue("link", "max", " @someone_bot ")).toBe(
+      "https://max.ru/someone_bot",
+    );
+    expect(normalizeContactValue("link", "max", "https://max.ru/u/profile")).toBe(
+      "https://max.ru/u/profile",
+    );
+    for (const value of ["+79001234567", "@someone/other", "@someone?x=1", "@", "@some one"])
+      expect(normalizeContactValue("link", "max", value)).toBeUndefined();
+  });
 
   it("preserves a full URL and the original contact value", () => {
     const contact = {

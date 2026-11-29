@@ -130,8 +130,9 @@ public static class ClientContactRules
         if (value.StartsWith('@')) return kind.Conversion switch
         {
             ContactConversion.Telegram => "https://t.me/" + value[1..],
-            ContactConversion.Vk => "https://vk.com/" + value[1..],
+            ContactConversion.Vk => "https://vk.ru/" + value[1..],
             ContactConversion.Instagram => "https://instagram.com/" + value[1..],
+            ContactConversion.Max => "https://max.ru/" + value[1..],
             _ => value
         };
         var phone = NormalizePhone(value);
@@ -180,6 +181,7 @@ public static class ClientContactRules
     {
         ContactConversion.Telegram => IsHandle(value, "^[A-Za-z0-9_]{1,32}$") || IsPhoneNumber(value),
         ContactConversion.Vk => IsHandle(value, "^[A-Za-z0-9_.]{1,64}$"),
+        ContactConversion.Max => IsHandle(value, "^[A-Za-z0-9_]+$"),
         ContactConversion.Instagram => IsInstagramHandle(value),
         ContactConversion.Whatsapp or ContactConversion.Viber => IsPhoneNumber(value),
         _ => false

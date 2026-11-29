@@ -301,6 +301,8 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         ContactIcon.Mail => "mail",
         ContactIcon.Viber => "viber",
         ContactIcon.Link => "link",
+        ContactIcon.Message => "message",
+        ContactIcon.Max => "max",
         _ => throw new ArgumentOutOfRangeException(nameof(icon))
     };
 
@@ -314,6 +316,8 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         "mail" => ContactIcon.Mail,
         "viber" => ContactIcon.Viber,
         "link" => ContactIcon.Link,
+        "message" => ContactIcon.Message,
+        "max" => ContactIcon.Max,
         _ => throw new InvalidOperationException("Unknown contact icon in database.")
     };
 

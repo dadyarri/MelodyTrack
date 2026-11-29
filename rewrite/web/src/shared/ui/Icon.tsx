@@ -30,6 +30,7 @@ import {
   IconLogout,
   IconMail,
   IconMenu2,
+  IconMessageCircle,
   IconMoon,
   IconPencil,
   IconPhone,
@@ -46,6 +47,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import styles from "./Icon.module.css";
+import { MaxIcon } from "./MaxIcon";
 
 const icons = {
   home: IconHome,
@@ -75,6 +77,8 @@ const icons = {
   instagram: IconBrandInstagram,
   viber: IconBrandViber,
   link: IconLink,
+  message: IconMessageCircle,
+  max: MaxIcon,
   calendar: IconCalendar,
   clock: IconClock,
   close: IconX,

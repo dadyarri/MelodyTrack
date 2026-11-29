@@ -3,7 +3,6 @@ import { useLocation } from "react-router";
 import {
   type CatalogueEntry,
   type CatalogueType,
-  contactKindConversion,
   contactKindIcon,
   projectCatalogueEntries,
 } from "@/entities/catalogues/model/catalogueOffline";
@@ -50,6 +49,8 @@ const contactIconOptions: { value: ContactIcon; label: string }[] = [
   { value: "mail", label: "Почта" },
   { value: "viber", label: "Viber" },
   { value: "link", label: "Ссылка" },
+  { value: "message", label: "Сообщение" },
+  { value: "max", label: "MAX" },
 ];
 const contactConversionOptions: Record<
   ContactFormat,
@@ -68,6 +69,7 @@ const contactConversionOptions: Record<
     { value: "vk", label: "ВКонтакте" },
     { value: "whatsapp", label: "WhatsApp" },
     { value: "instagram", label: "Instagram" },
+    { value: "max", label: "MAX" },
     { value: "viber", label: "Viber" },
   ],
 };
@@ -285,16 +287,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               ) : (
                 "Активен"
               ),
-          },
-          {
-            key: "conversion",
-            title: "Преобразование",
-            render: (entry: CatalogueEntry) =>
-              "format" in entry
-                ? contactConversionOptions[entry.format].find(
-                    (option) => option.value === contactKindConversion(entry),
-                  )?.label
-                : null,
           },
         ]
       : []),

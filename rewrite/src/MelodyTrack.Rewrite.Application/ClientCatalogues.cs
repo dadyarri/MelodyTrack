@@ -174,6 +174,8 @@ public sealed class ClientCataloguesService(IClientCataloguesStore store)
             "mail" => ContactIcon.Mail,
             "viber" => ContactIcon.Viber,
             "link" => ContactIcon.Link,
+            "message" => ContactIcon.Message,
+            "max" => ContactIcon.Max,
             null => ContactIconRules.Default(format),
             _ => (ContactIcon)(-1)
         };

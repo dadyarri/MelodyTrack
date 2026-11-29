@@ -9,6 +9,7 @@ export const contactConversions = [
   "whatsapp",
   "instagram",
   "viber",
+  "max",
 ] as const;
 
 export type ContactConversion = (typeof contactConversions)[number];
@@ -62,7 +63,8 @@ export function resolveContactHref(
   if (conversion === "telegram" && /^@[A-Za-z0-9_]{1,32}$/.test(raw))
     return `https://t.me/${raw.slice(1)}`;
   if (conversion === "vk" && /^@[A-Za-z0-9_.]{1,64}$/.test(raw))
-    return `https://vk.com/${raw.slice(1)}`;
+    return `https://vk.ru/${raw.slice(1)}`;
+  if (conversion === "max" && /^@[A-Za-z0-9_]+$/.test(raw)) return `https://max.ru/${raw.slice(1)}`;
   if (
     conversion === "instagram" &&
     /^@[A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?$/.test(raw) &&
@@ -103,6 +105,7 @@ export function contactValuePlaceholder(
       return format === "phone" ? "+7 900 123-45-67" : "@username, +7 900 123-45-67 или ссылка";
     case "vk":
     case "instagram":
+    case "max":
       return "@username или ссылка";
     case "phone":
     case "whatsapp":

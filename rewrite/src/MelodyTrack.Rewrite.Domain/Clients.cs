@@ -34,9 +34,9 @@ public sealed record ClientSource
 
 public enum ContactFormat { Phone, Email, Link }
 
-public enum ContactConversion { Phone, Email, Link, Telegram, Vk, Whatsapp, Instagram, Viber }
+public enum ContactConversion { Phone, Email, Link, Telegram, Vk, Whatsapp, Instagram, Viber, Max }
 
-public enum ContactIcon { Telegram, Vk, Whatsapp, Instagram, Phone, Mail, Viber, Link }
+public enum ContactIcon { Telegram, Vk, Whatsapp, Instagram, Phone, Mail, Viber, Link, Message, Max }
 
 public static class ContactIconRules
 {
@@ -66,7 +66,7 @@ public static class ContactConversionRules
         ContactFormat.Email => conversion == ContactConversion.Email,
         ContactFormat.Link => conversion is ContactConversion.Link or ContactConversion.Telegram
             or ContactConversion.Vk or ContactConversion.Whatsapp or ContactConversion.Instagram
-            or ContactConversion.Viber,
+            or ContactConversion.Viber or ContactConversion.Max,
         _ => false
     };
 
@@ -80,6 +80,7 @@ public static class ContactConversionRules
         ContactConversion.Whatsapp => "whatsapp",
         ContactConversion.Instagram => "instagram",
         ContactConversion.Viber => "viber",
+        ContactConversion.Max => "max",
         _ => throw new ArgumentOutOfRangeException(nameof(conversion))
     };
 
@@ -95,6 +96,7 @@ public static class ContactConversionRules
             "whatsapp" => ContactConversion.Whatsapp,
             "instagram" => ContactConversion.Instagram,
             "viber" => ContactConversion.Viber,
+            "max" => ContactConversion.Max,
             _ => (ContactConversion)(-1)
         };
         return Enum.IsDefined(conversion);

@@ -9,6 +9,8 @@ export const contactIcons = [
   "mail",
   "viber",
   "link",
+  "message",
+  "max",
 ] as const;
 
 export type ContactIcon = (typeof contactIcons)[number];
