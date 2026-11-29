@@ -7,9 +7,12 @@ import {
   projectCatalogueEntries,
 } from "@/entities/catalogues/model/catalogueOffline";
 import type {
+  ClientSource,
   ContactConversion,
   ContactFormat,
   ContactIcon,
+  ContactKind,
+  ExpenseCategory,
 } from "@/entities/catalogues/model/catalogues";
 import { useStaffSession } from "@/entities/session";
 import { useCatalogueOffline } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
@@ -23,6 +26,7 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import {
+  PaperBadge,
   PaperButton,
   PaperConfirm,
   PaperDrawer,
@@ -96,12 +100,14 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [archiveFilter, setArchiveFilter] = useState("active");
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "name", direction: "asc" }]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const version = useRef(0);
   const isContactKinds = type === "contact-kinds";
   const isExpenseCategories = type === "expense-categories";
+  const isClientSources = type === "client-sources";
   const title = isContactKinds
     ? "Виды контактов"
     : isExpenseCategories
@@ -155,6 +161,12 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   const filteredEntries = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("ru");
     return entries
+      .filter(
+        (entry) =>
+          (!isExpenseCategories && !isContactKinds && !isClientSources) ||
+          archiveFilter === "all" ||
+          Boolean("isArchived" in entry && entry.isArchived) === (archiveFilter === "archived"),
+      )
       .filter((entry) => entry.name.toLocaleLowerCase("ru").includes(query))
       .sort((a, b) => {
         for (const field of sort) {
@@ -172,7 +184,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         }
         return 0;
       });
-  }, [entries, search, sort]);
+  }, [entries, search, sort, archiveFilter, isExpenseCategories, isContactKinds, isClientSources]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredEntries.length / pageSize)));
   useErrorNotification(error ?? editor.error ?? offline.error, { title: "Ошибка справочника" });
   useOfflineNotifications({
@@ -220,13 +232,22 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             icon:
               draft.icon ??
               (draft.format === "email" ? "mail" : draft.format === "link" ? "link" : "phone"),
-            isArchived: draft.base && "isArchived" in draft.base ? draft.base.isArchived : false,
+            isArchived:
+              draft.base && "isArchived" in draft.base ? (draft.base.isArchived ?? false) : false,
             hasBeenUsed: draft.base && "hasBeenUsed" in draft.base ? draft.base.hasBeenUsed : false,
           }
         : {
             id: draft.id,
             name: draft.name.trim(),
             isUsed: draft.base && "isUsed" in draft.base ? draft.base.isUsed : false,
+            ...(isExpenseCategories || isClientSources
+              ? {
+                  isArchived:
+                    draft.base && "isArchived" in draft.base
+                      ? (draft.base.isArchived ?? false)
+                      : false,
+                }
+              : {}),
           };
       await offline.enqueue(
         {
@@ -247,26 +268,14 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       key: "name",
       title: "Название",
       sortable: true,
-      render: (entry) => {
-        const pending = commands.find((command) => command.entry.id === entry.id);
-        return (
-          <span className={isContactKinds ? styles.contactKindName : undefined}>
-            {isContactKinds && "format" in entry ? (
-              <Icon name={contactKindIcon(entry)} size={18} />
-            ) : null}
-            <span>{entry.name}</span>
-            {pending ? (
-              <span className={styles.pending}>
-                {pending.status === "pending"
-                  ? "В очереди"
-                  : pending.status === "conflict"
-                    ? "Конфликт"
-                    : "Не отправлено"}
-              </span>
-            ) : null}
-          </span>
-        );
-      },
+      render: (entry) => (
+        <span className={isContactKinds ? styles.contactKindName : undefined}>
+          {isContactKinds && "format" in entry ? (
+            <Icon name={contactKindIcon(entry)} size={18} />
+          ) : null}
+          <span>{entry.name}</span>
+        </span>
+      ),
     },
     ...(isContactKinds
       ? [
@@ -277,24 +286,37 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             render: (entry: CatalogueEntry) =>
               "format" in entry ? formats.find((item) => item.value === entry.format)?.label : null,
           },
-          {
-            key: "state",
-            title: "Состояние",
-            sortable: true,
-            render: (entry: CatalogueEntry) =>
-              "isArchived" in entry && entry.isArchived ? (
-                <span className={styles.archived}>Архив</span>
-              ) : (
-                "Активен"
-              ),
-          },
         ]
       : []),
+    {
+      key: "state",
+      title: "Состояние",
+      sortable: isContactKinds || isExpenseCategories || isClientSources,
+      render: (entry) => {
+        return (
+          <div className={styles.states}>
+            {isContactKinds || isExpenseCategories || isClientSources ? (
+              "isArchived" in entry && entry.isArchived ? (
+                <PaperBadge icon="archive" tone="muted">
+                  Архив
+                </PaperBadge>
+              ) : (
+                <PaperBadge icon="check">{isExpenseCategories ? "Активна" : "Активен"}</PaperBadge>
+              )
+            ) : null}
+          </div>
+        );
+      },
+    },
     {
       key: "actions",
       title: "Действия",
       render: (entry) => {
         const kind = "format" in entry ? entry : null;
+        const category = isExpenseCategories ? (entry as ExpenseCategory) : null;
+        const source = isClientSources ? (entry as ClientSource) : null;
+        const archivable: ContactKind | ExpenseCategory | ClientSource | null =
+          kind ?? category ?? source;
         const isUsed = kind ? kind.hasBeenUsed : "isUsed" in entry && entry.isUsed;
         const usedReason = kind
           ? "вид контакта уже использовался"
@@ -321,26 +343,56 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             >
               <Icon name="edit" size={18} />
             </button>
-            {kind ? (
-              <button
-                type="button"
-                aria-label={`${kind.isArchived ? "Восстановить" : "Архивировать"} ${kind.name}`}
-                title={kind.isArchived ? "Восстановить" : "Архивировать"}
-                data-guide-action={kind.isArchived ? "restore" : "archive"}
-                disabled={saving || !canMutate || blocked}
-                onClick={() =>
-                  void act(() =>
-                    offline.enqueue({
+            {archivable?.isArchived ? (
+              <PaperTooltip title="Восстановить" disabled={saving || !canMutate || blocked}>
+                <button
+                  type="button"
+                  aria-label={`Восстановить ${archivable.name}`}
+                  data-guide-action="restore"
+                  disabled={saving || !canMutate || blocked}
+                  onClick={() =>
+                    void act(() =>
+                      offline.enqueue({
+                        type,
+                        operation: "restore",
+                        base: archivable,
+                        entry: { ...archivable, isArchived: false },
+                      }),
+                    )
+                  }
+                >
+                  <Icon name="restore" size={18} />
+                </button>
+              </PaperTooltip>
+            ) : archivable ? (
+              <PaperConfirm
+                title={`Архивировать «${archivable.name}»?`}
+                tooltip="Архивировать"
+                confirmLabel="Архивировать"
+                loading={saving}
+                disabled={!canMutate || blocked}
+                onConfirm={(close) =>
+                  void act(async () => {
+                    await offline.enqueue({
                       type,
-                      operation: kind.isArchived ? "restore" : "archive",
-                      base: kind,
-                      entry: { ...kind, isArchived: !kind.isArchived },
-                    }),
-                  )
+                      operation: "archive",
+                      base: archivable,
+                      entry: { ...archivable, isArchived: true },
+                    });
+                    close();
+                  })
                 }
-              >
-                <Icon name={kind.isArchived ? "restore" : "archive"} size={18} />
-              </button>
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={`Архивировать ${archivable.name}`}
+                    title="Архивировать"
+                    data-guide-action="archive"
+                  >
+                    <Icon name="archive" size={18} />
+                  </button>
+                }
+              />
             ) : null}
             <PaperConfirm
               title={`Удалить «${entry.name}»?`}
@@ -424,6 +476,42 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             setSearch(value);
             setPage(1);
           }}
+          filters={
+            isExpenseCategories || isContactKinds || isClientSources ? (
+              <label className={recordStyles.field} htmlFor={`${formId}-state-filter`}>
+                <span>Состояние</span>
+                <PaperSelect
+                  id={`${formId}-state-filter`}
+                  aria-label={
+                    isExpenseCategories
+                      ? "Состояние категорий расходов"
+                      : isContactKinds
+                        ? "Состояние видов контактов"
+                        : "Состояние источников клиентов"
+                  }
+                  value={archiveFilter}
+                  options={[
+                    { value: "active", label: "Активные" },
+                    { value: "archived", label: "Архив" },
+                    { value: "all", label: "Все" },
+                  ]}
+                  onValueChange={(value) => {
+                    setArchiveFilter(value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+            ) : undefined
+          }
+          activeFilterCount={
+            (isExpenseCategories || isContactKinds || isClientSources) && archiveFilter !== "active"
+              ? 1
+              : 0
+          }
+          onResetFilters={() => {
+            setArchiveFilter("active");
+            setPage(1);
+          }}
           sort={sort}
           onSortChange={(value) => {
             setSort(value);
@@ -431,7 +519,14 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           }}
           loading={loading}
           error={error}
-          emptyDescription={search.trim() ? "Ничего не найдено" : "Записей пока нет"}
+          emptyDescription={
+            search.trim()
+              ? "Ничего не найдено"
+              : (isExpenseCategories || isContactKinds || isClientSources) &&
+                  archiveFilter === "archived"
+                ? "В архиве пока нет записей"
+                : "Записей пока нет"
+          }
           actions={
             <>
               <PaperTooltip title="Помощь">
@@ -455,57 +550,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           }
         />
       </div>
-      {commands.length ? (
-        <section className={styles.queue} aria-label="Очередь изменений">
-          <h2>Изменения на устройстве</h2>
-          {commands.map((command) => (
-            <div className={styles.queueItem} key={command.commandId}>
-              <p>
-                {command.entry.name} —{" "}
-                {command.operation === "create"
-                  ? "создание"
-                  : command.operation === "update"
-                    ? "изменение"
-                    : command.operation === "delete"
-                      ? "удаление"
-                      : command.operation === "archive"
-                        ? "архивирование"
-                        : "восстановление"}
-                .
-                {command.error
-                  ? ` ${command.error}`
-                  : command.status === "pending"
-                    ? " Ожидает отправки."
-                    : " Проверьте изменение."}
-              </p>
-              {command.status !== "pending" ? (
-                <div className={recordStyles.footer}>
-                  {command.status === "rejected" ? (
-                    <PaperButton
-                      disabled={saving || status !== "authenticated"}
-                      onClick={() => void act(() => offline.retry(command.commandId))}
-                    >
-                      Повторить
-                    </PaperButton>
-                  ) : null}
-                  <PaperConfirm
-                    title={`Отказаться от изменения «${command.entry.name}»?`}
-                    confirmLabel="Отказаться"
-                    loading={saving}
-                    onConfirm={(close) =>
-                      void act(async () => {
-                        await offline.discard(command.commandId);
-                        close();
-                      })
-                    }
-                    trigger={<PaperButton variant="danger">Отказаться от изменения</PaperButton>}
-                  />
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </section>
-      ) : null}
 
       <PaperDrawer
         title={

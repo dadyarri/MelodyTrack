@@ -64,11 +64,9 @@ export function projectStaffEntries(
           field.key === "role"
             ? roleLabel(entry.role)
             : field.key === "state"
-              ? entry.isArchived
-                ? "Архив"
-                : entry.isBlocked
-                  ? "Заблокирован"
-                  : "Активен"
+              ? entry.isBlocked
+                ? "Заблокирован"
+                : "Активен"
               : field.key === "login"
                 ? staffDisplayName(entry)
                 : entry.login;

@@ -1,10 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applicationApi } from "@/shared/api";
-import { getServices, readContactKinds, readServices } from "./cataloguesApi";
+import {
+  getServices,
+  readContactKinds,
+  readExpenseCategories,
+  readServices,
+  readSources,
+} from "./cataloguesApi";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("readExpenseCategories", () => {
+  it("reads archive state and retains legacy offline categories as active", () => {
+    const category = { id: "30000000-0000-4000-8000-000000000001", name: "Аренда", isUsed: true };
+    expect(readExpenseCategories([category])[0]?.isArchived).toBe(false);
+    expect(readExpenseCategories([{ ...category, isArchived: true }])[0]?.isArchived).toBe(true);
+    expect(readSources([category])).toEqual([{ ...category, isArchived: false }]);
+    expect(readSources([{ ...category, isArchived: true }])[0]?.isArchived).toBe(true);
+  });
 });
 
 describe("readContactKinds", () => {
@@ -43,7 +59,7 @@ describe("readServices", () => {
       "[API parser] Invalid response",
       {
         location: "services[].durationMinutes",
-        expected: "number: 30, 45, 60, 90 or 120",
+        expected: "positive int32 in 5-minute steps",
       },
       expect.any(Error),
     );
@@ -65,6 +81,13 @@ describe("readServices", () => {
     };
 
     expect(readServices([service])).toEqual([service]);
+    expect(readServices([{ ...service, durationMinutes: 75 }])[0]?.durationMinutes).toBe(75);
+    expect(() => readServices([{ ...service, durationMinutes: 7 }])).toThrow();
+    expect(readServices([{ ...service, durationMinutes: 125 }])[0]?.durationMinutes).toBe(125);
+    expect(readServices([{ ...service, durationMinutes: 2_147_483_645 }])[0]?.durationMinutes).toBe(
+      2_147_483_645,
+    );
+    expect(() => readServices([{ ...service, durationMinutes: 2_147_483_650 }])).toThrow();
     expect(
       readServices([
         {
@@ -81,12 +104,11 @@ describe("readServices", () => {
     expect(() => readServices([{ ...service, revision: 0 }])).toThrow();
     expect(() => readServices([{ ...service, durationMinutes: "60" }])).toThrow();
     expect(() => readServices([{ ...service, publicName: 42 }])).toThrow();
-    expect(
-      readServices([{ ...service, canArchive: undefined, archiveBlockedReason: undefined }])[0],
-    ).toMatchObject({
-      canArchive: false,
-      archiveBlockedReason: "Архивирование недоступно до подключения занятий, серий и оплат.",
-    });
+    const legacyService = readServices([
+      { ...service, canArchive: undefined, archiveBlockedReason: undefined },
+    ])[0];
+    expect(legacyService).toMatchObject({ canArchive: true });
+    expect(legacyService).not.toHaveProperty("archiveBlockedReason");
     const consultation = {
       ...service,
       isConsultation: true,

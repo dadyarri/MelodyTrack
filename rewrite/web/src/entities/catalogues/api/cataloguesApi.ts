@@ -32,7 +32,12 @@ export function readSources(value: unknown): ClientSource[] {
   if (!Array.isArray(value)) throw invalidResponse();
   return value.map((item: unknown) => {
     if (!isObject(item)) throw invalidResponse();
-    return { id: text(item.id), name: text(item.name), isUsed: boolean(item.isUsed) };
+    return {
+      id: text(item.id),
+      name: text(item.name),
+      isUsed: boolean(item.isUsed),
+      isArchived: item.isArchived === undefined ? false : boolean(item.isArchived),
+    };
   });
 }
 
@@ -59,7 +64,12 @@ export function readExpenseCategories(value: unknown): ExpenseCategory[] {
   if (!Array.isArray(value)) throw invalidResponse();
   return value.map((item: unknown) => {
     if (!isObject(item)) throw invalidResponse();
-    return { id: text(item.id), name: text(item.name), isUsed: boolean(item.isUsed) };
+    return {
+      id: text(item.id),
+      name: text(item.name),
+      isUsed: boolean(item.isUsed),
+      isArchived: item.isArchived === undefined ? false : boolean(item.isArchived),
+    };
   });
 }
 
@@ -69,8 +79,14 @@ export function readServices(value: unknown): ServiceCatalogueEntry[] {
     if (!isObject(item)) throw invalidResponse("services[]", "object");
     if (!Array.isArray(item.prices)) throw invalidResponse("services[].prices", "array");
     const durationMinutes = item.durationMinutes;
-    if (typeof durationMinutes !== "number" || ![30, 45, 60, 90, 120].includes(durationMinutes))
-      throw invalidResponse("services[].durationMinutes", "number: 30, 45, 60, 90 or 120");
+    if (
+      typeof durationMinutes !== "number" ||
+      !Number.isInteger(durationMinutes) ||
+      durationMinutes < 5 ||
+      durationMinutes > 2_147_483_647 ||
+      durationMinutes % 5 !== 0
+    )
+      throw invalidResponse("services[].durationMinutes", "positive int32 in 5-minute steps");
     if (!Number.isSafeInteger(item.revision) || Number(item.revision) <= 0)
       throw invalidResponse("services[].revision", "positive safe integer");
     const prices = item.prices.map((candidate: unknown) => {
@@ -92,6 +108,7 @@ export function readServices(value: unknown): ServiceCatalogueEntry[] {
       return { effectiveFrom, amount };
     });
     const isConsultation = boolean(item.isConsultation, "services[].isConsultation");
+    const isArchived = boolean(item.isArchived, "services[].isArchived");
     // Kiota reads a JSON null string as undefined; local snapshots use null.
     const publicName = item.publicName ?? null;
     if (publicName !== null && typeof publicName !== "string")
@@ -100,15 +117,21 @@ export function readServices(value: unknown): ServiceCatalogueEntry[] {
       id: text(item.id, "services[].id"),
       name: text(item.name, "services[].name"),
       publicName,
-      durationMinutes: durationMinutes as ServiceCatalogueEntry["durationMinutes"],
+      durationMinutes,
       isConsultation,
-      isArchived: boolean(item.isArchived, "services[].isArchived"),
+      isArchived,
       canArchive:
-        item.canArchive === undefined ? false : boolean(item.canArchive, "services[].canArchive"),
-      archiveBlockedReason:
-        item.archiveBlockedReason === undefined
-          ? "Архивирование недоступно до подключения занятий, серий и оплат."
-          : text(item.archiveBlockedReason, "services[].archiveBlockedReason"),
+        item.canArchive === undefined
+          ? !isArchived
+          : boolean(item.canArchive, "services[].canArchive"),
+      ...(item.archiveBlockedReason === undefined || item.archiveBlockedReason === null
+        ? {}
+        : {
+            archiveBlockedReason: text(
+              item.archiveBlockedReason,
+              "services[].archiveBlockedReason",
+            ),
+          }),
       revision: Number(item.revision),
       prices,
     };
@@ -204,6 +227,18 @@ export async function restoreService(
     .restore.post({ commandId, expectedRevision }, apiOptions(signal));
 }
 
+export async function archiveService(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedRevision: number,
+) {
+  await api.catalogues.services
+    .byId(id)
+    .archive.post({ commandId, expectedRevision }, apiOptions(signal));
+}
+
 function requireIsoDate(value: string): string {
   if (!Number.isFinite(Date.parse(value))) throw new Error("Некорректная дата новой цены.");
   return value;
@@ -242,6 +277,32 @@ export async function deleteExpenseCategory(
     .delete({ commandId, expectedName }, apiOptions(signal));
 }
 
+export async function archiveExpenseCategory(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedName: string,
+  expectedIsArchived: boolean,
+) {
+  await api.catalogues.expenseCategories
+    .byId(id)
+    .archive.post({ commandId, expectedName, expectedIsArchived }, apiOptions(signal));
+}
+
+export async function restoreExpenseCategory(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedName: string,
+  expectedIsArchived: boolean,
+) {
+  await api.catalogues.expenseCategories
+    .byId(id)
+    .restore.post({ commandId, expectedName, expectedIsArchived }, apiOptions(signal));
+}
+
 export async function createClientSource(
   api: Api,
   signal: AbortSignal,
@@ -273,6 +334,32 @@ export async function deleteClientSource(
   await api.catalogues.clientSources
     .byId(id)
     .delete({ commandId, expectedName }, apiOptions(signal));
+}
+
+export async function archiveClientSource(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedName: string,
+  expectedIsArchived: boolean,
+) {
+  await api.catalogues.clientSources
+    .byId(id)
+    .archive.post({ commandId, expectedName, expectedIsArchived }, apiOptions(signal));
+}
+
+export async function restoreClientSource(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expectedName: string,
+  expectedIsArchived: boolean,
+) {
+  await api.catalogues.clientSources
+    .byId(id)
+    .restore.post({ commandId, expectedName, expectedIsArchived }, apiOptions(signal));
 }
 
 export async function getContactKinds(api: Api, signal: AbortSignal) {

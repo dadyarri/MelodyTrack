@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Menu } from "@base-ui/react/menu";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { useEmployeeTraining } from "@/features/employee-training";
@@ -16,9 +16,11 @@ import styles from "./AppShell.module.css";
 export function AppShell({
   appearance,
   onToggleAppearance,
+  syncStatus,
 }: {
   appearance: Appearance;
   onToggleAppearance: () => void;
+  syncStatus?: ReactNode;
 }) {
   const { staff } = useStaffSession();
   const training = useEmployeeTraining();
@@ -30,7 +32,11 @@ export function AppShell({
       canViewHistory={staff.role === "superuser" || staff.role === "administrator"}
       enabled={training.ready && !training.active}
     >
-      <ShellContent appearance={appearance} onToggleAppearance={onToggleAppearance} />
+      <ShellContent
+        appearance={appearance}
+        onToggleAppearance={onToggleAppearance}
+        syncStatus={syncStatus}
+      />
     </ReleaseNotesProvider>
   );
 }
@@ -38,9 +44,11 @@ export function AppShell({
 function ShellContent({
   appearance,
   onToggleAppearance,
+  syncStatus,
 }: {
   appearance: Appearance;
   onToggleAppearance: () => void;
+  syncStatus?: ReactNode;
 }) {
   const { staff, status, signOut, error } = useStaffSession();
   useOfflineNotifications({ offline: status === "offline" });
@@ -218,6 +226,7 @@ function ShellContent({
             <Brand />
           </div>
           <div className={styles.headerActions}>
+            {syncStatus}
             <Menu.Root>
               <Menu.Trigger
                 type="button"

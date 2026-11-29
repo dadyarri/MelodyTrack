@@ -33,6 +33,7 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import {
+  PaperBadge,
   PaperButton,
   PaperConfirm,
   PaperDrawer,
@@ -83,6 +84,7 @@ export function UsersPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [stateFilter, setStateFilter] = useState("all");
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "login", direction: "asc" }]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -176,8 +178,12 @@ export function UsersPage() {
   }, [ownership]);
 
   const filtered = useMemo(
-    () => projectStaffEntries(entries, search, sort),
-    [entries, search, sort],
+    () =>
+      projectStaffEntries(entries, search, sort).filter((entry) => {
+        if (stateFilter === "all") return true;
+        return stateFilter === "blocked" ? entry.isBlocked : !entry.isBlocked;
+      }),
+    [entries, search, sort, stateFilter],
   );
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const canManage =
@@ -260,12 +266,12 @@ export function UsersPage() {
       title: "Состояние",
       sortable: true,
       render: (entry) =>
-        entry.isArchived ? (
-          <span className={styles.archived}>Архив</span>
-        ) : entry.isBlocked ? (
-          <span className={styles.blocked}>Заблокирован</span>
+        entry.isBlocked ? (
+          <PaperBadge icon="lock" tone="error">
+            Заблокирован
+          </PaperBadge>
         ) : (
-          "Активен"
+          <PaperBadge icon="check">Активен</PaperBadge>
         ),
     },
     {
@@ -411,6 +417,30 @@ export function UsersPage() {
             setSearch(value);
             setPage(1);
           }}
+          filters={
+            <label className={recordStyles.field} htmlFor="users-state-filter">
+              <span>Состояние</span>
+              <PaperSelect
+                id="users-state-filter"
+                aria-label="Состояние пользователей"
+                value={stateFilter}
+                options={[
+                  { value: "all", label: "Все" },
+                  { value: "active", label: "Активные" },
+                  { value: "blocked", label: "Заблокированные" },
+                ]}
+                onValueChange={(value) => {
+                  setStateFilter(value);
+                  setPage(1);
+                }}
+              />
+            </label>
+          }
+          activeFilterCount={stateFilter === "all" ? 0 : 1}
+          onResetFilters={() => {
+            setStateFilter("all");
+            setPage(1);
+          }}
           sort={sort}
           onSortChange={(value) => {
             setSort(value);
@@ -418,7 +448,9 @@ export function UsersPage() {
           }}
           loading={loading}
           error={error}
-          emptyDescription={search.trim() ? "Ничего не найдено" : "Сотрудников пока нет"}
+          emptyDescription={
+            search.trim() || stateFilter !== "all" ? "Ничего не найдено" : "Сотрудников пока нет"
+          }
           actions={
             <>
               <PaperTooltip title="Помощь">

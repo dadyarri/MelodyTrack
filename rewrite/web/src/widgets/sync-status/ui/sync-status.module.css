@@ -1,0 +1,128 @@
+.trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.trigger:hover,
+.trigger[data-popup-open] {
+  background: var(--color-soft);
+  color: var(--color-text);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.icons {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.layer[data-visible="true"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.spinner {
+  position: absolute;
+  inset: -4px;
+  border: 1.5px solid transparent;
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+
+.count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 10px;
+  background: var(--color-soft);
+  color: var(--color-text);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.positioner {
+  z-index: 1100;
+}
+
+.popup {
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(70dvh, var(--available-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+.status,
+.changes p {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.changes article {
+  padding-block: 14px;
+  border-top: 1px solid var(--color-line);
+}
+.changes article > div {
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .layer {
+    transition:
+      opacity 220ms ease,
+      transform 220ms ease;
+  }
+  .spinner {
+    animation: spin 1.4s linear infinite;
+  }
+  .popup {
+    transition:
+      opacity var(--motion-fast) ease,
+      transform var(--motion-fast) ease;
+    transform-origin: var(--transform-origin);
+  }
+  .popup[data-starting-style],
+  .popup[data-ending-style] {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

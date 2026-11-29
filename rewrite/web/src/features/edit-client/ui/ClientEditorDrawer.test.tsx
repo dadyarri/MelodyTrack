@@ -68,6 +68,34 @@ const phoneContacts: DirectoryClient["contacts"] = [
 ];
 
 describe("client editor", () => {
+  it("excludes archived sources from new assignments while keeping the original source selectable", async () => {
+    const sourceOptions = [
+      ...sources,
+      { id: "archived", name: "Старый источник", isArchived: true },
+    ];
+    const props = {
+      open: true,
+      sourceOptions,
+      contactKinds: kinds,
+      onClose: vi.fn(),
+      onSave: vi.fn(),
+    };
+    const view = render(<ClientEditorDrawer {...props} client={null} />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Источник" }));
+    expect(await screen.findByRole("option", { name: "Рекомендация" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Старый источник" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Источник" }), { key: "Escape" });
+
+    view.rerender(
+      <ClientEditorDrawer
+        {...props}
+        client={{ ...client([]), sourceId: "archived", sourceName: "Старый источник" }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Источник" }));
+    expect(await screen.findByRole("option", { name: "Старый источник" })).toBeTruthy();
+  });
+
   it("keeps draft controls and input focus stable while autosaving", async () => {
     let finishSave: (() => void) | undefined;
     const put = vi.fn(

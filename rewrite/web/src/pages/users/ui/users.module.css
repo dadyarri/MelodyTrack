@@ -1,12 +1,3 @@
-.archived,
-.blocked {
-  color: var(--color-muted);
-}
-
-.blocked {
-  color: var(--color-error);
-}
-
 .name {
   display: block;
   width: 100%;

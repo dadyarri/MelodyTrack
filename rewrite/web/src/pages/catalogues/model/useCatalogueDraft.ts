@@ -49,6 +49,29 @@ type Draft = {
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+async function withCatalogueDraftLock<T>(owner: string, work: () => Promise<T>): Promise<T> {
+  if (!navigator.locks?.request)
+    throw new Error("Браузер не поддерживает безопасную запись черновиков.");
+  const signal = AbortSignal.timeout(10_000);
+  const outcome = await navigator.locks
+    .request(`melodytrack.catalogue-work:${owner}`, { signal }, async () => {
+      try {
+        return { ok: true as const, value: await work() };
+      } catch (cause) {
+        return { ok: false as const, cause };
+      }
+    })
+    .catch((cause: unknown) => {
+      if (signal.aborted)
+        throw new Error(
+          "Черновик занят другой операцией. Повторите попытку через несколько секунд.",
+        );
+      throw cause;
+    });
+  if (!outcome.ok) throw outcome.cause;
+  return outcome.value;
+}
+
 export function readCatalogueDraft(
   value: unknown,
   type: CatalogueType,
@@ -93,7 +116,10 @@ export function readCatalogueDraft(
       (value.operation === "price" && value.base === null) ||
       typeof value.publicName !== "string" ||
       typeof value.durationMinutes !== "number" ||
-      ![30, 45, 60, 90, 120].includes(value.durationMinutes) ||
+      !Number.isInteger(value.durationMinutes) ||
+      value.durationMinutes < 5 ||
+      value.durationMinutes > 2_147_483_647 ||
+      value.durationMinutes % 5 !== 0 ||
       typeof value.isConsultation !== "boolean" ||
       (value.operation === "create" &&
         (typeof value.initialPrice !== "number" ||
@@ -133,13 +159,26 @@ export function useCatalogueDraft(type: CatalogueType) {
   const [open, setOpen] = useState(false);
   const epoch = useRef(0);
   const writes = useRef(Promise.resolve());
+  const pendingWrite = useRef<(() => void) | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const observed = useRef<string | undefined>(undefined);
   const key = `catalogue-work:draft:${type}`;
 
+  const cancelPendingWrite = useCallback(() => {
+    if (debounceTimer.current !== null) clearTimeout(debounceTimer.current);
+    debounceTimer.current = null;
+    pendingWrite.current = null;
+  }, []);
+
+  const flushPendingWrite = useCallback(() => {
+    const write = pendingWrite.current;
+    cancelPendingWrite();
+    write?.();
+  }, [cancelPendingWrite]);
+
   async function withDraftLock<T>(work: () => Promise<T>): Promise<T> {
-    if (!owner || !navigator.locks?.request)
-      throw new Error("Браузер не поддерживает безопасную запись черновиков.");
-    return navigator.locks.request(`melodytrack.catalogue-work:${owner}`, work);
+    if (!owner) throw new Error("Браузер не поддерживает безопасную запись черновиков.");
+    return withCatalogueDraftLock(owner, work);
   }
 
   useEffect(() => {
@@ -162,9 +201,10 @@ export function useCatalogueDraft(type: CatalogueType) {
           setError("Черновик недоступен или имеет неизвестный формат. Он не перезаписан.");
       });
     return () => {
+      flushPendingWrite();
       ++epoch.current;
     };
-  }, [get, key, owner, ready, type, staff?.role]);
+  }, [get, key, owner, ready, type, staff?.role, flushPendingWrite]);
 
   const persist = useCallback(
     (next: Draft) => {
@@ -173,29 +213,24 @@ export function useCatalogueDraft(type: CatalogueType) {
       // Register each lock immediately so navigation cannot drop pending autosaves
       // or let an access-revocation cleanup overtake already queued writes.
       const task = (async () => {
-        if (!navigator.locks?.request)
-          throw new Error("Браузер не поддерживает безопасную запись черновиков.");
-        await navigator.locks.request(
-          `melodytrack.catalogue-work:${next.ownerStaffId}`,
-          async () => {
-            const current = await get(key);
-            if (JSON.stringify(current) !== observed.current)
+        await withCatalogueDraftLock(next.ownerStaffId, async () => {
+          const current = await get(key);
+          if (JSON.stringify(current) !== observed.current)
+            throw new Error(
+              "Черновик изменён в другой вкладке. Обновите страницу перед продолжением.",
+            );
+          const queue = await get(catalogueOfflineKey);
+          if (queue !== undefined) {
+            if (!isCatalogueQueue(queue, next.ownerStaffId))
+              throw new Error("Очередь недоступна. Черновик не перезаписан.");
+            if (queue.acceptedCommandIds.includes(next.commandId))
               throw new Error(
-                "Черновик изменён в другой вкладке. Обновите страницу перед продолжением.",
+                "Изменение уже добавлено в очередь. Обновите страницу перед продолжением.",
               );
-            const queue = await get(catalogueOfflineKey);
-            if (queue !== undefined) {
-              if (!isCatalogueQueue(queue, next.ownerStaffId))
-                throw new Error("Очередь недоступна. Черновик не перезаписан.");
-              if (queue.acceptedCommandIds.includes(next.commandId))
-                throw new Error(
-                  "Изменение уже добавлено в очередь. Обновите страницу перед продолжением.",
-                );
-            }
-            await put(key, next, "pending");
-            observed.current = JSON.stringify(next);
-          },
-        );
+          }
+          await put(key, next, "pending");
+          observed.current = JSON.stringify(next);
+        });
         if (epoch.current === generation) setError(null);
       })();
       writes.current = task;
@@ -302,11 +337,14 @@ export function useCatalogueDraft(type: CatalogueType) {
     )
       next.conversion = patch.format;
     setDraft(next);
-    persist(next);
+    cancelPendingWrite();
+    pendingWrite.current = () => persist(next);
+    debounceTimer.current = setTimeout(flushPendingWrite, 350);
   }
 
   async function clear() {
     if (!remove || !ready) throw new Error("Локальное хранилище недоступно.");
+    cancelPendingWrite();
     const generation = epoch.current;
     await writes.current.catch(() => undefined);
     if (epoch.current !== generation) throw new DOMException("Account changed", "AbortError");
@@ -326,11 +364,13 @@ export function useCatalogueDraft(type: CatalogueType) {
   }
 
   async function close() {
+    flushPendingWrite();
     await writes.current;
     setOpen(false);
   }
 
   async function flush() {
+    flushPendingWrite();
     const generation = epoch.current;
     await writes.current;
     await withDraftLock(async () => {

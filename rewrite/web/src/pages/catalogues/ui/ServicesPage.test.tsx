@@ -144,21 +144,36 @@ describe("ServicesPage", () => {
     expect(within(history).queryByRole("spinbutton")).toBeNull();
   });
 
-  it("shows archive unavailability from the initial server snapshot", async () => {
-    const blocked = {
+  it("confirms archival and queues it offline even with an older cached prohibition", async () => {
+    mocks.status = "offline";
+    const legacy = {
       ...service,
       canArchive: false,
       archiveBlockedReason: "Архивирование недоступно до подключения занятий, серий и оплат.",
     };
-    mocks.getServices.mockResolvedValue([blocked]);
+    mocks.getServices.mockResolvedValue([legacy]);
     renderPage();
 
     const archive = await screen.findByRole("button", {
-      name: "Архивирование недоступно: Архивирование недоступно до подключения занятий, серий и оплат.",
+      name: "Архивировать Гитара",
     });
-    expect(archive).toHaveProperty("disabled", true);
-    expect(archive.getAttribute("title")).toBeNull();
-    expect(mocks.createService).not.toHaveBeenCalled();
+    await waitFor(() => expect(archive).toHaveProperty("disabled", false));
+    fireEvent.click(archive);
+    const confirmation = await screen.findByRole("dialog", { name: "Архивировать «Гитара»?" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Архивировать" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Архивировать «Гитара»?" })).toBeNull(),
+    );
+    const queue = mocks.records.get("catalogue-work:queue") as {
+      commands: { operation: string; base: ServiceCatalogueEntry; entry: ServiceCatalogueEntry }[];
+    };
+    expect(queue.commands).toHaveLength(1);
+    expect(queue.commands[0]).toMatchObject({
+      operation: "archive",
+      base: { isArchived: false, revision: 1 },
+      entry: { isArchived: true, revision: 1 },
+    });
+    expect(queue.commands[0]?.entry.prices).toEqual(service.prices);
   });
 
   it("confirms restoration of an archived service and queues it without changing its history", async () => {
@@ -246,6 +261,26 @@ describe("ServicesPage", () => {
     expect(queue.commands[0]?.entry.durationMinutes).toBe(60);
     expect(queue.commands[0]?.entry.prices).toEqual([]);
     expect(mocks.createService).not.toHaveBeenCalled();
+  });
+
+  it("preserves an exact clock duration in an offline service command", async () => {
+    mocks.status = "offline";
+    renderPage();
+    const form = await openNewService();
+    fireEvent.change(within(form).getByRole("textbox", { name: /Название/ }), {
+      target: { value: "Вокал" },
+    });
+    const clock = within(form).getByRole("group", { name: "Длительность занятия" });
+    fireEvent.wheel(clock, { deltaY: -40 });
+    fireEvent.wheel(clock, { deltaY: -40 });
+    fireEvent.wheel(clock, { deltaY: -40 });
+    fireEvent.click(within(form).getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const queue = mocks.records.get("catalogue-work:queue") as {
+      commands: { entry: ServiceCatalogueEntry }[];
+    };
+    expect(queue.commands[0]?.entry.durationMinutes).toBe(75);
   });
 
   it("queues a future price in UTC from Moscow local time", async () => {
@@ -358,6 +393,35 @@ describe("ServicesPage", () => {
     expect(await screen.findByRole("button", { name: "Назначить цену: Гитара" })).toHaveProperty(
       "disabled",
       true,
+    );
+    const trigger = screen.getByRole("button", { name: "Назначить цену: Гитара" }).parentElement;
+    if (!trigger) throw new Error("Expected disabled tooltip wrapper");
+    expect(trigger.tagName).toBe("SPAN");
+    expect(trigger.tabIndex).toBe(0);
+    fireEvent.keyDown(document, { key: "Tab" });
+    act(() => trigger.focus());
+    expect(document.activeElement).toBe(trigger);
+    expect(await screen.findByRole("tooltip")).toHaveProperty(
+      "textContent",
+      "Консультация бесплатна",
+    );
+  });
+
+  it("explains why a service with a paid current price cannot become a consultation", async () => {
+    renderPage();
+    const edit = await screen.findByRole("button", { name: "Изменить Гитара" });
+    await waitFor(() => expect(edit).toHaveProperty("disabled", false));
+    fireEvent.click(edit);
+    const dialog = await screen.findByRole("dialog", { name: "Изменить · Гитара" });
+    const consultation = within(dialog).getByRole("combobox", { name: "Консультация" });
+    expect(consultation).toHaveProperty("disabled", true);
+    if (!consultation.parentElement) throw new Error("Expected disabled tooltip wrapper");
+    const trigger = consultation.parentElement;
+    fireEvent.keyDown(document, { key: "Tab" });
+    act(() => trigger.focus());
+    expect(await screen.findByRole("tooltip")).toHaveProperty(
+      "textContent",
+      "Текущая цена больше нуля",
     );
   });
 });

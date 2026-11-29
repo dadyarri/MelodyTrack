@@ -14,6 +14,7 @@ import { DateTimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
 import {
+  PaperBadge,
   PaperButton,
   PaperConfirm,
   PaperDrawer,
@@ -26,19 +27,10 @@ import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import { useCatalogueCache } from "../model/useCatalogueCache";
 import { useCatalogueDraft } from "../model/useCatalogueDraft";
 import styles from "./catalogues.module.css";
+import { ServiceDurationClock } from "./ServiceDurationClock";
 import { ServicePriceHistory } from "./ServicePriceHistory";
 
-const serviceDurations = [30, 45, 60, 90, 120] as const;
-const durationOptions = serviceDurations.map((value) => ({
-  value: String(value),
-  label: `${value} мин`,
-}));
 const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
-const dateTime = new Intl.DateTimeFormat("ru-RU", {
-  timeZone: "Europe/Moscow",
-  dateStyle: "short",
-  timeStyle: "short",
-});
 
 export function currentServicePrice(entry: ServiceCatalogueEntry, now: number): number | null {
   return (
@@ -85,6 +77,12 @@ export function ServicesPage() {
   const version = useRef(0);
   const owner = `${staff?.staffId}:${staff?.role}`;
   const draft = editor.draft;
+  const consultationBlocked = Boolean(
+    draft?.base &&
+      "prices" in draft.base &&
+      !draft.base.isConsultation &&
+      currentServicePrice(draft.base, now) !== 0,
+  );
   const isPrice = draft?.operation === "price";
   const commands = offline.commands.filter((command) => command.type === "services");
   const acceptedDraft = draft !== null && offline.acceptedCommandIds.includes(draft.commandId);
@@ -219,13 +217,16 @@ export function ServicesPage() {
 
   async function save() {
     if (!draft || !canMutate || acceptedDraft || !draft.name.trim()) return;
+    if (!isPrice && (draft.durationMinutes ?? 60) > 775) {
+      setError("Выберите длительность не более 12 ч 55 мин.");
+      return;
+    }
     await act(async () => {
       await editor.flush();
       const base = draft.base && "prices" in draft.base ? draft.base : null;
       const entry: ServiceCatalogueEntry = {
         ...(base ?? {
-          canArchive: false,
-          archiveBlockedReason: "Архивирование недоступно до подключения занятий, серий и оплат.",
+          canArchive: true,
         }),
         id: draft.id,
         name: draft.name.trim(),
@@ -276,21 +277,24 @@ export function ServicesPage() {
       key: "name",
       title: "Название",
       sortable: true,
-      render: (entry) => (
-        <>
-          <span>{entry.name}</span>
-          {entry.isArchived ? <span className={styles.pending}>Архив</span> : null}
-          {commands.some((command) => command.entry.id === entry.id) ? (
-            <span className={styles.pending}>
-              {commands.some(
-                (command) => command.entry.id === entry.id && command.status !== "pending",
-              )
-                ? "Требует внимания"
-                : "В очереди"}
-            </span>
-          ) : null}
-        </>
-      ),
+      render: (entry) => entry.name,
+    },
+    {
+      key: "state",
+      title: "Состояние",
+      render: (entry) => {
+        return (
+          <div className={styles.states}>
+            {entry.isArchived ? (
+              <PaperBadge icon="archive" tone="muted">
+                Архив
+              </PaperBadge>
+            ) : (
+              <PaperBadge icon="check">Активна</PaperBadge>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "publicName",
@@ -302,7 +306,11 @@ export function ServicesPage() {
       key: "duration",
       title: "Длительность",
       sortable: true,
-      render: (entry) => `${entry.durationMinutes} мин`,
+      render: (entry) => {
+        const hours = Math.floor(entry.durationMinutes / 60);
+        const minutes = entry.durationMinutes % 60;
+        return hours ? `${hours} ч${minutes ? ` ${minutes} мин` : ""}` : `${minutes} мин`;
+      },
     },
     {
       key: "kind",
@@ -355,6 +363,7 @@ export function ServicesPage() {
             </PaperTooltip>
             <PaperTooltip
               title={entry.isConsultation ? "Консультация бесплатна" : "Назначить цену"}
+              disabled={disabled || entry.isConsultation}
             >
               <button
                 type="button"
@@ -369,6 +378,7 @@ export function ServicesPage() {
             {entry.isArchived ? (
               <PaperConfirm
                 title={`Восстановить «${entry.name}»?`}
+                tooltip="Восстановить"
                 confirmLabel="Восстановить"
                 loading={saving}
                 disabled={restoreDisabled}
@@ -395,24 +405,34 @@ export function ServicesPage() {
                 }
               />
             ) : (
-              <PaperTooltip
-                title={
-                  entry.archiveBlockedReason ||
-                  "Архивирование недоступно до подключения занятий, серий и оплат."
+              <PaperConfirm
+                title={`Архивировать «${entry.name}»?`}
+                tooltip="Архивировать"
+                confirmLabel="Архивировать"
+                loading={saving}
+                disabled={disabled}
+                onConfirm={(close) =>
+                  void act(async () => {
+                    await offline.enqueue({
+                      type: "services",
+                      operation: "archive",
+                      entry: { ...entry, isArchived: true },
+                      base: entry,
+                    });
+                    close();
+                  })
                 }
-              >
-                <span>
+                trigger={
                   <button
                     type="button"
-                    aria-label={`Архивирование недоступно: ${entry.archiveBlockedReason || "не подключены занятия, серии и оплаты"}`}
+                    aria-label={`Архивировать ${entry.name}`}
                     data-guide-action="archive"
-                    disabled
-                    aria-disabled="true"
+                    disabled={disabled}
                   >
                     <Icon name="archive" size={18} />
                   </button>
-                </span>
-              </PaperTooltip>
+                }
+              />
             )}
           </div>
         );
@@ -520,60 +540,6 @@ export function ServicesPage() {
           }
         />
       </div>
-      {commands.length ? (
-        <section className={styles.queue} aria-label="Очередь изменений">
-          <h2>Изменения на устройстве</h2>
-          {commands.map((command) => (
-            <div key={command.commandId} className={styles.queueItem}>
-              <p>
-                {command.entry.name} —{" "}
-                {command.operation === "create"
-                  ? "создание"
-                  : command.operation === "price"
-                    ? "новая цена"
-                    : command.operation === "restore"
-                      ? "восстановление"
-                      : "изменение"}
-                .{" "}
-                {command.error ??
-                  (command.status === "pending" ? "Ожидает отправки." : "Проверьте изменение.")}
-              </p>
-              {command.servicePrice ? (
-                <p>
-                  {money.format(command.servicePrice.amount)} ·{" "}
-                  {command.servicePrice.effectiveFrom
-                    ? `${dateTime.format(new Date(command.servicePrice.effectiveFrom))} МСК`
-                    : "с момента сохранения на сервере"}
-                </p>
-              ) : null}
-              {command.status !== "pending" ? (
-                <div className={recordStyles.footer}>
-                  {command.status === "rejected" ? (
-                    <PaperButton
-                      disabled={saving || status !== "authenticated"}
-                      onClick={() => void act(() => offline.retry(command.commandId))}
-                    >
-                      Повторить
-                    </PaperButton>
-                  ) : null}
-                  <PaperConfirm
-                    title={`Отказаться от изменения «${command.entry.name}»?`}
-                    confirmLabel="Отказаться"
-                    loading={saving}
-                    trigger={<PaperButton variant="danger">Отказаться</PaperButton>}
-                    onConfirm={(close) =>
-                      void act(async () => {
-                        await offline.discard(command.commandId);
-                        close();
-                      })
-                    }
-                  />
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </section>
-      ) : null}
       <PaperDrawer
         title={history ? `Цены · ${history.name}` : "История цен"}
         open={history !== null}
@@ -705,42 +671,33 @@ export function ServicesPage() {
                     onChange={(event) => editor.update({ publicName: event.currentTarget.value })}
                   />
                 </label>
-                <label className={recordStyles.field} htmlFor={`${formId}-duration`}>
-                  <span>Длительность</span>
-                  <PaperSelect
-                    id={`${formId}-duration`}
-                    value={String(draft?.durationMinutes ?? 60)}
-                    options={durationOptions}
-                    onValueChange={(value) => {
-                      const durationMinutes = serviceDurations.find(
-                        (entry) => String(entry) === value,
-                      );
-                      if (durationMinutes !== undefined) editor.update({ durationMinutes });
-                    }}
-                  />
-                </label>
+                <ServiceDurationClock
+                  value={draft?.durationMinutes ?? 60}
+                  disabled={saving || !canMutate || acceptedDraft}
+                  onChange={(durationMinutes) => editor.update({ durationMinutes })}
+                />
                 <label className={recordStyles.field} htmlFor={`${formId}-consultation`}>
                   <span>Консультация</span>
-                  <PaperSelect
-                    id={`${formId}-consultation`}
-                    value={draft?.isConsultation ? "yes" : "no"}
-                    disabled={Boolean(
-                      draft?.base &&
-                        "prices" in draft.base &&
-                        !draft.base.isConsultation &&
-                        currentServicePrice(draft.base, now) !== 0,
-                    )}
-                    options={[
-                      { value: "no", label: "Нет" },
-                      { value: "yes", label: "Да" },
-                    ]}
-                    onValueChange={(value) =>
-                      editor.update({
-                        isConsultation: value === "yes",
-                        ...(!draft?.base && value === "yes" ? { initialPrice: 0 } : {}),
-                      })
-                    }
-                  />
+                  <PaperTooltip
+                    title={consultationBlocked && "Текущая цена больше нуля"}
+                    disabled={consultationBlocked}
+                  >
+                    <PaperSelect
+                      id={`${formId}-consultation`}
+                      value={draft?.isConsultation ? "yes" : "no"}
+                      disabled={consultationBlocked}
+                      options={[
+                        { value: "no", label: "Нет" },
+                        { value: "yes", label: "Да" },
+                      ]}
+                      onValueChange={(value) =>
+                        editor.update({
+                          isConsultation: value === "yes",
+                          ...(!draft?.base && value === "yes" ? { initialPrice: 0 } : {}),
+                        })
+                      }
+                    />
+                  </PaperTooltip>
                 </label>
                 {!draft?.base ? (
                   <label className={recordStyles.field} htmlFor={`${formId}-initial`}>

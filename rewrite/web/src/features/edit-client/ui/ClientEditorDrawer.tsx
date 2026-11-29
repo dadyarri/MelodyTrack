@@ -49,7 +49,7 @@ export type ClientCardDraft = {
 type ClientEditorDrawerProps = {
   open: boolean;
   client: DirectoryClient | null;
-  sourceOptions: { id: string; name: string }[];
+  sourceOptions: { id: string; name: string; isArchived?: boolean }[];
   contactKinds: ClientContactKind[];
   loading?: boolean;
   saving?: boolean;
@@ -887,7 +887,9 @@ export function ClientEditorDrawer({
               {...fieldValidation("sourceId")}
               value={draft.sourceId || null}
               placeholder="Выберите источник"
-              options={sourceOptions.map((source) => ({ value: source.id, label: source.name }))}
+              options={sourceOptions
+                .filter((source) => !source.isArchived || source.id === client?.sourceId)
+                .map((source) => ({ value: source.id, label: source.name }))}
               onValueChange={(sourceId) => update("sourceId", sourceId)}
             />
           </div>

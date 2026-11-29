@@ -10,12 +10,16 @@ export interface ClientSource {
   id: string;
   name: string;
   isUsed: boolean;
+  /** Missing only in offline records saved before source archival was introduced. */
+  isArchived?: boolean;
 }
 
 export interface ExpenseCategory {
   id: string;
   name: string;
   isUsed: boolean;
+  /** Missing only in offline records saved before category archival was introduced. */
+  isArchived?: boolean;
 }
 
 export interface ServicePrice {
@@ -27,7 +31,7 @@ export interface ServiceCatalogueEntry {
   id: string;
   name: string;
   publicName: string | null;
-  durationMinutes: 30 | 45 | 60 | 90 | 120;
+  durationMinutes: number;
   isConsultation: boolean;
   isArchived: boolean;
   canArchive?: boolean;

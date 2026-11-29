@@ -234,9 +234,15 @@ describe("client directory response", () => {
         contactKinds: [],
       }),
     ).toEqual({
-      sources: [{ id: "source-a", name: "Рекомендация" }],
+      sources: [{ id: "source-a", name: "Рекомендация", isArchived: false }],
       contactKinds: [],
     });
+    expect(
+      readDirectoryOptions({
+        sources: [{ id: "archived", name: "Старый источник", isArchived: true }],
+        contactKinds: [],
+      }).sources,
+    ).toEqual([{ id: "archived", name: "Старый источник", isArchived: true }]);
     expect(() => readDirectoryOptions({ sources: [{ id: "source-a", name: "" }] })).toThrow();
   });
 });

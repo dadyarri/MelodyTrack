@@ -1019,41 +1019,6 @@ export function PaymentsPage() {
           />
         </div>
       ) : null}
-      {offline.commands.length ? (
-        <section className={styles.queue} aria-label="Очередь платежей">
-          <h2>Изменения на устройстве</h2>
-          {offline.commands.map((command) => (
-            <div key={command.commandId} className={styles.queueItem}>
-              <p>
-                {command.operation === "create"
-                  ? "Создание платежа"
-                  : command.operation === "update"
-                    ? "Изменение платежа"
-                    : "Удаление платежа"}
-                .{" "}
-                {command.error ??
-                  (command.status === "pending" ? "Ожидает отправки." : "Проверьте изменение.")}
-              </p>
-              {command.status !== "pending" ? (
-                <div className={recordStyles.footer}>
-                  <PaperButton
-                    disabled={status !== "authenticated"}
-                    onClick={() => void offline.retry(command.commandId)}
-                  >
-                    Повторить
-                  </PaperButton>
-                  <PaperConfirm
-                    title="Отказаться от изменения платежа?"
-                    confirmLabel="Отказаться"
-                    trigger={<PaperButton variant="danger">Отказаться</PaperButton>}
-                    onConfirm={(close) => void offline.discard(command.commandId).then(close)}
-                  />
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </section>
-      ) : null}
       <PaymentCreateDrawer
         open={createOpen}
         clientSearchAvailable={canSearchClients}

@@ -2,7 +2,7 @@ import { roleLabel, type StaffDirectoryEntry, staffDisplayName } from "@/entitie
 import { readContactIcon } from "@/shared/lib/contact-icons";
 import { contactHref } from "@/shared/lib/contact-links";
 import { Icon } from "@/shared/ui/Icon";
-import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
+import { PaperBadge, PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./users.module.css";
 
 export function StaffCardDrawer({
@@ -45,7 +45,15 @@ export function StaffCardDrawer({
             </div>
             <div>
               <dt>Состояние</dt>
-              <dd>{staff.isArchived ? "Архив" : staff.isBlocked ? "Заблокирован" : "Активен"}</dd>
+              <dd>
+                {staff.isBlocked ? (
+                  <PaperBadge icon="lock" tone="error">
+                    Заблокирован
+                  </PaperBadge>
+                ) : (
+                  <PaperBadge icon="check">Активен</PaperBadge>
+                )}
+              </dd>
             </div>
           </dl>
           <section aria-label="Контакты">

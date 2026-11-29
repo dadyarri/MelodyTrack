@@ -154,15 +154,6 @@
 .profileDrawer {
   width: min(480px, 100vw);
 }
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-  font-size: 13px;
-}
 .notice {
   display: grid;
   gap: 8px;

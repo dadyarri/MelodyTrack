@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { ApiError } from "@/shared/api";
 import { Notifications } from "@/shared/ui/notifications";
+import { SyncStatusMenu } from "@/widgets/sync-status/ui/SyncStatusMenu";
 import { CataloguesPage } from "./CataloguesPage";
 
 function required<T>(value: T | null | undefined): T {
@@ -25,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   deleteClientSource: vi.fn(),
   deleteContactKind: vi.fn(),
   deleteExpenseCategory: vi.fn(),
+  archiveExpenseCategory: vi.fn(),
+  restoreExpenseCategory: vi.fn(),
   setContactKindArchived: vi.fn(),
   openCatalogueGuide: vi.fn(),
   repeatRequest: false,
@@ -43,6 +46,17 @@ vi.mock("@/entities/offline-storage", () => ({
     get: mocks.get,
     put: mocks.put,
     remove: mocks.remove,
+  }),
+}));
+
+vi.mock("@/features/payment-offline/model/PaymentOfflineProvider", () => ({
+  usePaymentOffline: () => ({
+    ready: true,
+    syncing: false,
+    error: null,
+    commands: [],
+    retry: vi.fn(),
+    discard: vi.fn(),
   }),
 }));
 
@@ -68,6 +82,8 @@ vi.mock("@/entities/catalogues/api/cataloguesApi", async (importOriginal) => ({
   deleteClientSource: mocks.deleteClientSource,
   deleteContactKind: mocks.deleteContactKind,
   deleteExpenseCategory: mocks.deleteExpenseCategory,
+  archiveExpenseCategory: mocks.archiveExpenseCategory,
+  restoreExpenseCategory: mocks.restoreExpenseCategory,
   setContactKindArchived: mocks.setContactKindArchived,
 }));
 
@@ -98,7 +114,12 @@ const kinds = [
   },
 ];
 const expenseCategories = [
-  { id: "30000000-0000-4000-8000-000000000001", name: "Аренда", isUsed: true },
+  {
+    id: "30000000-0000-4000-8000-000000000001",
+    name: "Аренда",
+    isUsed: true,
+    isArchived: false,
+  },
 ];
 const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
 
@@ -106,6 +127,7 @@ function renderPage(path = "/catalogues/client-sources") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <CatalogueOfflineProvider>
+        <SyncStatusMenu />
         <CataloguesPage />
         <Notifications appearance="light" />
       </CatalogueOfflineProvider>
@@ -171,6 +193,43 @@ describe("CataloguesPage", () => {
     expect(mocks.getClientSources).toHaveBeenCalledTimes(2);
   });
 
+  it("archives and restores a used client source through the state filter", async () => {
+    mocks.status = "offline";
+    mocks.getClientSources.mockResolvedValue([{ ...required(sources[0]), isUsed: true }]);
+    renderPage();
+
+    expect(await screen.findByRole("row", { name: /Рекомендация/ })).toBeTruthy();
+    expect(screen.getByText("Активен")).toBeTruthy();
+    const archive = screen.getByRole("button", { name: "Архивировать Рекомендация" });
+    await waitFor(() => expect(archive).toHaveProperty("disabled", false));
+    fireEvent.click(archive);
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Архивировать «Рекомендация»?" })).getByRole(
+        "button",
+        { name: "Архивировать" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Архивировать Рекомендация" })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Состояние источников клиентов" }));
+    const option = await screen.findByRole("option", { name: "Архив" });
+    fireEvent.pointerDown(option, { pointerType: "mouse" });
+    fireEvent.click(option);
+    const restore = await screen.findByRole("button", { name: "Восстановить Рекомендация" });
+    fireEvent.click(restore);
+
+    await waitFor(() => {
+      const queue = mocks.records.get("catalogue-work:queue") as {
+        commands: { operation: string; entry: { isArchived?: boolean; isUsed: boolean } }[];
+      };
+      expect(queue.commands.map((command) => command.operation)).toEqual(["archive", "restore"]);
+      expect(queue.commands[0]?.entry).toMatchObject({ isArchived: true, isUsed: true });
+      expect(queue.commands[1]?.entry).toMatchObject({ isArchived: false, isUsed: true });
+    });
+  });
+
   it("reuses a create command id when the request callback is retried", async () => {
     mocks.repeatRequest = true;
     renderPage();
@@ -230,24 +289,41 @@ describe("CataloguesPage", () => {
     expect(mocks.openCatalogueGuide).toHaveBeenCalledOnce();
   });
 
-  it("requires explicit confirmation before deleting a catalogue row", async () => {
-    renderPage();
-    const remove = await screen.findByRole("button", { name: "Удалить Рекомендация" });
-    await waitFor(() => expect(remove).toHaveProperty("disabled", false));
+  it.each([
+    {
+      path: "/catalogues/client-sources",
+      name: "Рекомендация",
+      operation: "deleteClientSource" as const,
+    },
+    {
+      path: "/catalogues/expense-categories",
+      name: "Аренда",
+      operation: "deleteExpenseCategory" as const,
+    },
+  ])(
+    "requires explicit confirmation before deleting a row in $path",
+    async ({ path, name, operation }) => {
+      mocks.getExpenseCategories.mockResolvedValue(
+        expenseCategories.map((entry) => ({ ...entry, isUsed: false })),
+      );
+      renderPage(path);
+      const remove = await screen.findByRole("button", { name: `Удалить ${name}` });
+      await waitFor(() => expect(remove).toHaveProperty("disabled", false));
 
-    fireEvent.click(remove);
-    const popup = await screen.findByRole("dialog", { name: "Удалить «Рекомендация»?" });
-    expect(mocks.deleteClientSource).not.toHaveBeenCalled();
-    fireEvent.click(within(popup).getByRole("button", { name: "Отмена" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(mocks.deleteClientSource).not.toHaveBeenCalled();
+      fireEvent.click(remove);
+      const popup = await screen.findByRole("dialog", { name: `Удалить «${name}»?` });
+      expect(mocks[operation]).not.toHaveBeenCalled();
+      fireEvent.click(within(popup).getByRole("button", { name: "Отмена" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocks[operation]).not.toHaveBeenCalled();
 
-    fireEvent.click(remove);
-    const confirmation = await screen.findByRole("dialog", { name: "Удалить «Рекомендация»?" });
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Удалить" }));
+      fireEvent.click(remove);
+      const confirmation = await screen.findByRole("dialog", { name: `Удалить «${name}»?` });
+      fireEvent.click(within(confirmation).getByRole("button", { name: "Удалить" }));
 
-    await waitFor(() => expect(mocks.deleteClientSource).toHaveBeenCalledOnce());
-  });
+      await waitFor(() => expect(mocks[operation]).toHaveBeenCalledOnce());
+    },
+  );
 
   it("disables deletion for an expense category with historical usage", async () => {
     renderPage("/catalogues/expense-categories");
@@ -259,6 +335,38 @@ describe("CataloguesPage", () => {
     expect(remove).toHaveProperty("disabled", true);
     expect(remove.getAttribute("title")).toBe("Категория уже использовалась");
     expect(mocks.deleteExpenseCategory).not.toHaveBeenCalled();
+  });
+
+  it("archives a used category offline and restores it from the archive filter", async () => {
+    mocks.status = "offline";
+    renderPage("/catalogues/expense-categories");
+    const archive = await screen.findByRole("button", { name: "Архивировать Аренда" });
+    await waitFor(() => expect(archive).toHaveProperty("disabled", false));
+    fireEvent.click(archive);
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Архивировать «Аренда»?" })).getByRole(
+        "button",
+        { name: "Архивировать" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Архивировать Аренда" })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Состояние категорий расходов" }));
+    const option = await screen.findByRole("option", { name: "Архив" });
+    fireEvent.pointerDown(option, { pointerType: "mouse" });
+    fireEvent.click(option);
+    fireEvent.click(await screen.findByRole("button", { name: "Восстановить Аренда" }));
+
+    await waitFor(() => {
+      const queue = mocks.records.get("catalogue-work:queue") as {
+        commands: { operation: string; entry: { isArchived: boolean; isUsed: boolean } }[];
+      };
+      expect(queue.commands.map((command) => command.operation)).toEqual(["archive", "restore"]);
+      expect(queue.commands[1]?.entry).toMatchObject({ isArchived: false, isUsed: true });
+    });
+    expect(mocks.archiveExpenseCategory).not.toHaveBeenCalled();
   });
 
   it("queues a new expense category and sends it through the catalogue API", async () => {
@@ -280,6 +388,36 @@ describe("CataloguesPage", () => {
     });
   });
 
+  it.each([
+    { path: "/catalogues/client-sources", name: "Рекомендация" },
+    { path: "/catalogues/expense-categories", name: "Аренда" },
+    { path: "/catalogues/contact-kinds", name: "Телефон" },
+  ])(
+    "keeps the row and queue unchanged when archiving is cancelled in $path",
+    async ({ path, name }) => {
+      mocks.status = "offline";
+      mocks.getContactKinds.mockResolvedValue(kinds);
+      renderPage(path);
+      const archive = await screen.findByRole("button", { name: `Архивировать ${name}` });
+      await waitFor(() => expect(archive).toHaveProperty("disabled", false));
+
+      fireEvent.click(archive);
+      const confirmation = await screen.findByRole("dialog", { name: `Архивировать «${name}»?` });
+      const queueBeforeCancel = mocks.records.get("catalogue-work:queue") as
+        | { commands: unknown[] }
+        | undefined;
+      expect(queueBeforeCancel?.commands ?? []).toEqual([]);
+      fireEvent.click(within(confirmation).getByRole("button", { name: "Отмена" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(screen.getByRole("button", { name: `Архивировать ${name}` })).toBeTruthy();
+      const queueAfterCancel = mocks.records.get("catalogue-work:queue") as
+        | { commands: unknown[] }
+        | undefined;
+      expect(queueAfterCancel?.commands ?? []).toEqual([]);
+    },
+  );
+
   it("archives a contact kind with its expected current state", async () => {
     mocks.getContactKinds.mockResolvedValue(kinds);
     renderPage("/catalogues/contact-kinds");
@@ -287,6 +425,13 @@ describe("CataloguesPage", () => {
     const archive = await screen.findByRole("button", { name: "Архивировать Телефон" });
     await waitFor(() => expect(archive).toHaveProperty("disabled", false));
     fireEvent.click(archive);
+
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Архивировать «Телефон»?" })).getByRole(
+        "button",
+        { name: "Архивировать" },
+      ),
+    );
 
     await waitFor(() => expect(mocks.setContactKindArchived).toHaveBeenCalledOnce());
     const call = required(mocks.setContactKindArchived.mock.calls[0]);
@@ -375,7 +520,12 @@ describe("CataloguesPage", () => {
     fireEvent.click(create);
     fireEvent.change(await screen.findByLabelText("Название"), { target: { value: "Выставка" } });
     fireEvent.submit(required(screen.getByRole("dialog").querySelector("form")));
-    await screen.findByRole("row", { name: /Выставка.*В очереди/ });
+    const row = await screen.findByRole("row", { name: /Выставка/ });
+    expect(within(row).queryByText("В очереди")).toBeNull();
+    expect(screen.queryByText("Ожидает отправки.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Синхронизация: Нет подключения" }));
+    await screen.findByText("Ожидает отправки.");
+    expect(screen.queryByRole("region", { name: "Очередь изменений" })).toBeNull();
     expect(mocks.createClientSource).not.toHaveBeenCalled();
     const saved = structuredClone(mocks.records.get("catalogue-work:queue"));
 
@@ -421,11 +571,20 @@ describe("CataloguesPage", () => {
     fireEvent.click(edit);
     fireEvent.change(await screen.findByLabelText("Название"), { target: { value: "Выставка" } });
     fireEvent.submit(required(screen.getByRole("dialog").querySelector("form")));
+    await waitFor(() => expect(screen.queryByLabelText("Название")).toBeNull());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Синхронизация: Синхронизация требует внимания" }),
+    );
     const discard = await screen.findByRole("button", { name: "Отказаться от изменения" });
     await waitFor(() => expect(discard).toHaveProperty("disabled", false));
 
     fireEvent.click(discard);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Отказаться" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Отказаться от изменения «Выставка»?" })).getByRole(
+        "button",
+        { name: "Отказаться" },
+      ),
+    );
 
     await screen.findByRole("row", { name: /Рекомендация/ });
     await waitFor(() =>

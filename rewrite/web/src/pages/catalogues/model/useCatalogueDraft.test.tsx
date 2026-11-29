@@ -39,7 +39,7 @@ describe("Catalogue drafts", () => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: (_name: string, work: () => unknown) => {
+        request: (_name: string, _options: LockOptions, work: () => unknown) => {
           const task = lock.catch(() => undefined).then(work);
           lock = task;
           return task;
@@ -49,7 +49,9 @@ describe("Catalogue drafts", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     cleanup();
+    vi.useRealTimers();
     if (locksDescriptor) Object.defineProperty(navigator, "locks", locksDescriptor);
     else Reflect.deleteProperty(navigator, "locks");
   });
@@ -92,6 +94,75 @@ describe("Catalogue drafts", () => {
     expect(storage.records.get(key)).toEqual(future);
   });
 
+  it("debounces rapid duration changes and persists only the latest value", async () => {
+    const hook = renderHook(() => useCatalogueDraft("services"));
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    act(() => hook.result.current.begin(null));
+    await act(async () => {
+      await hook.result.current.flush();
+    });
+    storage.put.mockClear();
+    vi.useFakeTimers();
+
+    for (let durationMinutes = 5; durationMinutes <= 150; durationMinutes += 5) {
+      act(() => hook.result.current.update({ durationMinutes }));
+    }
+    expect(hook.result.current.draft?.durationMinutes).toBe(150);
+    expect(storage.put).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+
+    expect(storage.put).toHaveBeenCalledTimes(1);
+    expect(storage.records.get("catalogue-work:draft:services")).toMatchObject({
+      durationMinutes: 150,
+    });
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it.each(["close", "flush"] as const)(
+    "persists pending duration changes immediately on %s",
+    async (operation) => {
+      const hook = renderHook(() => useCatalogueDraft("services"));
+      await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+      act(() => hook.result.current.begin(null));
+      await act(async () => {
+        await hook.result.current.flush();
+      });
+      vi.useFakeTimers();
+      act(() => hook.result.current.update({ durationMinutes: 125 }));
+
+      await act(async () => {
+        await hook.result.current[operation]();
+      });
+
+      expect(storage.records.get("catalogue-work:draft:services")).toMatchObject({
+        durationMinutes: 125,
+      });
+    },
+  );
+
+  it("does not recreate a deleted draft from a pending autosave", async () => {
+    const hook = renderHook(() => useCatalogueDraft("services"));
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    act(() => hook.result.current.begin(null));
+    await act(async () => {
+      await hook.result.current.flush();
+    });
+    vi.useFakeTimers();
+    act(() => hook.result.current.update({ durationMinutes: 125 }));
+
+    await act(async () => {
+      await hook.result.current.clear();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+
+    expect(storage.records.has("catalogue-work:draft:services")).toBe(false);
+    expect(hook.result.current.draft).toBeNull();
+  });
+
   it("finishes queued autosaves after navigating away from the editor", async () => {
     const hook = renderHook(() => useCatalogueDraft("client-sources"));
     await waitFor(() => expect(hook.result.current.loaded).toBe(true));
@@ -102,6 +173,7 @@ describe("Catalogue drafts", () => {
     let release!: () => void;
     const held = navigator.locks.request(
       "melodytrack.catalogue-work:staff-a",
+      {},
       () =>
         new Promise<void>((resolve) => {
           release = resolve;
@@ -125,6 +197,49 @@ describe("Catalogue drafts", () => {
         "staff-a",
       ),
     ).toThrow();
+  });
+
+  it("preserves a service draft when deletion times out waiting for a lock and allows retry", async () => {
+    const hook = renderHook(() => useCatalogueDraft("services"));
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    act(() => hook.result.current.begin(null));
+    await act(async () => {
+      await hook.result.current.flush();
+    });
+    const saved = storage.records.get("catalogue-work:draft:services");
+    const timeout = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    const request = vi.spyOn(navigator.locks, "request");
+    request.mockImplementationOnce(
+      (_name, options) =>
+        new Promise((_resolve, reject) => {
+          (options as LockOptions).signal?.addEventListener(
+            "abort",
+            () => {
+              reject(new DOMException("Lock request aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    await act(async () => {
+      const deletion = hook.result.current.clear();
+      const rejected = expect(deletion).rejects.toThrow("Черновик занят другой операцией");
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+      timeout.abort();
+      await rejected;
+    });
+
+    expect(hook.result.current.open).toBe(true);
+    expect(storage.records.get("catalogue-work:draft:services")).toEqual(saved);
+    expect(storage.remove).not.toHaveBeenCalled();
+    request.mockRestore();
+    await act(async () => {
+      await hook.result.current.clear();
+    });
+    expect(hook.result.current.open).toBe(false);
+    expect(storage.records.has("catalogue-work:draft:services")).toBe(false);
   });
 
   it("reads an expense category draft without a contact format", () => {

@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { PaperButton } from "./PaperButton";
 import styles from "./PaperConfirm.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 
 /** Anchored confirmation. Call close only after the action succeeds; keep errors in the caller. */
 export function PaperConfirm({
@@ -13,6 +14,7 @@ export function PaperConfirm({
   loading = false,
   disabled = false,
   variant = "danger",
+  tooltip,
 }: {
   trigger: ReactElement;
   title: ReactNode;
@@ -22,6 +24,7 @@ export function PaperConfirm({
   loading?: boolean;
   disabled?: boolean;
   variant?: "primary" | "danger";
+  tooltip?: string;
 }) {
   const [open, setOpen] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -34,7 +37,9 @@ export function PaperConfirm({
         else setOpen(next);
       }}
     >
-      <Popover.Trigger render={trigger} disabled={disabled || loading} />
+      <PaperTooltip title={tooltip} disabled={disabled || loading}>
+        <Popover.Trigger render={trigger} disabled={disabled || loading} />
+      </PaperTooltip>
       <Popover.Portal>
         <Popover.Positioner
           side="bottom"

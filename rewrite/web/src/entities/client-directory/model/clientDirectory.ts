@@ -39,7 +39,7 @@ export type DirectoryPage = {
   totalPages: number;
 };
 export type DirectoryOptions = {
-  sources: { id: string; name: string }[];
+  sources: { id: string; name: string; isArchived?: boolean }[];
   contactKinds: {
     id: string;
     name: string;
@@ -181,6 +181,10 @@ export function readDirectoryOptions(value: unknown): DirectoryOptions {
       return {
         id: text(item.id, "clients.options.sources[].id"),
         name: text(item.name, "clients.options.sources[].name"),
+        isArchived:
+          item.isArchived === undefined
+            ? false
+            : boolean(item.isArchived, "clients.options.sources[].isArchived"),
       };
     }),
     contactKinds: contactKinds.map((item: unknown) => {

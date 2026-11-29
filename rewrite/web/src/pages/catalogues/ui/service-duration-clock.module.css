@@ -1,0 +1,82 @@
+.widget {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--control-radius, 6px);
+}
+
+.widget legend {
+  padding: 0 6px;
+}
+
+.value {
+  fill: var(--color-muted);
+  pointer-events: none;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.accessibleValue {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.surface {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding-block: 12px;
+  cursor: ns-resize;
+  touch-action: pan-x pinch-zoom;
+  user-select: none;
+}
+
+.clock {
+  display: block;
+  width: min(100%, 260px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.face {
+  fill: var(--color-elevated);
+  stroke: var(--color-line);
+}
+
+.hand {
+  fill: var(--color-primary);
+  shape-rendering: geometricPrecision;
+}
+
+.minute {
+  fill: var(--color-text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.center {
+  fill: var(--color-primary);
+}
+
+.widget:disabled {
+  opacity: 0.55;
+}
+
+.widget:disabled .surface {
+  cursor: default;
+  touch-action: auto;
+}

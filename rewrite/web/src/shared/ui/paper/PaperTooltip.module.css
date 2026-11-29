@@ -2,6 +2,14 @@
   z-index: 1400;
 }
 
+.disabledTrigger {
+  display: inline-flex;
+}
+
+.disabledTrigger > * {
+  pointer-events: none;
+}
+
 .tooltip {
   max-width: min(300px, calc(100vw - 24px));
   border: 1px solid var(--color-line);

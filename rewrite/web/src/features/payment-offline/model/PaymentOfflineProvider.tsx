@@ -60,6 +60,7 @@ type Queue = {
 };
 type OfflineValue = {
   ready: boolean;
+  syncing: boolean;
   error: string | null;
   commands: PaymentOfflineCommand[];
   confirmedCommands: ConfirmedPaymentCommand[];
@@ -329,6 +330,7 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
   const owner = staff?.staffId ?? null;
   const vaultReady = storage?.status === "unlocked" && storage.staffId === owner;
   const [ready, setReady] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [commands, setCommands] = useState<PaymentOfflineCommand[]>([]);
   const [confirmedCommands, setConfirmedCommands] = useState<ConfirmedPaymentCommand[]>([]);
@@ -704,6 +706,7 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
             continue;
           }
           try {
+            setSyncing(true);
             await send(item, AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]));
             if (ownerRef.current !== staffId || generation.current !== epoch) return;
             const nextBalanceGeneration =
@@ -763,6 +766,7 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
     } catch {
       if (ownerRef.current === staffId) setError(localError);
     } finally {
+      setSyncing(false);
       pumping.current = false;
     }
   }, [owner, ready, vaultReady, status, withLock, readQueue, send, saveQueue, publish]);
@@ -935,6 +939,7 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OfflineValue>(
     () => ({
       ready,
+      syncing: status === "authenticated" && syncing,
       error,
       commands,
       confirmedCommands,
@@ -958,6 +963,8 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
     }),
     [
       ready,
+      status,
+      syncing,
       error,
       commands,
       confirmedCommands,

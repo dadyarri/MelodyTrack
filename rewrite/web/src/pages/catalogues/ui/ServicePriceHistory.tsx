@@ -1,4 +1,5 @@
 import type { ServiceCatalogueEntry } from "@/entities/catalogues/model/catalogues";
+import { PaperBadge } from "@/shared/ui/paper";
 import styles from "./service-price-history.module.css";
 
 const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
@@ -46,9 +47,11 @@ export function ServicePriceHistory({ entry, now }: { entry: ServiceCatalogueEnt
                   <div className={styles.row}>
                     <strong>{money.format(price.amount)}</strong>
                     {future ? (
-                      <span className={styles.planned}>Запланирована</span>
+                      <PaperBadge icon="clock" tone="muted">
+                        Запланирована
+                      </PaperBadge>
                     ) : active ? (
-                      <span className={styles.badge}>Действует</span>
+                      <PaperBadge icon="check">Действует</PaperBadge>
                     ) : null}
                   </div>
                   <div className={styles.period}>

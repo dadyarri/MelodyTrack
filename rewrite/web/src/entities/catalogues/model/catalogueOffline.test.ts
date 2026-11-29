@@ -19,7 +19,7 @@ const service = {
   id: "30000000-0000-4000-8000-000000000001",
   name: "Массаж",
   publicName: null,
-  durationMinutes: 60 as const,
+  durationMinutes: 60,
   isConsultation: false,
   isArchived: false,
   revision: 7,
@@ -51,6 +51,24 @@ function queue(command = change()): CatalogueQueue {
 }
 
 describe("Catalogue offline commands", () => {
+  it.each([125, 40000, 2_147_483_645])(
+    "retains a duration of %i minutes through the durable service queue",
+    (durationMinutes) => {
+      const command = change({
+        type: "services",
+        aggregateId: service.id,
+        base: service,
+        entry: { ...service, durationMinutes },
+      });
+
+      expect(() => validateCatalogueCommandInput(command)).not.toThrow();
+      expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
+      expect(projectCatalogueEntries("services", [service], [command])).toEqual([
+        { ...service, durationMinutes },
+      ]);
+    },
+  );
+
   it("replays a legacy contact kind creation after default icon normalization", () => {
     const entry = {
       id: "20000000-0000-4000-8000-000000000001",
@@ -66,7 +84,7 @@ describe("Catalogue offline commands", () => {
         type: "contact-kinds",
         operation: "create",
         base: null,
-        entry: { ...entry, icon: "phone", conversion: "phone" },
+        entry: { ...entry, icon: "phone" as const, conversion: "phone" as const },
       }),
     ).toBe(true);
   });
@@ -215,14 +233,14 @@ describe("Catalogue offline commands", () => {
     expect(
       matchesCatalogueCommandPayload(receipt, {
         ...command,
-        entry: { ...kind, name: "Рабочий телефон", conversion: "phone" },
-        base: { ...kind, conversion: "phone" },
+        entry: { ...kind, name: "Рабочий телефон", conversion: "phone" as const },
+        base: { ...kind, conversion: "phone" as const },
       }),
     ).toBe(true);
     expect(
       matchesCatalogueCommandPayload(receipt, {
         ...command,
-        entry: { ...kind, name: "Рабочий телефон", conversion: "telegram" },
+        entry: { ...kind, name: "Рабочий телефон", conversion: "telegram" as const },
       }),
     ).toBe(false);
     saved.commands = [];
@@ -266,12 +284,72 @@ describe("Catalogue offline commands", () => {
     ).toEqual([original]);
   });
 
-  it("rejects archive commands for client sources", () => {
-    expect(() => validateCatalogueCommandInput(change({ operation: "archive" }))).toThrow();
+  it("keeps legacy source receipts valid and archives and restores used sources", () => {
+    const legacy = { ...original, isUsed: true };
+    const legacyReceipt = JSON.stringify([
+      "client-sources",
+      "update",
+      { ...legacy, name: "Выставка" },
+      legacy,
+    ]);
+    const edit = change({ base: legacy, entry: { ...legacy, name: "Выставка" } });
+    expect(matchesCatalogueCommandPayload(legacyReceipt, edit)).toBe(true);
+
+    const active = { ...legacy, isArchived: false };
+    const archived = { ...active, isArchived: true };
+    const archive = change({
+      type: "client-sources",
+      operation: "archive",
+      base: active,
+      entry: archived,
+    });
+    expect(() => validateCatalogueCommandInput(archive)).not.toThrow();
+    expect(isCatalogueQueue(queue(archive), "staff-a")).toBe(true);
+    const restore = change({
+      type: "client-sources",
+      operation: "restore",
+      base: archived,
+      entry: active,
+      commandId: "019a0000-0000-7000-8000-000000000003",
+    });
+    expect(() => validateCatalogueCommandInput(restore)).not.toThrow();
+    expect(projectCatalogueEntries("client-sources", [active], [archive, restore])).toEqual([
+      active,
+    ]);
+  });
+
+  it("preserves legacy category commands and projects archive and restore of used categories", () => {
+    const legacy = { ...original, isUsed: true };
+    expect(
+      isCatalogueQueue(
+        queue(change({ type: "expense-categories", base: legacy, entry: legacy })),
+        "staff-a",
+      ),
+    ).toBe(true);
+    const archived = { ...legacy, isArchived: true };
+    const archive = change({
+      type: "expense-categories",
+      operation: "archive",
+      base: legacy,
+      entry: archived,
+    });
+    expect(() => validateCatalogueCommandInput(archive)).not.toThrow();
+    expect(isCatalogueQueue(queue(archive), "staff-a")).toBe(true);
+    const restore = change({
+      type: "expense-categories",
+      operation: "restore",
+      base: archived,
+      entry: { ...archived, isArchived: false },
+      commandId: "019a0000-0000-7000-8000-000000000002",
+    });
+    expect(() => validateCatalogueCommandInput(restore)).not.toThrow();
+    expect(projectCatalogueEntries("expense-categories", [legacy], [archive, restore])).toEqual([
+      { ...legacy, isArchived: false },
+    ]);
   });
 
   it("projects expense category deletes and rejects deletion of a used category", () => {
-    const category = { ...original, isUsed: false };
+    const category = { ...original, isUsed: false, isArchived: false };
     const deletion = change({
       type: "expense-categories",
       operation: "delete",
@@ -314,7 +392,7 @@ describe("Catalogue offline commands", () => {
     );
   });
 
-  it("projects and validates only restoration for an archived service", () => {
+  it("archives and restores services despite legacy archive-block metadata", () => {
     const archived = {
       ...service,
       isArchived: true,
@@ -322,6 +400,15 @@ describe("Catalogue offline commands", () => {
       archiveBlockedReason: "Архив недоступен",
     };
     const restored = { ...archived, isArchived: false };
+    const archive = change({
+      type: "services",
+      operation: "archive",
+      aggregateId: service.id,
+      base: { ...service, canArchive: false, archiveBlockedReason: "Архив недоступен" },
+      entry: archived,
+    });
+    expect(() => validateCatalogueCommandInput(archive)).not.toThrow();
+    expect(isCatalogueQueue(queue(archive), "staff-a")).toBe(true);
     const command = change({
       type: "services",
       operation: "restore",
@@ -333,9 +420,6 @@ describe("Catalogue offline commands", () => {
     expect(() => validateCatalogueCommandInput(command)).not.toThrow();
     expect(isCatalogueQueue(queue(command), "staff-a")).toBe(true);
     expect(projectCatalogueEntries("services", [archived], [command])).toEqual([restored]);
-    expect(() =>
-      validateCatalogueCommandInput({ ...command, operation: "archive", entry: archived }),
-    ).toThrow();
     expect(() =>
       validateCatalogueCommandInput({ ...command, entry: { ...restored, prices: [] } }),
     ).toThrow();

@@ -9,6 +9,9 @@ import {
   useState,
 } from "react";
 import {
+  archiveClientSource,
+  archiveExpenseCategory,
+  archiveService,
   createClientSource,
   createContactKind,
   createExpenseCategory,
@@ -20,6 +23,8 @@ import {
   readContactKinds,
   readExpenseCategories,
   readSources,
+  restoreClientSource,
+  restoreExpenseCategory,
   restoreService,
   scheduleServicePrice,
   setContactKindArchived,
@@ -49,7 +54,11 @@ import {
   samePayload,
   validateCatalogueCommandInput,
 } from "@/entities/catalogues/model/catalogueOffline";
-import type { ContactKind, ServiceCatalogueEntry } from "@/entities/catalogues/model/catalogues";
+import type {
+  ContactKind,
+  ExpenseCategory,
+  ServiceCatalogueEntry,
+} from "@/entities/catalogues/model/catalogues";
 import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
@@ -61,6 +70,7 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 
 type CatalogueOfflineContextValue = {
   ready: boolean;
+  syncing: boolean;
   error: string | null;
   commands: CatalogueCommand[];
   enqueue(input: CatalogueCommandInput, expectedDraft?: unknown): Promise<void>;
@@ -171,7 +181,10 @@ function isKnownDraft(
         (draft.operation === "create") === (draft.base === null) &&
         (draft.operation !== "price" || draft.base !== null) &&
         typeof draft.publicName === "string" &&
-        [30, 45, 60, 90, 120].includes(Number(draft.durationMinutes)) &&
+        Number.isInteger(draft.durationMinutes) &&
+        Number(draft.durationMinutes) >= 5 &&
+        Number(draft.durationMinutes) <= 2_147_483_647 &&
+        Number(draft.durationMinutes) % 5 === 0 &&
         typeof draft.isConsultation === "boolean" &&
         (draft.operation === "create") === (typeof draft.initialPrice === "number") &&
         (draft.initialPrice === undefined ||
@@ -218,6 +231,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const [commands, setCommands] = useState<CatalogueCommand[]>([]);
   const [acceptedCommandIds, setAcceptedCommandIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
@@ -547,11 +561,13 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
           }
           if (command.operation === "restore")
             return restoreService(api, requestSignal, id, command.commandId, base.revision);
+          if (command.operation === "archive")
+            return archiveService(api, requestSignal, id, command.commandId, base.revision);
           throw new Error("Неизвестная операция услуги.");
         }
         if (command.type === "expense-categories") {
-          const entry = command.entry as Extract<CatalogueEntry, { isUsed: boolean }>;
-          const base = command.base as Extract<CatalogueEntry, { isUsed: boolean }> | null;
+          const entry = command.entry as ExpenseCategory;
+          const base = command.base as ExpenseCategory | null;
           if (command.operation === "create")
             return createExpenseCategory(api, requestSignal, {
               id,
@@ -566,6 +582,24 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
               expectedName: base.name,
               commandId: command.commandId,
             });
+          if (command.operation === "archive" || command.operation === "restore")
+            return command.operation === "archive"
+              ? archiveExpenseCategory(
+                  api,
+                  requestSignal,
+                  id,
+                  command.commandId,
+                  base.name,
+                  base.isArchived ?? false,
+                )
+              : restoreExpenseCategory(
+                  api,
+                  requestSignal,
+                  id,
+                  command.commandId,
+                  base.name,
+                  base.isArchived ?? false,
+                );
           return deleteExpenseCategory(api, requestSignal, id, command.commandId, base.name);
         }
         if (command.type === "client-sources") {
@@ -585,6 +619,24 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
               expectedName: base.name,
               commandId: command.commandId,
             });
+          if (command.operation === "archive" || command.operation === "restore")
+            return command.operation === "archive"
+              ? archiveClientSource(
+                  api,
+                  requestSignal,
+                  id,
+                  command.commandId,
+                  base.name,
+                  base.isArchived ?? false,
+                )
+              : restoreClientSource(
+                  api,
+                  requestSignal,
+                  id,
+                  command.commandId,
+                  base.name,
+                  base.isArchived ?? false,
+                );
           return deleteClientSource(api, requestSignal, id, command.commandId, base.name);
         }
         const entry = command.entry as Extract<CatalogueEntry, { format: string }>;
@@ -658,6 +710,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
           }
           let serverCommitted = false;
           try {
+            setSyncing(true);
             await send(candidate, AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]));
             serverCommitted = true;
             if (
@@ -739,6 +792,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       if (!isAbortError(cause) && alive.current && currentStaffId.current === owner)
         setError(safeLocalError(cause));
     } finally {
+      setSyncing(false);
       if (controller.current === abort) controller.current = null;
       pumping.current = false;
     }
@@ -888,8 +942,29 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   );
 
   const value = useMemo(
-    () => ({ ready, error, commands, enqueue, retry, discard, revision, acceptedCommandIds }),
-    [ready, error, commands, enqueue, retry, discard, revision, acceptedCommandIds],
+    () => ({
+      ready,
+      syncing: canSync && syncing,
+      error,
+      commands,
+      enqueue,
+      retry,
+      discard,
+      revision,
+      acceptedCommandIds,
+    }),
+    [
+      ready,
+      canSync,
+      syncing,
+      error,
+      commands,
+      enqueue,
+      retry,
+      discard,
+      revision,
+      acceptedCommandIds,
+    ],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

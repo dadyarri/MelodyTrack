@@ -8,6 +8,7 @@ import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/
 import type { Appearance } from "@/shared/lib/appearance";
 import { LoadingState } from "@/shared/ui/loading";
 import { AppShell } from "@/widgets/app-shell";
+import { SyncStatusMenu } from "@/widgets/sync-status/ui/SyncStatusMenu";
 import styles from "./App.module.css";
 
 const ClientsPage = lazy(() =>
@@ -81,6 +82,7 @@ export default function AuthenticatedApplication(props: {
               <Route
                 element={
                   <AppShell
+                    syncStatus={<SyncStatusMenu />}
                     appearance={props.appearance}
                     onToggleAppearance={props.onToggleAppearance}
                   />

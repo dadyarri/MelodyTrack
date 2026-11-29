@@ -44,7 +44,7 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
-import { PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
+import { PaperBadge, PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
   cardCacheKey,
@@ -1120,10 +1120,9 @@ function ClientDirectory() {
         sortable: true,
         render: (client) =>
           client.isArchived ? (
-            <span className={styles.tag}>
-              <Icon name="archive" size={14} />
+            <PaperBadge icon="archive" tone="muted">
               Архив
-            </span>
+            </PaperBadge>
           ) : null,
       },
       {
@@ -1486,10 +1485,9 @@ function ClientDirectory() {
                   </PaperTooltip>
                 </div>
                 {selectedCard.isArchived ? (
-                  <span className={styles.tag}>
-                    <Icon name="archive" size={14} />
+                  <PaperBadge icon="archive" tone="muted">
                     Архив
-                  </span>
+                  </PaperBadge>
                 ) : null}
                 {clientCardLoading ? (
                   <p>
@@ -1511,7 +1509,15 @@ function ClientDirectory() {
                 <dl className={styles["directory-profile-fields"]}>
                   <div>
                     <dt>Статус</dt>
-                    <dd>{selectedCard.isArchived ? "Архив" : "В работе"}</dd>
+                    <dd>
+                      {selectedCard.isArchived ? (
+                        <PaperBadge icon="archive" tone="muted">
+                          Архив
+                        </PaperBadge>
+                      ) : (
+                        <PaperBadge icon="check">В работе</PaperBadge>
+                      )}
+                    </dd>
                   </div>
                   <div>
                     <dt>Источник</dt>
