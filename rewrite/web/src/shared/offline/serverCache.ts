@@ -57,15 +57,9 @@ export async function readWithServerCache<T>(
       signal.throwIfAborted();
       // Future envelopes belong to a newer application and must survive an older tab.
       if (previous !== undefined) {
-        if (
-          !isObject(previous) ||
-          previous.schemaVersion !== 1 ||
-          typeof previous.receivedAt !== "number" ||
-          !Number.isFinite(new Date(previous.receivedAt).getTime()) ||
-          previous.receivedAt <= 0
-        )
+        if (!isObject(previous) || previous.schemaVersion !== 1)
           throw new Error("Unsupported cache envelope");
-        read(previous.value);
+        // A fresh response repairs an outdated or malformed snapshot of this version.
       }
       await storage.put(key, { schemaVersion: 1, receivedAt, value: cacheValue(value) }, "cache");
     } catch {

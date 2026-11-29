@@ -102,11 +102,16 @@ export function UsersPage() {
   const storageGet = storage?.get;
   const storagePut = storage?.put;
   const storageReady = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
+  const storagePreparing = storage?.status === "idle" || storage?.status === "checking";
 
   const load = useCallback(
     async (signal: AbortSignal, quiet = false) => {
       const current = ++sequence.current;
       if (!quiet) setLoading(true);
+      if (storagePreparing) {
+        setCacheState(null);
+        return;
+      }
       try {
         const read = await readWithServerCache(
           storageReady && storageGet && storagePut ? { get: storageGet, put: storagePut } : null,
@@ -137,7 +142,7 @@ export function UsersPage() {
         if (!signal.aborted && current === sequence.current) setLoading(false);
       }
     },
-    [request, storageReady, storageGet, storagePut],
+    [request, storageReady, storagePreparing, storageGet, storagePut],
   );
 
   // Reload after access changes and session transitions; never queue security actions offline.

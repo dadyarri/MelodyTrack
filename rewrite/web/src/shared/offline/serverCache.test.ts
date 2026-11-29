@@ -128,6 +128,20 @@ describe("server response cache", () => {
     expect(storage.put).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { schemaVersion: 1, receivedAt: 1, value: 42 },
+    { schemaVersion: 1, receivedAt: null, value: "outdated" },
+  ])("repairs an unreadable current snapshot with a fresh server response: %j", async (saved) => {
+    const { records, storage, read, signal, offline } = setup();
+    records.set("page", saved);
+
+    const online = await readWithServerCache(storage, "page", async () => "fresh", read, signal);
+    const cached = await readWithServerCache(storage, "page", offline, read, signal);
+
+    expect(online.cacheError).toBe(false);
+    expect(cached).toEqual({ ...online, source: "cache" });
+  });
+
   it("rejects malformed cached data before exposing it", async () => {
     const { records, storage, read, signal, offline } = setup();
     records.set("page", { schemaVersion: 1, receivedAt: Date.now(), value: 42 });

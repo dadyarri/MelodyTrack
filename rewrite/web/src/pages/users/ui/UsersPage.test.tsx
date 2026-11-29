@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   updateStaffProfile: vi.fn(),
   openCatalogueGuide: vi.fn(),
   role: "superuser" as string,
+  storageStatus: "locked" as string,
+  storageGet: vi.fn(),
+  storagePut: vi.fn(),
 }));
 
 vi.mock("@/entities/session", () => ({
@@ -28,7 +31,12 @@ vi.mock("@/entities/session", () => ({
 }));
 
 vi.mock("@/entities/offline-storage", () => ({
-  useOfflineStorage: () => ({ staffId: "staff-a", status: "locked" }),
+  useOfflineStorage: () => ({
+    staffId: "staff-a",
+    status: mocks.storageStatus,
+    get: mocks.storageGet,
+    put: mocks.storagePut,
+  }),
 }));
 
 vi.mock("@/features/employee-training", () => ({
@@ -112,6 +120,7 @@ describe("UsersPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.role = "superuser";
+    mocks.storageStatus = "locked";
     mocks.getStaffDirectory.mockResolvedValue(directory);
     mocks.getContactKinds.mockResolvedValue([
       {
@@ -134,6 +143,28 @@ describe("UsersPage", () => {
   });
 
   afterEach(cleanup);
+
+  it("waits for local storage to open before loading and caching users", async () => {
+    mocks.storageStatus = "checking";
+    const view = renderPage();
+
+    expect(mocks.getStaffDirectory).not.toHaveBeenCalled();
+    expect(screen.queryByText("Данные не сохранены на устройстве")).toBeNull();
+
+    mocks.storageStatus = "unlocked";
+    view.rerender(pageTree());
+
+    await screen.findByRole("button", { name: "Анна Иванова" });
+    await waitFor(() =>
+      expect(mocks.storagePut).toHaveBeenCalledWith(
+        "server-cache:catalogues:users",
+        expect.objectContaining({ schemaVersion: 1, value: directory }),
+        "cache",
+      ),
+    );
+    expect(mocks.getStaffDirectory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Данные не сохранены на устройстве")).toBeNull();
+  });
 
   it("opens a read-only card with every contact and switches to profile editing", async () => {
     const entry = directory[0];
