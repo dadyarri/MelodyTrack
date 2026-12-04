@@ -40,6 +40,8 @@ builder.Services.AddSingleton<IServicesCatalogueStore, ServicesCatalogueStore>()
 builder.Services.AddSingleton<ServicesCatalogueService>();
 builder.Services.AddSingleton<IExpenseCategoriesStore, ExpenseCategoriesStore>();
 builder.Services.AddSingleton<ExpenseCategoriesService>();
+builder.Services.AddSingleton<IRoomsStore, RoomsStore>();
+builder.Services.AddSingleton<RoomsService>();
 builder.Services.AddSingleton<StaffDirectoryStore>();
 builder.Services.AddSingleton<IStaffDirectoryStore>(provider => provider.GetRequiredService<StaffDirectoryStore>());
 builder.Services.AddSingleton<ICurrentStaffProfileName>(provider =>
@@ -93,6 +95,7 @@ app.MapClientCardEndpoints();
 app.MapClientCatalogueEndpoints();
 app.MapServiceCatalogueEndpoints();
 app.MapExpenseCategoryEndpoints();
+app.MapRoomEndpoints();
 app.MapStaffDirectoryEndpoints();
 app.MapClientDirectoryEndpoints();
 app.MapExpensesEndpoints();

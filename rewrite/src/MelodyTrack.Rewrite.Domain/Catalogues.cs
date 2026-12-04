@@ -43,6 +43,9 @@ public sealed record Room
     public string? Comment { get; }
 
     public bool IsArchived { get; internal init; }
+
+    /// <summary>Prevents free-form room comments from appearing in diagnostics.</summary>
+    public override string ToString() => nameof(Room);
 }
 
 public sealed record ServicePrice

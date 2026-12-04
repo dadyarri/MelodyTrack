@@ -44,6 +44,7 @@ public closed record CatalogueError(string Code) : DomainError(Code)
     public sealed record SoleCourseTeacher() : CatalogueError("catalogue.sole_course_teacher");
     public sealed record SourceInUse() : CatalogueError("catalogue.source_in_use");
     public sealed record ContactKindInUse() : CatalogueError("catalogue.contact_kind_in_use");
+    public sealed record DuplicateRoomName() : CatalogueError("catalogue.duplicate_name");
 }
 
 public closed record ClientError(string Code) : DomainError(Code)

@@ -1,4 +1,5 @@
 using MelodyTrack.Rewrite.Application;
+using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Domain.Rules;
 using Xunit;
 using static MelodyTrack.Rewrite.Domain.Tests.TestData;
@@ -25,5 +26,18 @@ public sealed class RoomTests
         Assert.True(NoUsage.CanDelete());
         Assert.False((NoUsage with { HasActiveSeries = true }).CanDelete());
         Assert.False((NoUsage with { HasFutureAppointments = true }).CanDelete());
+    }
+
+    [Fact]
+    public void RoomAndCatalogueRecords_DoNotExposeFreeFormCommentsInDiagnostics()
+    {
+        const string comment = "sensitive free form room comment";
+        var room = Ok(RoomRules.Create(TestData.RoomId, "Studio", comment));
+        var entry = new RoomEntry(room.Id.Value, room.Name, room.Comment, false, false);
+        var expected = new RoomExpectedState(room.Name, room.Comment, false);
+
+        Assert.DoesNotContain(comment, room.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(comment, entry.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(comment, expected.ToString(), StringComparison.Ordinal);
     }
 }

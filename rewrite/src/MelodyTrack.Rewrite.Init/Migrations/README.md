@@ -4,6 +4,14 @@
 `0049_CreateBalanceTransfers.sql` grants it to administrators, creates an
 immutable transfer history with protected comments and idempotency fingerprints.
 
+`0050_CreateRoomsAndAudit.sql` creates the room catalogue, active-name uniqueness,
+sticky usage protection and the first shared change-audit foundation. Audit triggers
+require transaction-local staff or explicit Init/background context and a matching
+command receipt. The shared journal stores only structured fields; room comments are
+represented by a change marker and never copied. Reasons are limited to technical
+codes, not free text. Scheduling references are not present yet; D-275 assignment
+removal and historical-use tracking must be connected with the scheduling tables.
+
 Предметные миграции должны обеспечивать обновление с предыдущей версии с сохранением данных и истории; обратная совместимость схемы не требуется. Создание новой пустой схемы не заменяет перенос. Требования и состояние локальной неизменяемой фикстуры описаны в [плане переноса](../../../docs/data-migration.md). Миграции никогда не выполняются на исходной локальной `melodytrack`: для тестов используются отдельные копии.
 
 Файлы лежат непосредственно в этом каталоге: `0001_CreateClients.sql`, например следующий шаг может называться `0002_UpdateClients.cs`. Имя содержит четыре цифры от `0001`, подчёркивание, PascalCase латинскими буквами и цифрами, `.sql` или `.cs`. Номера общие и уникальные; пропуски допустимы. Новые миграции добавляются после последней применённой.

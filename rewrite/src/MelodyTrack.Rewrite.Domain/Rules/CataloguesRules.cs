@@ -54,6 +54,16 @@ public static class RoomRules
     public static Room Archive(this Room model) => model with { IsArchived = true };
 
     public static Room Unarchive(this Room model) => model with { IsArchived = false };
+
+    public static Result<Room, ErrorList> UpdateMetadata(this Room model, string? name, string? comment)
+    {
+        var validName = Validation.Required("name", name);
+        if (validName.IsFailure) return validName.Error;
+        return new Room(model.Id, validName.Value, Validation.OptionalText(comment))
+        {
+            IsArchived = model.IsArchived
+        };
+    }
 }
 
 public static class ServiceRules
