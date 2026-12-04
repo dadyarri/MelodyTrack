@@ -22,6 +22,14 @@ export interface ExpenseCategory {
   isArchived?: boolean;
 }
 
+export interface Room {
+  id: string;
+  name: string;
+  comment: string | null;
+  isUsed: boolean;
+  isArchived: boolean;
+}
+
 export interface ServicePrice {
   effectiveFrom: string;
   amount: number;

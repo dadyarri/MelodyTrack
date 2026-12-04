@@ -1172,6 +1172,15 @@ export function createCreatePaymentRequestFromDiscriminatorValue(parseNode: Pars
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateRoomRequest}
+ */
+// @ts-ignore
+export function createCreateRoomRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateRoomRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CreateServiceRequest}
  */
 // @ts-ignore
@@ -1231,6 +1240,15 @@ export function createDeleteExpenseCategoryRequestFromDiscriminatorValue(parseNo
 // @ts-ignore
 export function createDeletePaymentRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoDeletePaymentRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {DeleteRoomRequest}
+ */
+// @ts-ignore
+export function createDeleteRoomRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoDeleteRoomRequest;
 }
 export interface CreatedPaymentResponse extends Parsable {
     /**
@@ -1512,6 +1530,51 @@ export function createReleaseResponseFromDiscriminatorValue(parseNode: ParseNode
 // @ts-ignore
 export function createReleasesResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoReleasesResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {RestoreRoomRequest}
+ */
+// @ts-ignore
+export function createRestoreRoomRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoRestoreRoomRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {RoomArchiveRequest}
+ */
+// @ts-ignore
+export function createRoomArchiveRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoRoomArchiveRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {RoomEntry}
+ */
+// @ts-ignore
+export function createRoomEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoRoomEntry;
+}
+export interface CreateRoomRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1825,6 +1888,15 @@ export function createUpdateExpenseCategoryRequestFromDiscriminatorValue(parseNo
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {UpdateRoomRequest}
+ */
+// @ts-ignore
+export function createUpdateRoomRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoUpdateRoomRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {UpdateServiceRequest}
  */
 // @ts-ignore
@@ -1906,6 +1978,24 @@ export interface DeletePaymentRequest extends Parsable {
      * The expectedVersion property
      */
     expectedVersion?: number | null | undefined;
+}
+export interface DeleteRoomRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedComment property
+     */
+    expectedComment?: string | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
 }
 /**
  * The deserialization information for the current model
@@ -2516,6 +2606,20 @@ export function deserializeIntoCreatePaymentRequest(createPaymentRequest: Partia
 }
 /**
  * The deserialization information for the current model
+ * @param CreateRoomRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateRoomRequest(createRoomRequest: Partial<CreateRoomRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createRoomRequest.commandId = n.getGuidValue(); },
+        "comment": n => { createRoomRequest.comment = n.getStringValue(); },
+        "id": n => { createRoomRequest.id = n.getGuidValue(); },
+        "name": n => { createRoomRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CreateServiceRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2605,6 +2709,20 @@ export function deserializeIntoDeletePaymentRequest(deletePaymentRequest: Partia
     return {
         "commandId": n => { deletePaymentRequest.commandId = n.getGuidValue(); },
         "expectedVersion": n => { deletePaymentRequest.expectedVersion = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param DeleteRoomRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoDeleteRoomRequest(deleteRoomRequest: Partial<DeleteRoomRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { deleteRoomRequest.commandId = n.getGuidValue(); },
+        "expectedComment": n => { deleteRoomRequest.expectedComment = n.getStringValue(); },
+        "expectedIsArchived": n => { deleteRoomRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { deleteRoomRequest.expectedName = n.getStringValue(); },
     }
 }
 /**
@@ -2939,6 +3057,51 @@ export function deserializeIntoReleasesResponse(releasesResponse: Partial<Releas
         "releases": n => { releasesResponse.releases = n.getCollectionOfObjectValues<ReleaseResponse>(createReleaseResponseFromDiscriminatorValue); },
         "totalCount": n => { releasesResponse.totalCount = n.getNumberValue(); },
         "totalPages": n => { releasesResponse.totalPages = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param RestoreRoomRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoRestoreRoomRequest(restoreRoomRequest: Partial<RestoreRoomRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { restoreRoomRequest.commandId = n.getGuidValue(); },
+        "comment": n => { restoreRoomRequest.comment = n.getStringValue(); },
+        "expectedComment": n => { restoreRoomRequest.expectedComment = n.getStringValue(); },
+        "expectedIsArchived": n => { restoreRoomRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { restoreRoomRequest.expectedName = n.getStringValue(); },
+        "name": n => { restoreRoomRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param RoomArchiveRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoRoomArchiveRequest(roomArchiveRequest: Partial<RoomArchiveRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { roomArchiveRequest.commandId = n.getGuidValue(); },
+        "expectedComment": n => { roomArchiveRequest.expectedComment = n.getStringValue(); },
+        "expectedIsArchived": n => { roomArchiveRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { roomArchiveRequest.expectedName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param RoomEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoRoomEntry(roomEntry: Partial<RoomEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "comment": n => { roomEntry.comment = n.getStringValue(); },
+        "id": n => { roomEntry.id = n.getGuidValue(); },
+        "isArchived": n => { roomEntry.isArchived = n.getBooleanValue(); },
+        "isUsed": n => { roomEntry.isUsed = n.getBooleanValue(); },
+        "name": n => { roomEntry.name = n.getStringValue(); },
     }
 }
 /**
@@ -3353,6 +3516,22 @@ export function deserializeIntoUpdateExpenseCategoryRequest(updateExpenseCategor
         "commandId": n => { updateExpenseCategoryRequest.commandId = n.getGuidValue(); },
         "expectedName": n => { updateExpenseCategoryRequest.expectedName = n.getStringValue(); },
         "name": n => { updateExpenseCategoryRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param UpdateRoomRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoUpdateRoomRequest(updateRoomRequest: Partial<UpdateRoomRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { updateRoomRequest.commandId = n.getGuidValue(); },
+        "comment": n => { updateRoomRequest.comment = n.getStringValue(); },
+        "expectedComment": n => { updateRoomRequest.expectedComment = n.getStringValue(); },
+        "expectedIsArchived": n => { updateRoomRequest.expectedIsArchived = n.getBooleanValue(); },
+        "expectedName": n => { updateRoomRequest.expectedName = n.getStringValue(); },
+        "name": n => { updateRoomRequest.name = n.getStringValue(); },
     }
 }
 /**
@@ -3832,6 +4011,72 @@ export interface ReleasesResponse extends Parsable {
      * The totalPages property
      */
     totalPages?: number | null | undefined;
+}
+export interface RestoreRoomRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The expectedComment property
+     */
+    expectedComment?: string | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface RoomArchiveRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedComment property
+     */
+    expectedComment?: string | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+}
+export interface RoomEntry extends Parsable {
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isArchived property
+     */
+    isArchived?: boolean | null | undefined;
+    /**
+     * The isUsed property
+     */
+    isUsed?: boolean | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
 }
 export interface ScheduleServicePriceRequest extends Parsable {
     /**
@@ -4460,6 +4705,20 @@ export function serializeCreatePaymentRequest(writer: SerializationWriter, creat
 }
 /**
  * Serializes information the current object
+ * @param CreateRoomRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateRoomRequest(writer: SerializationWriter, createRoomRequest: Partial<CreateRoomRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createRoomRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createRoomRequest.commandId);
+    writer.writeStringValue("comment", createRoomRequest.comment);
+    writer.writeGuidValue("id", createRoomRequest.id);
+    writer.writeStringValue("name", createRoomRequest.name);
+}
+/**
+ * Serializes information the current object
  * @param CreateServiceRequest The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -4550,6 +4809,20 @@ export function serializeDeletePaymentRequest(writer: SerializationWriter, delet
     if (!deletePaymentRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", deletePaymentRequest.commandId);
     writer.writeNumberValue("expectedVersion", deletePaymentRequest.expectedVersion);
+}
+/**
+ * Serializes information the current object
+ * @param DeleteRoomRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeDeleteRoomRequest(writer: SerializationWriter, deleteRoomRequest: Partial<DeleteRoomRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!deleteRoomRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", deleteRoomRequest.commandId);
+    writer.writeStringValue("expectedComment", deleteRoomRequest.expectedComment);
+    writer.writeBooleanValue("expectedIsArchived", deleteRoomRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", deleteRoomRequest.expectedName);
 }
 /**
  * Serializes information the current object
@@ -4885,6 +5158,51 @@ export function serializeReleasesResponse(writer: SerializationWriter, releasesR
     writer.writeCollectionOfObjectValues<ReleaseResponse>("releases", releasesResponse.releases, serializeReleaseResponse);
     writer.writeNumberValue("totalCount", releasesResponse.totalCount);
     writer.writeNumberValue("totalPages", releasesResponse.totalPages);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param RestoreRoomRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeRestoreRoomRequest(writer: SerializationWriter, restoreRoomRequest: Partial<RestoreRoomRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!restoreRoomRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", restoreRoomRequest.commandId);
+    writer.writeStringValue("comment", restoreRoomRequest.comment);
+    writer.writeStringValue("expectedComment", restoreRoomRequest.expectedComment);
+    writer.writeBooleanValue("expectedIsArchived", restoreRoomRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", restoreRoomRequest.expectedName);
+    writer.writeStringValue("name", restoreRoomRequest.name);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param RoomArchiveRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeRoomArchiveRequest(writer: SerializationWriter, roomArchiveRequest: Partial<RoomArchiveRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!roomArchiveRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", roomArchiveRequest.commandId);
+    writer.writeStringValue("expectedComment", roomArchiveRequest.expectedComment);
+    writer.writeBooleanValue("expectedIsArchived", roomArchiveRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", roomArchiveRequest.expectedName);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param RoomEntry The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeRoomEntry(writer: SerializationWriter, roomEntry: Partial<RoomEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!roomEntry || isSerializingDerivedType) { return; }
+    writer.writeStringValue("comment", roomEntry.comment);
+    writer.writeGuidValue("id", roomEntry.id);
+    writer.writeBooleanValue("isArchived", roomEntry.isArchived);
+    writer.writeBooleanValue("isUsed", roomEntry.isUsed);
+    writer.writeStringValue("name", roomEntry.name);
 }
 /**
  * Serializes information the current object
@@ -5301,6 +5619,22 @@ export function serializeUpdateExpenseCategoryRequest(writer: SerializationWrite
     writer.writeGuidValue("commandId", updateExpenseCategoryRequest.commandId);
     writer.writeStringValue("expectedName", updateExpenseCategoryRequest.expectedName);
     writer.writeStringValue("name", updateExpenseCategoryRequest.name);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param UpdateRoomRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeUpdateRoomRequest(writer: SerializationWriter, updateRoomRequest: Partial<UpdateRoomRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!updateRoomRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", updateRoomRequest.commandId);
+    writer.writeStringValue("comment", updateRoomRequest.comment);
+    writer.writeStringValue("expectedComment", updateRoomRequest.expectedComment);
+    writer.writeBooleanValue("expectedIsArchived", updateRoomRequest.expectedIsArchived);
+    writer.writeStringValue("expectedName", updateRoomRequest.expectedName);
+    writer.writeStringValue("name", updateRoomRequest.name);
 }
 /**
  * Serializes information the current object
@@ -5769,6 +6103,32 @@ export interface UpdateExpenseCategoryRequest extends Parsable {
      * The commandId property
      */
     commandId?: Guid | null | undefined;
+    /**
+     * The expectedName property
+     */
+    expectedName?: string | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface UpdateRoomRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The expectedComment property
+     */
+    expectedComment?: string | null | undefined;
+    /**
+     * The expectedIsArchived property
+     */
+    expectedIsArchived?: boolean | null | undefined;
     /**
      * The expectedName property
      */

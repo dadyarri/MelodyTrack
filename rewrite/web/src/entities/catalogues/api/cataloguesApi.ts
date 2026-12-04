@@ -6,6 +6,7 @@ import type {
   ContactFormat,
   ContactKind,
   ExpenseCategory,
+  Room,
   ServiceCatalogueEntry,
 } from "../model/catalogues";
 import { isContactConversionCompatible } from "../model/catalogues";
@@ -69,6 +70,23 @@ export function readExpenseCategories(value: unknown): ExpenseCategory[] {
       name: text(item.name),
       isUsed: boolean(item.isUsed),
       isArchived: item.isArchived === undefined ? false : boolean(item.isArchived),
+    };
+  });
+}
+
+export function readRooms(value: unknown): Room[] {
+  if (!Array.isArray(value)) throw invalidResponse("rooms", "array");
+  return value.map((item: unknown) => {
+    if (!isObject(item)) throw invalidResponse("rooms[]", "object");
+    const comment = item.comment;
+    if (comment !== null && comment !== undefined && typeof comment !== "string")
+      throw invalidResponse("rooms[].comment", "string or null");
+    return {
+      id: text(item.id, "rooms[].id"),
+      name: text(item.name, "rooms[].name"),
+      comment: typeof comment === "string" && comment.trim() ? comment : null,
+      isUsed: boolean(item.isUsed, "rooms[].isUsed"),
+      isArchived: boolean(item.isArchived, "rooms[].isArchived"),
     };
   });
 }
@@ -144,6 +162,78 @@ export async function getClientSources(api: Api, signal: AbortSignal) {
 
 export async function getExpenseCategories(api: Api, signal: AbortSignal) {
   return readExpenseCategories(await api.catalogues.expenseCategories.get(apiOptions(signal)));
+}
+
+export async function getRooms(api: Api, signal: AbortSignal) {
+  return readRooms(await api.catalogues.rooms.get(apiOptions(signal)));
+}
+
+export async function createRoom(
+  api: Api,
+  signal: AbortSignal,
+  room: { id: string; commandId: string; name: string; comment: string | null },
+) {
+  await api.catalogues.rooms.post(room, apiOptions(signal));
+}
+
+export async function updateRoom(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  room: {
+    commandId: string;
+    expectedName: string;
+    expectedComment: string | null;
+    expectedIsArchived: boolean;
+    name: string;
+    comment: string | null;
+  },
+) {
+  await api.catalogues.rooms.byId(id).put(room, apiOptions(signal));
+}
+
+export async function deleteRoom(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  expected: {
+    commandId: string;
+    expectedName: string;
+    expectedComment: string | null;
+    expectedIsArchived: boolean;
+  },
+) {
+  await api.catalogues.rooms.byId(id).delete(expected, apiOptions(signal));
+}
+
+export async function archiveRoom(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  expected: {
+    commandId: string;
+    expectedName: string;
+    expectedComment: string | null;
+    expectedIsArchived: boolean;
+  },
+) {
+  await api.catalogues.rooms.byId(id).archive.post(expected, apiOptions(signal));
+}
+
+export async function restoreRoom(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  room: {
+    commandId: string;
+    expectedName: string;
+    expectedComment: string | null;
+    expectedIsArchived: boolean;
+    name: string;
+    comment: string | null;
+  },
+) {
+  await api.catalogues.rooms.byId(id).restore.post(room, apiOptions(signal));
 }
 
 export async function getServices(api: Api, signal: AbortSignal) {

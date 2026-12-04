@@ -4,6 +4,7 @@ import {
   getServices,
   readContactKinds,
   readExpenseCategories,
+  readRooms,
   readServices,
   readSources,
 } from "./cataloguesApi";
@@ -20,6 +21,22 @@ describe("readExpenseCategories", () => {
     expect(readExpenseCategories([{ ...category, isArchived: true }])[0]?.isArchived).toBe(true);
     expect(readSources([category])).toEqual([{ ...category, isArchived: false }]);
     expect(readSources([{ ...category, isArchived: true }])[0]?.isArchived).toBe(true);
+  });
+});
+
+describe("readRooms", () => {
+  it("reads optional comments and requires explicit assignment and archive state", () => {
+    const room = {
+      id: "40000000-0000-4000-8000-000000000001",
+      name: "Большой зал",
+      isUsed: true,
+      isArchived: true,
+    };
+
+    expect(readRooms([room])).toEqual([{ ...room, comment: null }]);
+    expect(readRooms([{ ...room, comment: " Второй этаж " }])[0]?.comment).toBe(" Второй этаж ");
+    expect(() => readRooms([{ ...room, isUsed: undefined }])).toThrow();
+    expect(() => readRooms([{ ...room, isArchived: undefined }])).toThrow();
   });
 });
 

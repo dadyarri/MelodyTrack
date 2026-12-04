@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getClientSources: vi.fn(),
   getContactKinds: vi.fn(),
   getExpenseCategories: vi.fn(),
+  getRooms: vi.fn(),
   createClientSource: vi.fn(),
   createContactKind: vi.fn(),
   createExpenseCategory: vi.fn(),
@@ -28,6 +29,11 @@ const mocks = vi.hoisted(() => ({
   deleteExpenseCategory: vi.fn(),
   archiveExpenseCategory: vi.fn(),
   restoreExpenseCategory: vi.fn(),
+  createRoom: vi.fn(),
+  updateRoom: vi.fn(),
+  deleteRoom: vi.fn(),
+  archiveRoom: vi.fn(),
+  restoreRoom: vi.fn(),
   setContactKindArchived: vi.fn(),
   openCatalogueGuide: vi.fn(),
   repeatRequest: false,
@@ -37,6 +43,8 @@ const mocks = vi.hoisted(() => ({
   put: vi.fn(),
   remove: vi.fn(),
   status: "authenticated",
+  role: "superuser",
+  permissions: [{ permission: "cataloguesManage", allowed: true }],
 }));
 
 vi.mock("@/entities/offline-storage", () => ({
@@ -62,7 +70,11 @@ vi.mock("@/features/payment-offline/model/PaymentOfflineProvider", () => ({
 
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({
-    staff: { role: "superuser", staffId: "staff-a" },
+    staff: {
+      role: mocks.role,
+      staffId: "staff-a",
+      permissions: mocks.permissions,
+    },
     status: mocks.status,
     request: mocks.request,
   }),
@@ -73,6 +85,7 @@ vi.mock("@/entities/catalogues/api/cataloguesApi", async (importOriginal) => ({
   getClientSources: mocks.getClientSources,
   getContactKinds: mocks.getContactKinds,
   getExpenseCategories: mocks.getExpenseCategories,
+  getRooms: mocks.getRooms,
   createClientSource: mocks.createClientSource,
   createContactKind: mocks.createContactKind,
   createExpenseCategory: mocks.createExpenseCategory,
@@ -85,6 +98,11 @@ vi.mock("@/entities/catalogues/api/cataloguesApi", async (importOriginal) => ({
   archiveExpenseCategory: mocks.archiveExpenseCategory,
   restoreExpenseCategory: mocks.restoreExpenseCategory,
   setContactKindArchived: mocks.setContactKindArchived,
+  createRoom: mocks.createRoom,
+  updateRoom: mocks.updateRoom,
+  deleteRoom: mocks.deleteRoom,
+  archiveRoom: mocks.archiveRoom,
+  restoreRoom: mocks.restoreRoom,
 }));
 
 vi.mock("@/features/employee-training", () => ({
@@ -140,6 +158,8 @@ describe("CataloguesPage", () => {
     vi.resetAllMocks();
     mocks.repeatRequest = false;
     mocks.status = "authenticated";
+    mocks.role = "superuser";
+    mocks.permissions = [{ permission: "cataloguesManage", allowed: true }];
     mocks.records.clear();
     mocks.get.mockImplementation(async (key: string) => mocks.records.get(key));
     mocks.put.mockImplementation(async (key: string, value: unknown) => {
@@ -164,6 +184,8 @@ describe("CataloguesPage", () => {
     mocks.getClientSources.mockResolvedValue(sources);
     mocks.getContactKinds.mockResolvedValue([]);
     mocks.getExpenseCategories.mockResolvedValue(expenseCategories);
+    mocks.getRooms.mockResolvedValue([]);
+    mocks.restoreRoom.mockResolvedValue(undefined);
     mocks.createClientSource.mockResolvedValue(undefined);
     mocks.request.mockImplementation(
       async (callback: (api: object, signal: AbortSignal) => unknown, signal?: AbortSignal) => {
@@ -227,6 +249,93 @@ describe("CataloguesPage", () => {
       expect(queue.commands.map((command) => command.operation)).toEqual(["archive", "restore"]);
       expect(queue.commands[0]?.entry).toMatchObject({ isArchived: true, isUsed: true });
       expect(queue.commands[1]?.entry).toMatchObject({ isArchived: false, isUsed: true });
+    });
+  });
+
+  it("lets an archived room restore resolve a name conflict by removing and retrying with a rename", async () => {
+    const archivedRoom = {
+      id: "40000000-0000-4000-8000-000000000001",
+      name: "Большой зал",
+      comment: "Второй этаж",
+      isUsed: true,
+      isArchived: true,
+    };
+    mocks.getRooms.mockResolvedValue([archivedRoom]);
+    mocks.restoreRoom.mockRejectedValueOnce(new ApiError("duplicate room", 409));
+    renderPage("/catalogues/rooms");
+
+    expect(await screen.findByRole("heading", { name: "Помещения" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Состояние помещений" }));
+    const archived = await screen.findByRole("option", { name: "Архив" });
+    fireEvent.pointerDown(archived, { pointerType: "mouse" });
+    fireEvent.click(archived);
+    fireEvent.click(await screen.findByRole("button", { name: "Восстановить Большой зал" }));
+
+    const restoreDialog = await screen.findByRole("dialog", { name: "Восстановить помещение" });
+    expect(within(restoreDialog).getByText(/Снятые ранее назначения не вернутся/)).toBeTruthy();
+    fireEvent.change(within(restoreDialog).getByLabelText("Название"), {
+      target: { value: "Большой зал 2" },
+    });
+    fireEvent.click(within(restoreDialog).getByRole("button", { name: "Восстановить" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/название может быть занято/);
+    fireEvent.click(screen.getByRole("button", { name: "Снять конфликт" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(
+        (screen.getByRole("button", { name: "Восстановить Большой зал" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Восстановить Большой зал" }));
+    const retryDialog = await screen.findByRole("dialog", { name: "Восстановить помещение" });
+    fireEvent.change(within(retryDialog).getByLabelText("Название"), {
+      target: { value: "Большой зал 2" },
+    });
+    fireEvent.click(within(retryDialog).getByRole("button", { name: "Восстановить" }));
+
+    await waitFor(() => expect(mocks.restoreRoom).toHaveBeenCalledTimes(2));
+    expect(mocks.restoreRoom.mock.calls[1]?.[2]).toBe(archivedRoom.id);
+    expect(mocks.restoreRoom.mock.calls[1]?.[3]).toMatchObject({
+      expectedName: archivedRoom.name,
+      expectedComment: archivedRoom.comment,
+      expectedIsArchived: true,
+      name: "Большой зал 2",
+      comment: archivedRoom.comment,
+    });
+  });
+
+  it("allows a staff member with CataloguesManage to create a room through the offline queue", async () => {
+    mocks.role = "teacher";
+    mocks.status = "offline";
+    renderPage("/catalogues/rooms");
+
+    expect(await screen.findByRole("heading", { name: "Помещения" })).toBeTruthy();
+    const add = await screen.findByRole("button", { name: "Добавить помещение" });
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "Новое помещение" });
+    fireEvent.change(within(dialog).getByLabelText("Название"), {
+      target: { value: "Малый зал" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Комментарий"), {
+      target: { value: "Первый этаж" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => {
+      const queue = mocks.records.get("catalogue-work:queue") as {
+        commands: {
+          type: string;
+          operation: string;
+          entry: { name: string; comment: string | null };
+        }[];
+      };
+      expect(queue.commands).toHaveLength(1);
+      expect(queue.commands[0]).toMatchObject({
+        type: "rooms",
+        operation: "create",
+        entry: { name: "Малый зал", comment: "Первый этаж" },
+      });
     });
   });
 

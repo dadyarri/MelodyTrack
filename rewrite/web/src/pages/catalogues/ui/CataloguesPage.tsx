@@ -13,6 +13,7 @@ import type {
   ContactIcon,
   ContactKind,
   ExpenseCategory,
+  Room,
 } from "@/entities/catalogues/model/catalogues";
 import { useStaffSession } from "@/entities/session";
 import { useCatalogueOffline } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
@@ -84,7 +85,9 @@ export function CataloguesPage() {
     ? "contact-kinds"
     : pathname.endsWith("expense-categories")
       ? "expense-categories"
-      : "client-sources";
+      : pathname.endsWith("rooms")
+        ? "rooms"
+        : "client-sources";
   return <CatalogueWorkspace key={type} type={type} />;
 }
 
@@ -108,19 +111,28 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   const isContactKinds = type === "contact-kinds";
   const isExpenseCategories = type === "expense-categories";
   const isClientSources = type === "client-sources";
+  const isRooms = type === "rooms";
+  const canManageRooms =
+    staff?.permissions.some((grant) => grant.permission === "cataloguesManage" && grant.allowed) ??
+    false;
   const title = isContactKinds
     ? "Виды контактов"
     : isExpenseCategories
       ? "Категории расходов"
-      : "Источники клиентов";
+      : isRooms
+        ? "Помещения"
+        : "Источники клиентов";
   const commands = offline.commands.filter((command) => command.type === type);
+  const roomConflicts = isRooms
+    ? commands.filter((command) => command.status === "conflict" || command.status === "rejected")
+    : [];
   const acceptedDraft =
     editor.draft !== null && offline.acceptedCommandIds.includes(editor.draft.commandId);
   const canMutate =
     offline.ready &&
     editor.loaded &&
     !loading &&
-    staff?.role === "superuser" &&
+    (isRooms ? canManageRooms : staff?.role === "superuser") &&
     (status === "authenticated" || status === "offline");
 
   const load = useCallback(
@@ -163,7 +175,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
     return entries
       .filter(
         (entry) =>
-          (!isExpenseCategories && !isContactKinds && !isClientSources) ||
+          (!isExpenseCategories && !isContactKinds && !isClientSources && !isRooms) ||
           archiveFilter === "all" ||
           Boolean("isArchived" in entry && entry.isArchived) === (archiveFilter === "archived"),
       )
@@ -184,21 +196,37 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         }
         return 0;
       });
-  }, [entries, search, sort, archiveFilter, isExpenseCategories, isContactKinds, isClientSources]);
+  }, [
+    entries,
+    search,
+    sort,
+    archiveFilter,
+    isExpenseCategories,
+    isContactKinds,
+    isClientSources,
+    isRooms,
+  ]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredEntries.length / pageSize)));
   useErrorNotification(error ?? editor.error ?? offline.error, { title: "Ошибка справочника" });
   useOfflineNotifications({
-    preparing: staff?.role === "superuser" && !offline.ready && !offline.error,
+    preparing:
+      (isRooms ? canManageRooms : staff?.role === "superuser") && !offline.ready && !offline.error,
     snapshots: [
       {
         label: title,
-        state: staff?.role === "superuser" ? cache.state : null,
+        state: isRooms
+          ? canManageRooms
+            ? cache.state
+            : null
+          : staff?.role === "superuser"
+            ? cache.state
+            : null,
         hint: "Изменения сохраняются в очередь и отправятся после подключения.",
       },
     ],
   });
 
-  if (staff?.role !== "superuser") return null;
+  if (isRooms ? !canManageRooms : staff?.role !== "superuser") return null;
 
   async function act(action: () => Promise<void>) {
     if (saving) return;
@@ -223,36 +251,54 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
     if (!canMutate || !draft?.name.trim() || acceptedDraft) return;
     await act(async () => {
       await editor.flush();
-      const entry: CatalogueEntry = isContactKinds
+      const entry: CatalogueEntry = isRooms
         ? {
             id: draft.id,
             name: draft.name.trim(),
-            format: draft.format ?? "phone",
-            conversion: draft.conversion ?? draft.format ?? "phone",
-            icon:
-              draft.icon ??
-              (draft.format === "email" ? "mail" : draft.format === "link" ? "link" : "phone"),
-            isArchived:
-              draft.base && "isArchived" in draft.base ? (draft.base.isArchived ?? false) : false,
-            hasBeenUsed: draft.base && "hasBeenUsed" in draft.base ? draft.base.hasBeenUsed : false,
-          }
-        : {
-            id: draft.id,
-            name: draft.name.trim(),
+            comment: draft.comment?.trim() || null,
             isUsed: draft.base && "isUsed" in draft.base ? draft.base.isUsed : false,
-            ...(isExpenseCategories || isClientSources
-              ? {
-                  isArchived:
-                    draft.base && "isArchived" in draft.base
-                      ? (draft.base.isArchived ?? false)
-                      : false,
-                }
-              : {}),
-          };
+            isArchived:
+              draft.operation === "restore"
+                ? false
+                : draft.base && "isArchived" in draft.base
+                  ? draft.base.isArchived
+                  : false,
+          }
+        : isContactKinds
+          ? {
+              id: draft.id,
+              name: draft.name.trim(),
+              format: draft.format ?? "phone",
+              conversion: draft.conversion ?? draft.format ?? "phone",
+              icon:
+                draft.icon ??
+                (draft.format === "email" ? "mail" : draft.format === "link" ? "link" : "phone"),
+              isArchived:
+                draft.base && "isArchived" in draft.base ? (draft.base.isArchived ?? false) : false,
+              hasBeenUsed:
+                draft.base && "hasBeenUsed" in draft.base ? draft.base.hasBeenUsed : false,
+            }
+          : {
+              id: draft.id,
+              name: draft.name.trim(),
+              isUsed: draft.base && "isUsed" in draft.base ? draft.base.isUsed : false,
+              ...(isExpenseCategories || isClientSources
+                ? {
+                    isArchived:
+                      draft.base && "isArchived" in draft.base
+                        ? (draft.base.isArchived ?? false)
+                        : false,
+                  }
+                : {}),
+            };
       await offline.enqueue(
         {
           type,
-          operation: draft.base ? "update" : "create",
+          operation: isRooms
+            ? (draft.operation ?? (draft.base ? "update" : "create"))
+            : draft.base
+              ? "update"
+              : "create",
           entry,
           base: draft.base,
           commandId: draft.commandId,
@@ -268,15 +314,41 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       key: "name",
       title: "Название",
       sortable: true,
-      render: (entry) => (
-        <span className={isContactKinds ? styles.contactKindName : undefined}>
-          {isContactKinds && "format" in entry ? (
-            <Icon name={contactKindIcon(entry)} size={18} />
-          ) : null}
-          <span>{entry.name}</span>
-        </span>
-      ),
+      render: (entry) => {
+        const conflict = isRooms
+          ? roomConflicts.find((command) => command.entry.id === entry.id)
+          : undefined;
+        return (
+          <div>
+            <span className={isContactKinds ? styles.contactKindName : undefined}>
+              {isContactKinds && "format" in entry ? (
+                <Icon name={contactKindIcon(entry)} size={18} />
+              ) : null}
+              <span>{entry.name}</span>
+            </span>
+            {conflict ? (
+              <p role="alert" className={styles.conflictHint}>
+                {conflict.operation === "restore" && conflict.status === "conflict"
+                  ? "Не удалось восстановить: название может быть занято или помещение изменилось. Обновите данные и при необходимости переименуйте помещение."
+                  : conflict.operation === "restore"
+                    ? "Сервер отклонил восстановление. Проверьте название и комментарий."
+                    : "Команда помещения отклонена. Снимите конфликт и повторите действие."}
+              </p>
+            ) : null}
+          </div>
+        );
+      },
     },
+    ...(isRooms
+      ? [
+          {
+            key: "comment",
+            title: "Комментарий",
+            render: (entry: CatalogueEntry) =>
+              "comment" in entry && entry.comment ? entry.comment : "—",
+          },
+        ]
+      : []),
     ...(isContactKinds
       ? [
           {
@@ -291,17 +363,19 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
     {
       key: "state",
       title: "Состояние",
-      sortable: isContactKinds || isExpenseCategories || isClientSources,
+      sortable: isContactKinds || isExpenseCategories || isClientSources || isRooms,
       render: (entry) => {
         return (
           <div className={styles.states}>
-            {isContactKinds || isExpenseCategories || isClientSources ? (
+            {isContactKinds || isExpenseCategories || isClientSources || isRooms ? (
               "isArchived" in entry && entry.isArchived ? (
                 <PaperBadge icon="archive" tone="muted">
                   Архив
                 </PaperBadge>
               ) : (
-                <PaperBadge icon="check">{isExpenseCategories ? "Активна" : "Активен"}</PaperBadge>
+                <PaperBadge icon="check">
+                  {isExpenseCategories ? "Активна" : isRooms ? "Активно" : "Активен"}
+                </PaperBadge>
               )
             ) : null}
           </div>
@@ -315,19 +389,35 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         const kind = "format" in entry ? entry : null;
         const category = isExpenseCategories ? (entry as ExpenseCategory) : null;
         const source = isClientSources ? (entry as ClientSource) : null;
-        const archivable: ContactKind | ExpenseCategory | ClientSource | null =
-          kind ?? category ?? source;
+        const room = isRooms ? (entry as Room) : null;
+        const archivable: ContactKind | ExpenseCategory | ClientSource | Room | null =
+          kind ?? category ?? source ?? room;
         const isUsed = kind ? kind.hasBeenUsed : "isUsed" in entry && entry.isUsed;
         const usedReason = kind
           ? "вид контакта уже использовался"
           : isExpenseCategories
             ? "категория уже использовалась"
-            : "источник связан с клиентами";
+            : isRooms
+              ? "помещение уже назначалось занятиям"
+              : "источник связан с клиентами";
         const blocked = commands.some(
           (command) => command.entry.id === entry.id && command.status !== "pending",
         );
+        const conflict = roomConflicts.find((command) => command.entry.id === entry.id);
         return (
           <div className={recordStyles.rowActions}>
+            {conflict ? (
+              <PaperTooltip title={conflict.error ?? "Команда отклонена сервером."}>
+                <button
+                  type="button"
+                  aria-label={`Исправить конфликт помещения ${entry.name}`}
+                  disabled={saving || !canMutate}
+                  onClick={() => void act(() => offline.discard(conflict.commandId))}
+                >
+                  <Icon name="cloudWarning" size={18} />
+                </button>
+              </PaperTooltip>
+            ) : null}
             <button
               type="button"
               aria-label={`Изменить ${entry.name}`}
@@ -336,6 +426,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               disabled={
                 saving ||
                 !canMutate ||
+                Boolean(room?.isArchived) ||
                 blocked ||
                 Boolean(editor.draft && editor.draft.id !== entry.id)
               }
@@ -350,16 +441,18 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                   aria-label={`Восстановить ${archivable.name}`}
                   data-guide-action="restore"
                   disabled={saving || !canMutate || blocked}
-                  onClick={() =>
-                    void act(() =>
-                      offline.enqueue({
-                        type,
-                        operation: "restore",
-                        base: archivable,
-                        entry: { ...archivable, isArchived: false },
-                      }),
-                    )
-                  }
+                  onClick={() => {
+                    if (room) editor.begin(room, undefined, "restore");
+                    else
+                      void act(() =>
+                        offline.enqueue({
+                          type,
+                          operation: "restore",
+                          base: archivable,
+                          entry: { ...archivable, isArchived: false },
+                        }),
+                      );
+                  }}
                 >
                   <Icon name="restore" size={18} />
                 </button>
@@ -371,6 +464,16 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                 confirmLabel="Архивировать"
                 loading={saving}
                 disabled={!canMutate || blocked}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={`Архивировать ${archivable.name}`}
+                    title="Архивировать"
+                    data-guide-action="archive"
+                  >
+                    <Icon name="archive" size={18} />
+                  </button>
+                }
                 onConfirm={(close) =>
                   void act(async () => {
                     await offline.enqueue({
@@ -382,17 +485,11 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                     close();
                   })
                 }
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={`Архивировать ${archivable.name}`}
-                    title="Архивировать"
-                    data-guide-action="archive"
-                  >
-                    <Icon name="archive" size={18} />
-                  </button>
-                }
-              />
+              >
+                {isRooms
+                  ? "Будущие занятия и действующие серии не отменяются: помещение будет снято с них. История проведённых занятий сохранится."
+                  : null}
+              </PaperConfirm>
             ) : null}
             <PaperConfirm
               title={`Удалить «${entry.name}»?`}
@@ -417,7 +514,9 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                         ? "Вид контакта уже использовался"
                         : isExpenseCategories
                           ? "Категория уже использовалась"
-                          : "Источник связан с клиентами"
+                          : isRooms
+                            ? "Помещение уже назначалось занятиям"
+                            : "Источник связан с клиентами"
                       : "Удалить"
                   }
                   data-guide-action="delete"
@@ -453,10 +552,34 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               ? "Добавить вид контакта"
               : isExpenseCategories
                 ? "Добавить категорию"
-                : "Добавить источник"}
+                : isRooms
+                  ? "Добавить помещение"
+                  : "Добавить источник"}
           </PaperButton>
         )}
       </header>
+      {isRooms && roomConflicts.length > 0 ? (
+        <section className={styles.conflictPanel} aria-label="Отклонённые изменения помещений">
+          {roomConflicts.map((command) => (
+            <div key={command.commandId} role="alert" className={styles.conflictItem}>
+              <p>
+                {command.operation === "restore" && command.status === "conflict"
+                  ? `Не удалось восстановить «${command.entry.name}»: название может быть занято или помещение изменилось. Снимите конфликт, обновите список и при необходимости задайте новое название.`
+                  : command.operation === "restore"
+                    ? `Сервер отклонил восстановление «${command.entry.name}». Проверьте название и комментарий, затем снимите конфликт и повторите.`
+                    : `Изменение помещения «${command.entry.name}» отклонено. Снимите конфликт, чтобы повторить действие.`}
+              </p>
+              <PaperButton
+                size="small"
+                disabled={saving || !canMutate}
+                onClick={() => void act(() => offline.discard(command.commandId))}
+              >
+                Снять конфликт
+              </PaperButton>
+            </div>
+          ))}
+        </section>
+      ) : null}
       <div className={styles.collection} data-guide-target="catalogue-table">
         <CollectionDataView
           ariaLabel={title}
@@ -477,7 +600,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             setPage(1);
           }}
           filters={
-            isExpenseCategories || isContactKinds || isClientSources ? (
+            isExpenseCategories || isContactKinds || isClientSources || isRooms ? (
               <label className={recordStyles.field} htmlFor={`${formId}-state-filter`}>
                 <span>Состояние</span>
                 <PaperSelect
@@ -487,7 +610,9 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                       ? "Состояние категорий расходов"
                       : isContactKinds
                         ? "Состояние видов контактов"
-                        : "Состояние источников клиентов"
+                        : isRooms
+                          ? "Состояние помещений"
+                          : "Состояние источников клиентов"
                   }
                   value={archiveFilter}
                   options={[
@@ -504,7 +629,8 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             ) : undefined
           }
           activeFilterCount={
-            (isExpenseCategories || isContactKinds || isClientSources) && archiveFilter !== "active"
+            (isExpenseCategories || isContactKinds || isClientSources || isRooms) &&
+            archiveFilter !== "active"
               ? 1
               : 0
           }
@@ -522,7 +648,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           emptyDescription={
             search.trim()
               ? "Ничего не найдено"
-              : (isExpenseCategories || isContactKinds || isClientSources) &&
+              : (isExpenseCategories || isContactKinds || isClientSources || isRooms) &&
                   archiveFilter === "archived"
                 ? "В архиве пока нет записей"
                 : "Записей пока нет"
@@ -554,16 +680,22 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       <PaperDrawer
         title={
           editor.draft?.base
-            ? isContactKinds
-              ? "Изменить вид контакта"
-              : isExpenseCategories
-                ? "Изменить категорию расхода"
-                : "Изменить источник"
-            : isContactKinds
-              ? "Новый вид контакта"
-              : isExpenseCategories
-                ? "Новая категория расхода"
-                : "Новый источник"
+            ? isRooms && editor.draft.operation === "restore"
+              ? "Восстановить помещение"
+              : isRooms
+                ? "Изменить помещение"
+                : isContactKinds
+                  ? "Изменить вид контакта"
+                  : isExpenseCategories
+                    ? "Изменить категорию расхода"
+                    : "Изменить источник"
+            : isRooms
+              ? "Новое помещение"
+              : isContactKinds
+                ? "Новый вид контакта"
+                : isExpenseCategories
+                  ? "Новая категория расхода"
+                  : "Новый источник"
         }
         open={editor.open && editor.draft !== null}
         onClose={() => {
@@ -589,7 +721,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               loading={saving}
               disabled={!canMutate || saving || !editor.draft?.name.trim() || acceptedDraft}
             >
-              Сохранить
+              {isRooms && editor.draft?.operation === "restore" ? "Восстановить" : "Сохранить"}
             </PaperButton>
           </div>
         }
@@ -600,9 +732,20 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             Изменение уже добавлено в очередь. Удалите оставшийся черновик, чтобы продолжить.
           </p>
         ) : null}
+        {isRooms && editor.draft?.operation === "restore" ? (
+          <p role="status" className={styles.hint}>
+            Снятые ранее назначения не вернутся. При необходимости назначьте помещение заново.
+          </p>
+        ) : null}
         <form
           id={formId}
-          aria-label={editor.draft?.base ? "Изменить запись" : "Новая запись"}
+          aria-label={
+            isRooms && editor.draft?.operation === "restore"
+              ? "Восстановить помещение"
+              : editor.draft?.base
+                ? "Изменить запись"
+                : "Новая запись"
+          }
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -629,6 +772,19 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                 onChange={(event) => editor.update({ name: event.currentTarget.value })}
               />
             </label>
+            {isRooms ? (
+              <label className={recordStyles.field} htmlFor={`${formId}-comment`}>
+                <span>Комментарий</span>
+                <textarea
+                  id={`${formId}-comment`}
+                  aria-label="Комментарий"
+                  className={styles.commentInput}
+                  value={editor.draft?.comment ?? ""}
+                  data-guide-target="catalogue-comment"
+                  onChange={(event) => editor.update({ comment: event.currentTarget.value })}
+                />
+              </label>
+            ) : null}
             {isContactKinds ? (
               <>
                 <label className={recordStyles.field} htmlFor={`${formId}-format`}>

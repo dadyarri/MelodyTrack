@@ -137,6 +137,19 @@ function ShellContent({
                 <span className={styles.navigationLabel}>Категории расходов</span>
               </NavLink>
             </PaperTooltip>
+            {staff?.permissions.some(
+              (grant) => grant.permission === "cataloguesManage" && grant.allowed,
+            ) ? (
+              <PaperTooltip title={collapsed && "Помещения"} side="right">
+                <NavLink
+                  to="/catalogues/rooms"
+                  aria-label="Помещения"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon name="rooms" /> <span className={styles.navigationLabel}>Помещения</span>
+                </NavLink>
+              </PaperTooltip>
+            ) : null}
             <PaperTooltip title={collapsed && "Услуги"} side="right">
               <NavLink
                 to="/catalogues/services"
@@ -158,6 +171,16 @@ function ShellContent({
           </Collapsible.Panel>
         </Collapsible.Root>
       )}
+      {staff?.role !== "superuser" &&
+      staff?.permissions.some(
+        (grant) => grant.permission === "cataloguesManage" && grant.allowed,
+      ) ? (
+        <PaperTooltip title={collapsed && "Помещения"} side="right">
+          <NavLink to="/catalogues/rooms" aria-label="Помещения" onClick={() => setMenuOpen(false)}>
+            <Icon name="rooms" /> <span className={styles.navigationLabel}>Помещения</span>
+          </NavLink>
+        </PaperTooltip>
+      ) : null}
     </>
   );
   const sessionError = error

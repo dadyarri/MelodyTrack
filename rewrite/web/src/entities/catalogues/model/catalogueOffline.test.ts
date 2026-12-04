@@ -25,6 +25,13 @@ const service = {
   revision: 7,
   prices: [{ effectiveFrom: "2026-01-01T00:00:00Z", amount: 3500 }],
 };
+const room = {
+  id: "40000000-0000-4000-8000-000000000001",
+  name: "Большой зал",
+  comment: null,
+  isUsed: true,
+  isArchived: true,
+};
 function change(patch: Partial<CatalogueCommand> = {}): CatalogueCommand {
   return {
     schemaVersion: 1,
@@ -91,6 +98,46 @@ describe("Catalogue offline commands", () => {
 
   it("reads a persisted pending edit of an imported UUIDv4 entry", () => {
     expect(isCatalogueQueue(queue(), "staff-a")).toBe(true);
+  });
+
+  it("restores a room with a new name in one command and keeps the old room until queued", () => {
+    const restore: CatalogueCommand = {
+      ...change(),
+      type: "rooms",
+      operation: "restore",
+      aggregateId: room.id,
+      base: room,
+      entry: { ...room, name: "Зал 2", isArchived: false },
+    };
+
+    expect(() => validateCatalogueCommandInput(restore)).not.toThrow();
+    expect(isCatalogueQueue(queue(restore), "staff-a")).toBe(true);
+    expect(projectCatalogueEntries("rooms", [room], [restore])).toEqual([
+      { ...room, name: "Зал 2", isArchived: false },
+    ]);
+    expect(projectCatalogueEntries("rooms", [room], [])).toEqual([room]);
+  });
+
+  it("rejects deleting an assigned room and rejects a restore that changes assignment history", () => {
+    const deletion: CatalogueCommand = {
+      ...change(),
+      type: "rooms",
+      operation: "delete",
+      aggregateId: room.id,
+      base: { ...room, isArchived: false },
+      entry: { ...room, isArchived: false },
+    };
+    const restore: CatalogueCommand = {
+      ...change(),
+      type: "rooms",
+      operation: "restore",
+      aggregateId: room.id,
+      base: room,
+      entry: { ...room, name: "Зал 2", isArchived: false, isUsed: false },
+    };
+
+    expect(() => validateCatalogueCommandInput(deletion)).toThrow();
+    expect(() => validateCatalogueCommandInput(restore)).toThrow();
   });
 
   it("keeps legacy contact kinds valid and rejects unknown contact icons", () => {

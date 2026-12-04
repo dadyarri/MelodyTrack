@@ -32,7 +32,11 @@ vi.mock("@/entities/offline-storage", () => ({
 }));
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({
-    staff: { role: mocks.role, staffId: "staff-a" },
+    staff: {
+      role: mocks.role,
+      staffId: "staff-a",
+      permissions: [{ permission: "cataloguesManage", allowed: true }],
+    },
     status: mocks.status,
     request: mocks.request,
   }),

@@ -11,26 +11,32 @@ import {
 import {
   archiveClientSource,
   archiveExpenseCategory,
+  archiveRoom,
   archiveService,
   createClientSource,
   createContactKind,
   createExpenseCategory,
+  createRoom,
   createService,
   deleteClientSource,
   deleteContactKind,
   deleteExpenseCategory,
+  deleteRoom,
   getServices,
   readContactKinds,
   readExpenseCategories,
+  readRooms,
   readSources,
   restoreClientSource,
   restoreExpenseCategory,
+  restoreRoom,
   restoreService,
   scheduleServicePrice,
   setContactKindArchived,
   updateClientSource,
   updateContactKind,
   updateExpenseCategory,
+  updateRoom,
   updateService,
 } from "@/entities/catalogues/api/cataloguesApi";
 import {
@@ -57,6 +63,7 @@ import {
 import type {
   ContactKind,
   ExpenseCategory,
+  Room,
   ServiceCatalogueEntry,
 } from "@/entities/catalogues/model/catalogues";
 import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
@@ -100,6 +107,9 @@ const safeLocalError = (cause: unknown) =>
 const cacheConfirmError =
   "Изменение применено сервером, но локальное подтверждение не сохранено. Синхронизация повторит его.";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const canManageRooms = (staff: ReturnType<typeof useStaffSession>["staff"]) =>
+  staff?.permissions.some((grant) => grant.permission === "cataloguesManage" && grant.allowed) ??
+  false;
 const purgeKey = "server-cache:catalogues:purge-required";
 const catalogueRecords = [
   catalogueOfflineKey,
@@ -107,6 +117,7 @@ const catalogueRecords = [
   "server-cache:catalogues:client-sources",
   "server-cache:catalogues:contact-kinds",
   "server-cache:catalogues:expense-categories",
+  "server-cache:catalogues:rooms",
   "server-cache:catalogues:services",
 ];
 
@@ -137,9 +148,21 @@ function isKnownDraft(
           "durationMinutes",
           "isConsultation",
         ]
-      : type === "expense-categories"
-        ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
-        : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
+      : type === "rooms"
+        ? [
+            "schemaVersion",
+            "ownerStaffId",
+            "type",
+            "commandId",
+            "id",
+            "base",
+            "name",
+            "operation",
+            "comment",
+          ]
+        : type === "expense-categories"
+          ? ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name"]
+          : ["schemaVersion", "ownerStaffId", "type", "commandId", "id", "base", "name", "format"];
   const allowedKeys =
     type === "contact-kinds"
       ? [...requiredKeys, "icon", "conversion"]
@@ -174,6 +197,11 @@ function isKnownDraft(
     typeof draft.id === "string" &&
     uuid.test(draft.id) &&
     typeof draft.name === "string" &&
+    (type === "rooms"
+      ? typeof draft.comment === "string" &&
+        ["create", "update", "restore"].includes(String(draft.operation)) &&
+        (draft.operation === "create") === (draft.base === null)
+      : draft.comment === undefined) &&
     (type !== "services" ||
       ((draft.operation === "create" ||
         draft.operation === "update" ||
@@ -223,11 +251,14 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const storagePut = storage?.put;
   const storageRemove = storage?.remove;
   const vaultReady = storageStatus === "unlocked" && storageStaffId === staffId;
+  const superuser = staff?.role === "superuser";
+  const roomsAccess = canManageRooms(staff);
+  const catalogueAccess = superuser || roomsAccess;
   const canQueue =
     vaultReady &&
     (session.status === "authenticated" || session.status === "offline") &&
-    staff?.role === "superuser";
-  const canSync = vaultReady && session.status === "authenticated" && staff?.role === "superuser";
+    catalogueAccess;
+  const canSync = vaultReady && session.status === "authenticated" && catalogueAccess;
   const [commands, setCommands] = useState<CatalogueCommand[]>([]);
   const [acceptedCommandIds, setAcceptedCommandIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
@@ -242,10 +273,10 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const pumpRef = useRef<() => Promise<void>>(async () => {});
   const pumping = useRef(false);
   const autoRetryPaused = useRef(new Set<string>());
-  const access = useRef({ canQueue, canSync });
+  const access = useRef({ canQueue, canSync, superuser, roomsAccess });
 
   currentStaffId.current = staffId;
-  access.current = { canQueue, canSync };
+  access.current = { canQueue, canSync, superuser, roomsAccess };
 
   useEffect(() => {
     alive.current = true;
@@ -379,9 +410,11 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       const entries =
         command.type === "contact-kinds"
           ? readContactKinds(saved.value)
-          : command.type === "expense-categories"
-            ? readExpenseCategories(saved.value)
-            : readSources(saved.value);
+          : command.type === "rooms"
+            ? readRooms(saved.value)
+            : command.type === "expense-categories"
+              ? readExpenseCategories(saved.value)
+              : readSources(saved.value);
       const value = projectCatalogueEntries<CatalogueEntry>(command.type, entries, [command]);
       await storagePut(key, { schemaVersion: 1, receivedAt: saved.receivedAt, value }, "cache");
     },
@@ -448,7 +481,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     setAcceptedCommandIds([]);
     setError(null);
     if (!staffId || !vaultReady) return cleanup;
-    if (staff?.role !== "superuser") {
+    if (!catalogueAccess) {
       const owner = staffId;
       const clearKnownRecords = storageRemove
         ? withQueueLock(owner, async () => {
@@ -482,7 +515,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     }
     void loadQueue(staffId);
     return cleanup;
-  }, [staffId, staff?.role, vaultReady, loadQueue, storageRemove, storagePut, withQueueLock]);
+  }, [staffId, catalogueAccess, vaultReady, loadQueue, storageRemove, storagePut, withQueueLock]);
 
   useEffect(() => {
     let updates: BroadcastChannel | null = null;
@@ -564,6 +597,40 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
           if (command.operation === "archive")
             return archiveService(api, requestSignal, id, command.commandId, base.revision);
           throw new Error("Неизвестная операция услуги.");
+        }
+        if (command.type === "rooms") {
+          const entry = command.entry as Room;
+          const base = command.base as Room | null;
+          const comment = entry.comment?.trim() || null;
+          if (command.operation === "create")
+            return createRoom(api, requestSignal, {
+              id,
+              commandId: command.commandId,
+              name: entry.name,
+              comment,
+            });
+          if (!base) throw new Error("Отсутствует исходное состояние помещения.");
+          const expected = {
+            commandId: command.commandId,
+            expectedName: base.name,
+            expectedComment: base.comment,
+            expectedIsArchived: base.isArchived,
+          };
+          if (command.operation === "update")
+            return updateRoom(api, requestSignal, id, {
+              ...expected,
+              name: entry.name,
+              comment,
+            });
+          if (command.operation === "delete") return deleteRoom(api, requestSignal, id, expected);
+          if (command.operation === "archive") return archiveRoom(api, requestSignal, id, expected);
+          if (command.operation === "restore")
+            return restoreRoom(api, requestSignal, id, {
+              ...expected,
+              name: entry.name,
+              comment,
+            });
+          throw new Error("Неизвестная операция помещения.");
         }
         if (command.type === "expense-categories") {
           const entry = command.entry as ExpenseCategory;
@@ -702,6 +769,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
             generation.current !== epoch
           )
             return;
+          if (candidate.type === "rooms" ? !access.current.roomsAccess : !access.current.superuser)
+            continue;
           const aggregate = `${candidate.type}:${candidate.aggregateId}`;
           if (blocked.has(aggregate)) continue;
           if (candidate.status !== "pending") {
@@ -827,16 +896,20 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const enqueue = useCallback(
     async (input: CatalogueCommandInput, expectedDraft?: unknown) => {
       validateCatalogueCommandInput(input);
-      if (!canQueue || !staffId)
+      if (!canQueue || !staffId || (input.type === "rooms" ? !roomsAccess : !superuser))
         throw new Error(
-          "Очередь справочников доступна суперпользователю после открытия локального хранилища.",
+          "Недостаточно прав для изменения этого справочника или локальное хранилище закрыто.",
         );
       const owner = staffId;
       const commandId = input.commandId ?? uuidv7();
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(commandId))
         throw new Error("Некорректный идентификатор команды.");
       await withQueueLock(owner, async () => {
-        if (!access.current.canQueue) throw new DOMException("Access changed", "AbortError");
+        if (
+          !access.current.canQueue ||
+          (input.type === "rooms" ? !access.current.roomsAccess : !access.current.superuser)
+        )
+          throw new DOMException("Access changed", "AbortError");
         if (expectedDraft !== undefined) {
           const savedDraft = await storageGet?.(`catalogue-work:draft:${input.type}`);
           if (!sameCatalogueDraft(savedDraft, expectedDraft, input.type))
@@ -884,7 +957,17 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       });
       void pumpRef.current();
     },
-    [canQueue, staffId, withQueueLock, readQueue, saveQueue, publishQueue, storageGet],
+    [
+      canQueue,
+      staffId,
+      superuser,
+      roomsAccess,
+      withQueueLock,
+      readQueue,
+      saveQueue,
+      publishQueue,
+      storageGet,
+    ],
   );
 
   const retry = useCallback(
@@ -894,6 +977,11 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
         if (!access.current.canQueue) throw new DOMException("Access changed", "AbortError");
         const queue = await readQueue(staffId);
         const target = queue.commands.find((item) => item.commandId === commandId);
+        if (
+          target &&
+          (target.type === "rooms" ? !access.current.roomsAccess : !access.current.superuser)
+        )
+          throw new DOMException("Access changed", "AbortError");
         if (!target || (target.status !== "conflict" && target.status !== "rejected"))
           throw new Error("Повторить можно только отклонённую команду.");
         const next = {
@@ -920,6 +1008,11 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
         const queue = await readQueue(staffId);
         const index = queue.commands.findIndex((item) => item.commandId === commandId);
         const target = queue.commands[index];
+        if (
+          target &&
+          (target.type === "rooms" ? !access.current.roomsAccess : !access.current.superuser)
+        )
+          throw new DOMException("Access changed", "AbortError");
         if (!target || (target.status !== "conflict" && target.status !== "rejected"))
           throw new Error("Удалить можно только отклонённую команду.");
         const dependencyIds = new Set(

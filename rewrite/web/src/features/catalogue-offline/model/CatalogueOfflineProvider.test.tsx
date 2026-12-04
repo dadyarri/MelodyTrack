@@ -26,7 +26,11 @@ vi.mock("@/entities/offline-storage", () => ({
 }));
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({
-    staff: { staffId: "staff-a", role: "superuser" },
+    staff: {
+      staffId: "staff-a",
+      role: "superuser",
+      permissions: [{ permission: "cataloguesManage", allowed: true }],
+    },
     status: session.status,
     request: session.request,
   }),

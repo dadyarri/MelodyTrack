@@ -3,9 +3,11 @@ import {
   getClientSources,
   getContactKinds,
   getExpenseCategories,
+  getRooms,
   getServices,
   readContactKinds,
   readExpenseCategories,
+  readRooms,
   readServices,
   readSources,
 } from "@/entities/catalogues/api/cataloguesApi";
@@ -14,6 +16,7 @@ import type {
   ClientSource,
   ContactKind,
   ExpenseCategory,
+  Room,
   ServiceCatalogueEntry,
 } from "@/entities/catalogues/model/catalogues";
 import { useOfflineStorage } from "@/entities/offline-storage";
@@ -26,21 +29,31 @@ export function useCatalogueCache(type: CatalogueType) {
   const get = storage?.get;
   const put = storage?.put;
   const owner = staff?.staffId;
+  const roomsAccess =
+    staff?.permissions.some((grant) => grant.permission === "cataloguesManage" && grant.allowed) ??
+    false;
+  const canReadCatalogue = type === "rooms" ? roomsAccess : staff?.role === "superuser";
   const ready = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
   const [state, setState] = useState<Omit<CacheRead<unknown>, "value"> | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
+      if (!canReadCatalogue) {
+        setState(null);
+        return [];
+      }
       const read =
         type === "contact-kinds"
           ? readContactKinds
-          : type === "expense-categories"
-            ? readExpenseCategories
-            : type === "services"
-              ? readServices
-              : readSources;
+          : type === "rooms"
+            ? readRooms
+            : type === "expense-categories"
+              ? readExpenseCategories
+              : type === "services"
+                ? readServices
+                : readSources;
       const readSnapshot = () =>
         readWithServerCache<
-          (ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry)[]
+          (ClientSource | ContactKind | ExpenseCategory | Room | ServiceCatalogueEntry)[]
         >(
           ready && get && put ? { get, put } : null,
           `server-cache:catalogues:${type}`,
@@ -48,11 +61,13 @@ export function useCatalogueCache(type: CatalogueType) {
             const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
             return type === "contact-kinds"
               ? request(getContactKinds, requestSignal)
-              : type === "expense-categories"
-                ? request(getExpenseCategories, requestSignal)
-                : type === "services"
-                  ? request(getServices, requestSignal)
-                  : request(getClientSources, requestSignal);
+              : type === "rooms"
+                ? request(getRooms, requestSignal)
+                : type === "expense-categories"
+                  ? request(getExpenseCategories, requestSignal)
+                  : type === "services"
+                    ? request(getServices, requestSignal)
+                    : request(getClientSources, requestSignal);
           },
           read,
           signal,
@@ -74,7 +89,7 @@ export function useCatalogueCache(type: CatalogueType) {
       });
       return result.value;
     },
-    [type, request, ready, get, put, owner],
+    [type, request, ready, get, put, owner, canReadCatalogue],
   );
   return { load, state };
 }

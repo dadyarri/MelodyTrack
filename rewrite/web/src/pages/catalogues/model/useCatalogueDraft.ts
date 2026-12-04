@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   readContactKinds,
   readExpenseCategories,
+  readRooms,
   readServices,
   readSources,
 } from "@/entities/catalogues/api/cataloguesApi";
@@ -19,6 +20,7 @@ import type {
   ContactIcon,
   ContactKind,
   ExpenseCategory,
+  Room,
   ServiceCatalogueEntry,
 } from "@/entities/catalogues/model/catalogues";
 import { isContactConversionCompatible } from "@/entities/catalogues/model/catalogues";
@@ -35,9 +37,10 @@ type Draft = {
   type: CatalogueType;
   commandId: string;
   id: string;
-  base: ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry | null;
+  base: ClientSource | ContactKind | ExpenseCategory | Room | ServiceCatalogueEntry | null;
   name: string;
-  operation?: "create" | "update" | "price";
+  comment?: string;
+  operation?: "create" | "update" | "price" | "restore";
   publicName?: string;
   durationMinutes?: ServiceCatalogueEntry["durationMinutes"];
   isConsultation?: boolean;
@@ -94,6 +97,15 @@ export function readCatalogueDraft(
       !["phone", "email", "link"].includes(String(value.format))) ||
     (type === "expense-categories" &&
       (value.format !== undefined || value.icon !== undefined || value.conversion !== undefined)) ||
+    (type === "rooms" &&
+      (typeof value.comment !== "string" ||
+        !["create", "update", "restore"].includes(String(value.operation)) ||
+        (value.operation === "create") !== (value.base === null) ||
+        (value.operation === "restore" && value.base === null) ||
+        value.format !== undefined ||
+        value.icon !== undefined ||
+        value.conversion !== undefined)) ||
+    (type !== "rooms" && value.comment !== undefined) ||
     (type !== "contact-kinds" && value.conversion !== undefined)
   ) {
     throw new Error("Не удалось прочитать черновик справочника. Данные сохранены без изменений.");
@@ -104,9 +116,11 @@ export function readCatalogueDraft(
         ? readContactKinds([value.base])[0]
         : type === "expense-categories"
           ? readExpenseCategories([value.base])[0]
-          : type === "services"
-            ? readServices([value.base])[0]
-            : readSources([value.base])[0];
+          : type === "rooms"
+            ? readRooms([value.base])[0]
+            : type === "services"
+              ? readServices([value.base])[0]
+              : readSources([value.base])[0];
     if (!base || base.id !== value.id) throw new Error("Некорректный черновик справочника.");
   }
   if (type === "services") {
@@ -149,6 +163,9 @@ export function useCatalogueDraft(type: CatalogueType) {
   const storage = useOfflineStorage();
   const { staff } = useStaffSession();
   const owner = staff?.staffId;
+  const roomsAccess =
+    staff?.permissions.some((grant) => grant.permission === "cataloguesManage" && grant.allowed) ??
+    false;
   const ready = storage?.status === "unlocked" && storage.staffId === owner;
   const get = storage?.get;
   const put = storage?.put;
@@ -188,7 +205,8 @@ export function useCatalogueDraft(type: CatalogueType) {
     setLoaded(false);
     setError(null);
     observed.current = undefined;
-    if (!ready || !get || !owner || staff?.role !== "superuser") return;
+    if (!ready || !get || !owner || (type === "rooms" ? !roomsAccess : staff?.role !== "superuser"))
+      return;
     void get(key)
       .then((value) => {
         if (epoch.current !== generation) return;
@@ -204,7 +222,7 @@ export function useCatalogueDraft(type: CatalogueType) {
       flushPendingWrite();
       ++epoch.current;
     };
-  }, [get, key, owner, ready, type, staff?.role, flushPendingWrite]);
+  }, [get, key, owner, ready, type, staff?.role, roomsAccess, flushPendingWrite]);
 
   const persist = useCallback(
     (next: Draft) => {
@@ -247,8 +265,9 @@ export function useCatalogueDraft(type: CatalogueType) {
   );
 
   function begin(
-    base: ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry | null,
+    base: ClientSource | ContactKind | ExpenseCategory | Room | ServiceCatalogueEntry | null,
     serviceOperation?: "create" | "update" | "price",
+    roomOperation?: "create" | "update" | "restore",
   ) {
     if (!loaded || !ready || !owner) return;
     if (draft) {
@@ -263,6 +282,12 @@ export function useCatalogueDraft(type: CatalogueType) {
       id: base?.id ?? uuidv7(),
       base,
       name: base?.name ?? "",
+      ...(type === "rooms"
+        ? {
+            operation: roomOperation ?? (base === null ? "create" : "update"),
+            comment: base && "comment" in base ? (base.comment ?? "") : "",
+          }
+        : {}),
       ...(type === "services"
         ? {
             operation: serviceOperation ?? (base === null ? "create" : "update"),
@@ -282,7 +307,7 @@ export function useCatalogueDraft(type: CatalogueType) {
               : {}),
           }
         : {}),
-      ...(type === "expense-categories" || type === "services"
+      ...(type === "expense-categories" || type === "rooms" || type === "services"
         ? {}
         : {
             format: base && "format" in base ? base.format : "phone",
@@ -313,6 +338,7 @@ export function useCatalogueDraft(type: CatalogueType) {
       Pick<
         Draft,
         | "name"
+        | "comment"
         | "format"
         | "conversion"
         | "icon"

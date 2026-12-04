@@ -8,6 +8,8 @@ import { ContactKindsRequestBuilderNavigationMetadata, ContactKindsRequestBuilde
 // @ts-ignore
 import { ExpenseCategoriesRequestBuilderNavigationMetadata, ExpenseCategoriesRequestBuilderRequestsMetadata, type ExpenseCategoriesRequestBuilder } from './expenseCategories/index.js';
 // @ts-ignore
+import { RoomsRequestBuilderNavigationMetadata, RoomsRequestBuilderRequestsMetadata, type RoomsRequestBuilder } from './rooms/index.js';
+// @ts-ignore
 import { ServicesRequestBuilderNavigationMetadata, ServicesRequestBuilderRequestsMetadata, type ServicesRequestBuilder } from './services/index.js';
 // @ts-ignore
 import { type UsersRequestBuilder, UsersRequestBuilderNavigationMetadata, UsersRequestBuilderRequestsMetadata } from './users/index.js';
@@ -30,6 +32,10 @@ export interface CataloguesRequestBuilder extends BaseRequestBuilder<CataloguesR
      * The expenseCategories property
      */
     get expenseCategories(): ExpenseCategoriesRequestBuilder;
+    /**
+     * The rooms property
+     */
+    get rooms(): RoomsRequestBuilder;
     /**
      * The services property
      */
@@ -58,6 +64,10 @@ export const CataloguesRequestBuilderNavigationMetadata: Record<Exclude<keyof Ca
     expenseCategories: {
         requestsMetadata: ExpenseCategoriesRequestBuilderRequestsMetadata,
         navigationMetadata: ExpenseCategoriesRequestBuilderNavigationMetadata,
+    },
+    rooms: {
+        requestsMetadata: RoomsRequestBuilderRequestsMetadata,
+        navigationMetadata: RoomsRequestBuilderNavigationMetadata,
     },
     services: {
         requestsMetadata: ServicesRequestBuilderRequestsMetadata,

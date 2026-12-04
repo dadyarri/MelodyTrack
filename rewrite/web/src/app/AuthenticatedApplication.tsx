@@ -72,7 +72,12 @@ export default function AuthenticatedApplication(props: {
                   (permission.permission === "financeRead" && permission.timeScope === "any")),
             ) === true
           }
-          canManageCatalogues={staff?.role === "superuser"}
+          canManageCatalogues={
+            staff?.role === "superuser" ||
+            staff?.permissions.some(
+              (grant) => grant.permission === "cataloguesManage" && grant.allowed,
+            ) === true
+          }
         >
           <Suspense
             fallback={
@@ -106,6 +111,7 @@ export default function AuthenticatedApplication(props: {
                 <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
                 <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
                 <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
+                <Route path="/catalogues/rooms" element={<CataloguesPage />} />
                 <Route path="/catalogues/services" element={<ServicesPage />} />
                 <Route path="/catalogues/users" element={<UsersPage />} />
                 <Route path="/learning" element={<Navigate to="/workspace" replace />} />

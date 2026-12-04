@@ -35,3 +35,55 @@
 .deleteDraft {
   margin-inline-end: auto;
 }
+
+.commentInput {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  border: 1px solid var(--color-line);
+  border-radius: var(--control-radius, 6px);
+  padding: 10px 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--control-font-size, 16px);
+}
+
+.commentInput:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.conflictHint {
+  margin: 4px 0 0;
+  color: var(--color-danger, #b42318);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.conflictPanel {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.conflictItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-danger, #b42318);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.conflictItem p {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .conflictItem {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

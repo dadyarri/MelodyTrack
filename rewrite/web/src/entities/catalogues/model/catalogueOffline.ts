@@ -6,11 +6,22 @@ import {
   type ContactKind,
   type ExpenseCategory,
   isContactConversionCompatible,
+  type Room,
   type ServiceCatalogueEntry,
 } from "./catalogues";
 
-export type CatalogueType = "client-sources" | "contact-kinds" | "expense-categories" | "services";
-export type CatalogueEntry = ClientSource | ContactKind | ExpenseCategory | ServiceCatalogueEntry;
+export type CatalogueType =
+  | "client-sources"
+  | "contact-kinds"
+  | "expense-categories"
+  | "rooms"
+  | "services";
+export type CatalogueEntry =
+  | ClientSource
+  | ContactKind
+  | ExpenseCategory
+  | Room
+  | ServiceCatalogueEntry;
 export type CatalogueOperation = "create" | "update" | "delete" | "archive" | "restore" | "price";
 export type ServicePriceCommand = { amount: number; effectiveFrom: string | null };
 export type CatalogueCommandInput = {
@@ -113,6 +124,16 @@ export function isCatalogueEntry(value: unknown, type: CatalogueType): value is 
       typeof entry.isUsed === "boolean" &&
       (entry.isArchived === undefined || typeof entry.isArchived === "boolean")
     );
+  if (type === "rooms")
+    return (
+      ownKeys(entry, ["id", "name", "comment", "isUsed", "isArchived"]) &&
+      UUID.test(String(entry.id)) &&
+      typeof entry.name === "string" &&
+      entry.name.trim().length > 0 &&
+      (entry.comment === null || typeof entry.comment === "string") &&
+      typeof entry.isUsed === "boolean" &&
+      typeof entry.isArchived === "boolean"
+    );
   let iconValid = false;
   let conversionValid = false;
   if (entry.format === "phone" || entry.format === "email" || entry.format === "link") {
@@ -205,6 +226,7 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       (command.type !== "client-sources" &&
         command.type !== "contact-kinds" &&
         command.type !== "expense-categories" &&
+        command.type !== "rooms" &&
         command.type !== "services") ||
       !["create", "update", "delete", "archive", "restore", "price"].includes(
         String(command.operation),
@@ -254,6 +276,7 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
       command.type !== "contact-kinds" &&
       command.type !== "expense-categories" &&
       command.type !== "client-sources" &&
+      command.type !== "rooms" &&
       !(
         command.type === "services" &&
         (command.operation === "archive" || command.operation === "restore")
@@ -264,17 +287,37 @@ export function isCatalogueQueue(value: unknown, ownerStaffId: string): value is
     if (
       (command.type === "contact-kinds" ||
         command.type === "expense-categories" ||
-        command.type === "client-sources") &&
+        command.type === "client-sources" ||
+        command.type === "rooms") &&
       command.operation === "archive" &&
-      !(command.entry as ContactKind | ExpenseCategory | ClientSource).isArchived
+      !(command.entry as ContactKind | ExpenseCategory | ClientSource | Room).isArchived
+    )
+      return false;
+    if (
+      command.type === "rooms" &&
+      ((command.operation === "create" &&
+        ((command.entry as Room).isArchived || (command.entry as Room).isUsed)) ||
+        ((command.operation === "update" || command.operation === "archive") &&
+          ((command.base as Room | null)?.isArchived !== false ||
+            (command.entry as Room).isArchived !== (command.operation === "archive") ||
+            (command.entry as Room).isUsed !== (command.base as Room).isUsed)) ||
+        (command.operation === "restore" &&
+          ((command.base as Room | null)?.isArchived !== true ||
+            (command.entry as Room).isArchived ||
+            (command.entry as Room).isUsed !== (command.base as Room).isUsed)) ||
+        (command.operation === "delete" &&
+          ((command.base as Room | null)?.isArchived !== false ||
+            (command.base as Room).isUsed ||
+            (command.entry as Room).isUsed)))
     )
       return false;
     if (
       (command.type === "contact-kinds" ||
         command.type === "expense-categories" ||
-        command.type === "client-sources") &&
+        command.type === "client-sources" ||
+        command.type === "rooms") &&
       command.operation === "restore" &&
-      (command.entry as ContactKind | ExpenseCategory | ClientSource).isArchived
+      (command.entry as ContactKind | ExpenseCategory | ClientSource | Room).isArchived
     )
       return false;
     ids.add(command.commandId);
@@ -407,6 +450,7 @@ export function validateCatalogueCommandInput(input: CatalogueCommandInput): voi
     (input.type !== "client-sources" &&
       input.type !== "contact-kinds" &&
       input.type !== "expense-categories" &&
+      input.type !== "rooms" &&
       input.type !== "services") ||
     !["create", "update", "delete", "archive", "restore", "price"].includes(input.operation) ||
     !isCatalogueEntry(input.entry, input.type) ||
@@ -416,6 +460,7 @@ export function validateCatalogueCommandInput(input: CatalogueCommandInput): voi
     (input.type !== "client-sources" &&
       input.type !== "contact-kinds" &&
       input.type !== "expense-categories" &&
+      input.type !== "rooms" &&
       !(
         input.type === "services" &&
         (input.operation === "archive" || input.operation === "restore")
@@ -424,18 +469,38 @@ export function validateCatalogueCommandInput(input: CatalogueCommandInput): voi
     (input.type === "expense-categories" &&
       input.operation === "delete" &&
       (input.base as ExpenseCategory | null)?.isUsed === true) ||
+    (input.type === "rooms" &&
+      input.operation === "delete" &&
+      (input.base as Room | null)?.isUsed === true) ||
+    (input.type === "rooms" &&
+      ((input.operation === "create" &&
+        ((input.entry as Room).isUsed || (input.entry as Room).isArchived)) ||
+        ((input.operation === "update" || input.operation === "archive") &&
+          ((input.base as Room | null)?.isArchived !== false ||
+            (input.entry as Room).isArchived !== (input.operation === "archive") ||
+            (input.entry as Room).isUsed !== (input.base as Room).isUsed)) ||
+        (input.operation === "restore" &&
+          ((input.base as Room | null)?.isArchived !== true ||
+            (input.entry as Room).isArchived ||
+            (input.entry as Room).isUsed !== (input.base as Room).isUsed)) ||
+        (input.operation === "delete" &&
+          ((input.base as Room | null)?.isArchived !== false ||
+            (input.base as Room).isUsed ||
+            (input.entry as Room).isUsed)))) ||
     ((input.type === "client-sources" ||
       input.type === "contact-kinds" ||
-      input.type === "expense-categories") &&
+      input.type === "expense-categories" ||
+      input.type === "rooms") &&
       input.operation === "archive" &&
-      (!(input.entry as ContactKind | ExpenseCategory).isArchived ||
-        (input.base as ContactKind | ExpenseCategory | null)?.isArchived === true)) ||
+      (!(input.entry as ContactKind | ExpenseCategory | Room).isArchived ||
+        (input.base as ContactKind | ExpenseCategory | Room | null)?.isArchived === true)) ||
     ((input.type === "client-sources" ||
       input.type === "contact-kinds" ||
-      input.type === "expense-categories") &&
+      input.type === "expense-categories" ||
+      input.type === "rooms") &&
       input.operation === "restore" &&
-      ((input.entry as ContactKind | ExpenseCategory).isArchived ||
-        (input.base as ContactKind | ExpenseCategory | null)?.isArchived !== true)) ||
+      ((input.entry as ContactKind | ExpenseCategory | Room).isArchived ||
+        (input.base as ContactKind | ExpenseCategory | Room | null)?.isArchived !== true)) ||
     (input.commandId !== undefined && !UUID_V7.test(input.commandId)) ||
     (input.type === "services" &&
       ((input.operation === "price") !== (input.servicePrice !== undefined) ||
@@ -522,6 +587,7 @@ export const catalogueDraftKeys = [
   "catalogue-work:draft:client-sources",
   "catalogue-work:draft:contact-kinds",
   "catalogue-work:draft:expense-categories",
+  "catalogue-work:draft:rooms",
   "catalogue-work:draft:services",
 ] as const;
 export const catalogueOfflineError =

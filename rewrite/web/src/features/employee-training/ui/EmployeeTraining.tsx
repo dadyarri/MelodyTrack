@@ -17,6 +17,7 @@ interface TourStep {
     | "client-sources"
     | "contact-kinds"
     | "expense-categories"
+    | "rooms"
     | "services"
     | "settings"
     | "users";
@@ -259,6 +260,39 @@ const expenseCategorySteps: TourStep[] = [
   },
 ];
 
+const roomSteps: TourStep[] = [
+  {
+    title: "Помещения",
+    text: "Справочник показывает активные помещения. В списке можно искать, сортировать и открывать архив.",
+    selector: '[data-guide-target="catalogue-page"] h1',
+    page: "rooms",
+  },
+  {
+    title: "Добавить помещение",
+    text: "У помещения есть название и необязательный комментарий. Незавершённая форма хранится в черновике.",
+    selector: '[data-guide-target="catalogue-create"]',
+    page: "rooms",
+  },
+  {
+    title: "Архивировать помещение",
+    text: "Архивирование снимает помещение с будущих занятий и действующих серий. Эти занятия остаются без помещения.",
+    selector: '[data-guide-action="archive"]',
+    page: "rooms",
+  },
+  {
+    title: "Восстановить помещение",
+    text: "Восстановление не возвращает снятые назначения. При совпадении активного названия его можно изменить в этой же форме.",
+    selector: '[data-guide-action="restore"]',
+    page: "rooms",
+  },
+  {
+    title: "Помощь по помещениям",
+    text: "Открывает инструкцию по архиву, восстановлению и работе без сети.",
+    selector: '[data-guide-target="catalogue-help"]',
+    page: "rooms",
+  },
+];
+
 const usersSteps: TourStep[] = [
   {
     title: "Пользователи",
@@ -371,6 +405,7 @@ const catalogueTitles = {
   "client-sources": "Источники клиентов",
   "contact-kinds": "Виды контактов",
   "expense-categories": "Категории расходов",
+  rooms: "Помещения",
   services: "Услуги",
   users: "Пользователи",
 };
@@ -500,6 +535,7 @@ const catalogueSteps: TourStep[] = [
   ...serviceSteps,
   ...usersSteps,
 ];
+const allCatalogueSteps = [...catalogueSteps, ...roomSteps];
 
 interface TrainingContextValue {
   progress: TrainingProgress | null;
@@ -510,7 +546,13 @@ interface TrainingContextValue {
   openClientGuide: () => void;
   openPaymentGuide: () => void;
   openCatalogueGuide: (
-    page: "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users",
+    page:
+      | "client-sources"
+      | "contact-kinds"
+      | "expense-categories"
+      | "rooms"
+      | "services"
+      | "users",
   ) => void;
 }
 
@@ -573,7 +615,7 @@ function AccountTraining({
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<"clients" | "payments" | "catalogues">("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
-    "client-sources" | "contact-kinds" | "expense-categories" | "services" | "users"
+    "client-sources" | "contact-kinds" | "expense-categories" | "rooms" | "services" | "users"
   >("client-sources");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -593,7 +635,7 @@ function AccountTraining({
     ...shellSteps,
     ...(canUseClientDirectory ? (resolvedClientSteps ?? clientSteps) : []),
     ...(canUsePayments ? (resolvedPaymentSteps ?? paymentSteps) : []),
-    ...(canManageCatalogues ? (resolvedCatalogueSteps ?? catalogueSteps) : []),
+    ...(canManageCatalogues ? (resolvedCatalogueSteps ?? allCatalogueSteps) : []),
     ...settingsSteps,
   ];
   const step = steps[stepIndex];
@@ -752,21 +794,23 @@ function AccountTraining({
   }, [visibleGuide, canUsePayments, location.pathname]);
 
   useEffect(() => {
-    const page = location.pathname.endsWith("/expense-categories")
-      ? "expense-categories"
-      : location.pathname.endsWith("/services")
-        ? "services"
-        : location.pathname.endsWith("/contact-kinds")
-          ? "contact-kinds"
-          : location.pathname.endsWith("/users")
-            ? "users"
-            : "client-sources";
+    const page = location.pathname.endsWith("/rooms")
+      ? "rooms"
+      : location.pathname.endsWith("/expense-categories")
+        ? "expense-categories"
+        : location.pathname.endsWith("/services")
+          ? "services"
+          : location.pathname.endsWith("/contact-kinds")
+            ? "contact-kinds"
+            : location.pathname.endsWith("/users")
+              ? "users"
+              : "client-sources";
     if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
       setResolvedCatalogueSteps(null);
       return;
     }
     const resolveSteps = () => {
-      const candidates = catalogueSteps.filter((candidate) => candidate.page === page);
+      const candidates = allCatalogueSteps.filter((candidate) => candidate.page === page);
       const nextSteps = candidates.filter((candidate) =>
         [...document.querySelectorAll<HTMLElement>(candidate.selector)].some((element) => {
           const rect = element.getBoundingClientRect();
@@ -782,9 +826,9 @@ function AccountTraining({
       setResolvedCatalogueSteps((previous) => {
         const otherPage =
           previous?.filter((candidate) => candidate.page !== page) ??
-          catalogueSteps.filter((candidate) => candidate.page !== page);
+          allCatalogueSteps.filter((candidate) => candidate.page !== page);
         const resolved = new Set([...otherPage, ...nextSteps]);
-        const merged = catalogueSteps.filter((candidate) => resolved.has(candidate));
+        const merged = allCatalogueSteps.filter((candidate) => resolved.has(candidate));
         if (
           previous?.length === merged.length &&
           previous.every((candidate, index) => candidate === merged[index])
@@ -1211,6 +1255,36 @@ function AccountTraining({
                     Без связи доступен ранее загруженный список. При конфликте откажитесь от спорной
                     команды и зависимых изменений, затем отредактируйте актуальную запись.
                     Отклонённую команду можно повторить в исходном виде.
+                  </p>
+                </section>
+              </>
+            ) : catalogueArticlePage === "rooms" ? (
+              <>
+                <section>
+                  <h3>Помещения</h3>
+                  <p>
+                    У помещения есть название и необязательный комментарий. Активные названия должны
+                    отличаться без учёта регистра и пробелов по краям; архивное помещение можно
+                    заменить новым с таким же названием.
+                  </p>
+                </section>
+                <section>
+                  <h3>Архив и восстановление</h3>
+                  <p>
+                    Архивирование снимает помещение с будущих занятий и действующих серий. Занятия
+                    остаются запланированными без помещения, прошедшая история сохраняется.
+                    Восстановление не возвращает снятые назначения. Если название уже занято,
+                    измените его прямо в форме восстановления. Удалить можно только помещение,
+                    которое никогда не назначалось занятию.
+                  </p>
+                </section>
+                <section>
+                  <h3>Черновики и работа без сети</h3>
+                  <p>
+                    Незавершённая форма сохраняется в черновике. Изменения попадают в очередь и
+                    отправляются при подключении и открытом приложении. Без сети доступен ранее
+                    загруженный список; при конфликте проверьте актуальную запись перед новым
+                    изменением.
                   </p>
                 </section>
               </>

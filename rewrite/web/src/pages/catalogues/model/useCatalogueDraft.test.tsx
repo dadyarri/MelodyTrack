@@ -18,7 +18,13 @@ vi.mock("@/entities/offline-storage", () => ({
   }),
 }));
 vi.mock("@/entities/session", () => ({
-  useStaffSession: () => ({ staff: { staffId: "staff-a", role: "superuser" } }),
+  useStaffSession: () => ({
+    staff: {
+      staffId: "staff-a",
+      role: "superuser",
+      permissions: [{ permission: "cataloguesManage", allowed: true }],
+    },
+  }),
 }));
 
 const key = "catalogue-work:draft:client-sources";
@@ -92,6 +98,34 @@ describe("Catalogue drafts", () => {
     expect(hook.result.current.open).toBe(false);
     expect(storage.put).not.toHaveBeenCalled();
     expect(storage.records.get(key)).toEqual(future);
+  });
+
+  it("persists a room restore operation and its optional comment without catalogue-specific fields", async () => {
+    const hook = renderHook(() => useCatalogueDraft("rooms"));
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    const room = {
+      id: "40000000-0000-4000-8000-000000000001",
+      name: "Большой зал",
+      comment: "Второй этаж",
+      isUsed: true,
+      isArchived: true,
+    };
+    act(() => hook.result.current.begin(room, undefined, "restore"));
+    await act(async () => {
+      await hook.result.current.flush();
+    });
+
+    expect(storage.records.get("catalogue-work:draft:rooms")).toMatchObject({
+      type: "rooms",
+      operation: "restore",
+      base: room,
+      name: room.name,
+      comment: room.comment,
+    });
+    expect(storage.records.get("catalogue-work:draft:rooms")).not.toHaveProperty("format");
+    expect(
+      readCatalogueDraft(storage.records.get("catalogue-work:draft:rooms"), "rooms", "staff-a"),
+    ).toMatchObject({ operation: "restore", base: room, comment: room.comment });
   });
 
   it("debounces rapid duration changes and persists only the latest value", async () => {
