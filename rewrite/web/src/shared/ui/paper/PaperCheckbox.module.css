@@ -1,0 +1,40 @@
+.label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control-height, 44px);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--control-radius, 6px);
+  color: var(--color-text);
+  background: var(--color-elevated);
+}
+
+.control[data-checked] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.label:has([data-disabled]) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.indicator {
+  display: inline-flex;
+}
