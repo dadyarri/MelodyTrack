@@ -63,6 +63,7 @@ const service: ServiceCatalogueEntry = {
   prices: [{ effectiveFrom: "2020-01-01T00:00:00Z", amount: 1200 }],
 };
 const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
 
 function renderPage() {
   return render(
@@ -87,6 +88,11 @@ async function openNewService() {
 describe("ServicesPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      value: vi.fn(),
+    });
     mocks.status = "authenticated";
     mocks.role = "superuser";
     mocks.records.clear();
@@ -123,8 +129,12 @@ describe("ServicesPage", () => {
     });
     await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
     cleanup();
+    vi.unstubAllGlobals();
     if (locksDescriptor) Object.defineProperty(navigator, "locks", locksDescriptor);
     else Reflect.deleteProperty(navigator, "locks");
+    if (scrollDescriptor)
+      Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollDescriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
   });
 
   it("shows immutable price history and the price active at each boundary", async () => {
@@ -270,10 +280,7 @@ describe("ServicesPage", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: /Название/ }), {
       target: { value: "Вокал" },
     });
-    const clock = within(form).getByRole("group", { name: "Длительность занятия" });
-    fireEvent.wheel(clock, { deltaY: -40 });
-    fireEvent.wheel(clock, { deltaY: -40 });
-    fireEvent.wheel(clock, { deltaY: -40 });
+    fireEvent.click(within(form).getByRole("button", { name: "Минуты: 15" }));
     fireEvent.click(within(form).getByRole("button", { name: "Сохранить" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

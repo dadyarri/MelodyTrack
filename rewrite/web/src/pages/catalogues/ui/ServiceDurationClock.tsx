@@ -1,24 +1,163 @@
-import { type PointerEvent, useEffect, useId, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import styles from "./service-duration-clock.module.css";
 
-const minuteMarks = Array.from({ length: 12 }, (_, index) => index * 5);
-const maxStoredDuration = 12 * 60 + 55;
+const rowHeight = 44;
+const hours = Array.from({ length: 13 }, (_, index) => index);
+const minutes = Array.from({ length: 12 }, (_, index) => index * 5);
+const nonzeroMinutes = minutes.slice(1);
 
-function clampDuration(value: number) {
-  return Math.max(5, Math.min(maxStoredDuration, value));
+function curveWheel(element: HTMLDivElement | null) {
+  if (!element) return;
+  const position = element.scrollTop / rowHeight;
+  const radius = rowHeight / (Math.PI / 7.5);
+  element.querySelectorAll<HTMLElement>("[data-wheel-value]").forEach((item, index) => {
+    const distance = index - position;
+    const angle = Math.max(-78, Math.min(78, distance * 24));
+    const radians = (angle * Math.PI) / 180;
+    const y = Math.sin(radians) * radius - distance * rowHeight;
+    const z = (Math.cos(radians) - 1) * radius;
+    const scale = Math.max(0.65, 1 - Math.abs(distance) * 0.1);
+    item.style.transform = `perspective(400px) translate3d(0, ${y}px, ${z}px) rotateX(${-angle}deg) scale(${scale})`;
+    item.style.visibility = Math.abs(distance) > 3 ? "hidden" : "visible";
+  });
 }
 
-function handEnd(degrees: number, radius: number) {
-  const radians = (degrees / 180) * Math.PI;
-  return { x: 120 + Math.sin(radians) * radius, y: 120 - Math.cos(radians) * radius };
+function move(element: HTMLDivElement | null, index: number, smooth: boolean) {
+  if (!element) return;
+  element.scrollTo({
+    top: index * rowHeight,
+    behavior:
+      smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "smooth"
+        : "instant",
+  });
 }
 
-function handOutline(degrees: number, length: number, width: number) {
-  const radians = (degrees / 180) * Math.PI;
-  const end = handEnd(degrees, length);
-  const dx = (Math.cos(radians) * width) / 2;
-  const dy = (Math.sin(radians) * width) / 2;
-  return `${120 - dx},${120 - dy} ${end.x - dx},${end.y - dy} ${end.x + dx},${end.y + dy} ${120 + dx},${120 + dy}`;
+function DurationWheel({
+  label,
+  values,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  values: number[];
+  value: number;
+  disabled: boolean;
+  onChange: (value: number) => void;
+}) {
+  const surface = useRef<HTMLDivElement>(null);
+  const current = useRef(-1);
+  const previousValues = useRef(values);
+  const automatic = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const change = useRef(onChange);
+  change.current = onChange;
+
+  useLayoutEffect(() => {
+    const index = values.indexOf(value);
+    if (current.current !== index || previousValues.current !== values) {
+      current.current = index;
+      previousValues.current = values;
+      automatic.current = true;
+      move(surface.current, index, false);
+    }
+    curveWheel(surface.current);
+  }, [value, values]);
+
+  useLayoutEffect(() => {
+    const element = surface.current;
+    if (!element) return;
+    let frame: number | undefined;
+    function scroll() {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        curveWheel(element);
+      });
+    }
+    element.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      element.removeEventListener("scroll", scroll);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    const element = surface.current;
+    if (!element || disabled) return;
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      const index = Math.max(
+        0,
+        Math.min(values.length - 1, current.current + Math.sign(event.deltaY)),
+      );
+      const next = values[index];
+      if (next === undefined) return;
+      current.current = index;
+      change.current(next);
+      automatic.current = true;
+      move(element, index, true);
+    }
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, [disabled, values]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function select(index: number) {
+    const next = values[index];
+    if (disabled || next === undefined) return;
+    current.current = index;
+    change.current(next);
+    automatic.current = true;
+    move(surface.current, index, true);
+  }
+
+  return (
+    <div className={styles.column}>
+      <span className={styles.label}>{label}</span>
+      <div
+        ref={surface}
+        className={styles.wheel}
+        onPointerDown={() => {
+          clearTimeout(timer.current);
+          automatic.current = false;
+        }}
+        onScroll={() => {
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => {
+            if (disabled || automatic.current) return;
+            const index = Math.max(
+              0,
+              Math.min(
+                values.length - 1,
+                Math.round((surface.current?.scrollTop ?? 0) / rowHeight),
+              ),
+            );
+            select(index);
+          }, 140);
+        }}
+      >
+        {values.map((item, index) => (
+          <button
+            key={item}
+            type="button"
+            className={styles.item}
+            aria-label={`${label}: ${item}`}
+            aria-pressed={item === value}
+            disabled={disabled}
+            onClick={() => select(index)}
+          >
+            <span className={styles.number} data-wheel-value>
+              {String(item).padStart(2, "0")}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function ServiceDurationClock({
@@ -30,105 +169,44 @@ export function ServiceDurationClock({
   onChange: (minutes: number) => void;
   disabled?: boolean;
 }) {
-  const durationArcId = useId();
-  const surface = useRef<HTMLFieldSetElement>(null);
-  const gesture = useRef<{ pointerId: number; y: number; remainder: number; value: number } | null>(
-    null,
-  );
-  const hours = Math.floor(value / 60);
-  const minutes = value % 60;
-  const formattedValue = `${hours}:${String(minutes).padStart(2, "0")}`;
-
-  useEffect(() => {
-    const element = surface.current;
-    if (!element || disabled) return;
-    let current = value;
-    function wheel(event: WheelEvent) {
-      if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-      event.preventDefault();
-      const next = clampDuration(current - Math.sign(event.deltaY) * 5);
-      if (next !== current) {
-        current = next;
-        onChange(next);
-      }
-    }
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
-  }, [disabled, value, onChange]);
-
-  function swipe(event: PointerEvent<HTMLFieldSetElement>) {
-    const current = gesture.current;
-    if (disabled || !current || current.pointerId !== event.pointerId) return;
-    const delta = current.y - event.clientY;
-    current.y = event.clientY;
-    if (!delta) return;
-    if (Math.sign(delta) !== Math.sign(current.remainder)) current.remainder = 0;
-    current.remainder += delta;
-    const steps = Math.trunc(current.remainder / 8);
-    current.remainder -= steps * 8;
-    const next = clampDuration(current.value + steps * 5);
-    if (steps && next !== current.value) {
-      current.value = next;
-      onChange(next);
-    }
-  }
-
-  function endSwipe(event: PointerEvent<HTMLFieldSetElement>) {
-    if (gesture.current?.pointerId !== event.pointerId) return;
-    gesture.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId);
+  const latest = useRef(value);
+  latest.current = value;
+  function update(next: number) {
+    const duration = Math.max(5, Math.min(775, next));
+    if (duration === latest.current) return;
+    latest.current = duration;
+    onChange(duration);
   }
 
   return (
-    <fieldset
-      className={styles.widget}
-      disabled={disabled}
-      ref={surface}
-      aria-label="Длительность занятия"
-      aria-disabled={disabled}
-      onPointerDown={(event) => {
-        if (disabled || event.pointerType !== "touch" || gesture.current) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        gesture.current = { pointerId: event.pointerId, y: event.clientY, remainder: 0, value };
-      }}
-      onPointerMove={swipe}
-      onPointerUp={endSwipe}
-      onPointerCancel={endSwipe}
-      onLostPointerCapture={endSwipe}
-    >
+    <fieldset className={styles.widget} disabled={disabled} aria-label="Длительность занятия">
       <legend>Длительность</legend>
-      <div className={styles.surface}>
-        <svg className={styles.clock} viewBox="0 0 240 240" aria-hidden="true">
-          <defs>
-            <path id={durationArcId} d="M 55 120 A 65 65 0 0 0 185 120" />
-          </defs>
-          <circle className={styles.face} cx="120" cy="120" r="118" />
-          <polygon className={styles.hand} points={handOutline(minutes * 6, 82, 2)} />
-          <polygon className={styles.hand} points={handOutline(value / 2, 60, 4)} />
-          {minuteMarks.map((minute) => {
-            const position = handEnd(minute * 6, 94);
-            return (
-              <text key={minute} className={styles.minute} x={position.x} y={position.y}>
-                {minute === 0 ? 12 : minute / 5}
-              </text>
-            );
-          })}
-          <circle className={styles.center} cx="120" cy="120" r="4" />
-          <text className={styles.value}>
-            <textPath href={`#${durationArcId}`} startOffset="50%" textAnchor="middle">
-              {formattedValue}
-            </textPath>
-          </text>
-        </svg>
-        <output
-          className={styles.accessibleValue}
-          aria-label="Выбранная длительность"
-          aria-live="polite"
-        >
-          {formattedValue}
-        </output>
+      <div className={styles.picker}>
+        <DurationWheel
+          label="Часы"
+          values={hours}
+          value={Math.floor(value / 60)}
+          disabled={disabled}
+          onChange={(hour) => update(hour * 60 + (latest.current % 60))}
+        />
+        <span className={styles.separator} aria-hidden="true">
+          :
+        </span>
+        <DurationWheel
+          label="Минуты"
+          values={value < 60 ? nonzeroMinutes : minutes}
+          value={value % 60}
+          disabled={disabled}
+          onChange={(minute) => update(Math.floor(latest.current / 60) * 60 + minute)}
+        />
       </div>
+      <output
+        className={styles.accessibleValue}
+        aria-label="Выбранная длительность"
+        aria-live="polite"
+      >
+        {Math.floor(value / 60)}:{String(value % 60).padStart(2, "0")}
+      </output>
     </fieldset>
   );
 }
