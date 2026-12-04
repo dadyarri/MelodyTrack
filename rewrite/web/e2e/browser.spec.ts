@@ -381,6 +381,7 @@ test("requires restoring an archived client before recording a payment", async (
 });
 
 test("shows current client balances and filters the payment history", async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T12:00:00Z"));
   let releasePayments: () => void = () => undefined;
   const paymentHistoryReady = new Promise<void>((resolve) => {
     releasePayments = resolve;
