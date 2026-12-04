@@ -1,0 +1,51 @@
+.root {
+  width: min(100%, 960px);
+  margin: 10vh auto;
+  padding: 24px;
+  color: var(--color-text);
+}
+
+.summary,
+.diagnostics {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.summary h1 {
+  font-size: clamp(24px, 5vw, 32px);
+}
+
+.summary p {
+  color: var(--color-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.message {
+  padding: 16px;
+  border-left: 3px solid var(--color-error);
+  background: var(--color-surface);
+  color: var(--color-error);
+  font-family: monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stack {
+  max-height: 45dvh;
+  margin: 0;
+  padding-top: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+  tab-size: 2;
+}
