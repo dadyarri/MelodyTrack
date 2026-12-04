@@ -25,6 +25,8 @@ public sealed record Staff
 
     public bool Participates { get; internal init; }
 
+    public bool IsListedOnLanding { get; internal init; }
+
     public bool IsBlocked { get; internal init; }
 
     public bool IsArchived { get; internal init; }

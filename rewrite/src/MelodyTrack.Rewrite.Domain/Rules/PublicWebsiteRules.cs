@@ -27,7 +27,7 @@ public static class TeacherPublicProfileRules
             directions.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).ToImmutableArray());
     }
 
-    public static bool IsListed(this TeacherPublicProfile model, Staff staff) => staff.Id == model.StaffId && staff.ParticipatesInScheduling();
+    public static bool IsListed(this TeacherPublicProfile model, Staff staff) => staff.Id == model.StaffId && staff.IsListedOnLanding && !staff.IsArchived;
 }
 
 public static class PublicServiceRules

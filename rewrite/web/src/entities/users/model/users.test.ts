@@ -11,6 +11,7 @@ const entries = [
     isBlocked: false,
     isArchived: false,
     participatesInScheduling: false,
+    isListedOnLanding: true,
     contacts: [],
   },
   {
@@ -22,6 +23,7 @@ const entries = [
     isBlocked: true,
     isArchived: false,
     participatesInScheduling: true,
+    isListedOnLanding: false,
     contacts: [],
   },
 ];

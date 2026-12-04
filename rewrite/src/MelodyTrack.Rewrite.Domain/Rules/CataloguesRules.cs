@@ -20,6 +20,8 @@ public static class StaffRules
 
     public static Staff SetParticipation(this Staff model, bool participates) => model with { Participates = participates };
 
+    public static Staff SetLandingVisibility(this Staff model, bool isListed) => model with { IsListedOnLanding = isListed };
+
     public static Staff Block(this Staff model) => model with { IsBlocked = true };
 
     public static Staff Unblock(this Staff model) => model with { IsBlocked = false };

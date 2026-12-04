@@ -24,7 +24,8 @@ public static class StaffDirectoryEndpoints
         [property: JsonRequired] string? LastName,
         [property: JsonRequired] IReadOnlyList<ProfileContactRequest?>? Contacts,
         string? Role = null,
-        [property: JsonRequired] bool ParticipatesInScheduling = false)
+        [property: JsonRequired] bool ParticipatesInScheduling = false,
+        [property: JsonRequired] bool IsListedOnLanding = false)
     {
         public override string ToString() => nameof(ProfileRequest);
     }
@@ -115,7 +116,7 @@ public static class StaffDirectoryEndpoints
         var values = new StaffProfileValues(request.FirstName, request.LastName,
             request.Contacts.OfType<ProfileContactRequest>().Select(contact => new StaffContactInput(contact.Id, contact.KindId,
                 contact.Value, contact.Comment, contact.IsPrimary)).ToArray(), role)
-        { ParticipatesInScheduling = request.ParticipatesInScheduling };
+        { ParticipatesInScheduling = request.ParticipatesInScheduling, IsListedOnLanding = request.IsListedOnLanding };
         return (await service.UpdateProfileAsync(current.Actor, new StaffId(staffId), values, cancellationToken))
             .ToHttpResult(issue => new ApiIssue(issue.Error.Code, "Не удалось сохранить профиль сотрудника.", issue.Field));
     }

@@ -2653,6 +2653,7 @@ export function deserializeIntoProfileRequest(profileRequest: Partial<ProfileReq
     return {
         "contacts": n => { profileRequest.contacts = n.getCollectionOfObjectValues<ProfileContactRequest>(createProfileContactRequestFromDiscriminatorValue); },
         "firstName": n => { profileRequest.firstName = n.getStringValue(); },
+        "isListedOnLanding": n => { profileRequest.isListedOnLanding = n.getBooleanValue() ?? false; },
         "lastName": n => { profileRequest.lastName = n.getStringValue(); },
         "participatesInScheduling": n => { profileRequest.participatesInScheduling = n.getBooleanValue() ?? false; },
         "role": n => { profileRequest.role = n.getStringValue(); },
@@ -2861,6 +2862,7 @@ export function deserializeIntoStaffDirectoryEntry(staffDirectoryEntry: Partial<
         "id": n => { staffDirectoryEntry.id = n.getGuidValue(); },
         "isArchived": n => { staffDirectoryEntry.isArchived = n.getBooleanValue(); },
         "isBlocked": n => { staffDirectoryEntry.isBlocked = n.getBooleanValue(); },
+        "isListedOnLanding": n => { staffDirectoryEntry.isListedOnLanding = n.getBooleanValue(); },
         "lastName": n => { staffDirectoryEntry.lastName = n.getStringValue(); },
         "login": n => { staffDirectoryEntry.login = n.getStringValue(); },
         "participatesInScheduling": n => { staffDirectoryEntry.participatesInScheduling = n.getBooleanValue(); },
@@ -3505,6 +3507,10 @@ export interface ProfileRequest extends Parsable {
      * The firstName property
      */
     firstName?: string | null | undefined;
+    /**
+     * The isListedOnLanding property
+     */
+    isListedOnLanding?: boolean | null | undefined;
     /**
      * The lastName property
      */
@@ -4517,6 +4523,7 @@ export function serializeProfileRequest(writer: SerializationWriter, profileRequ
     if (!profileRequest || isSerializingDerivedType) { return; }
     writer.writeCollectionOfObjectValues<ProfileContactRequest>("contacts", profileRequest.contacts, serializeProfileContactRequest);
     writer.writeStringValue("firstName", profileRequest.firstName);
+    writer.writeBooleanValue("isListedOnLanding", profileRequest.isListedOnLanding ?? false);
     writer.writeStringValue("lastName", profileRequest.lastName);
     writer.writeBooleanValue("participatesInScheduling", profileRequest.participatesInScheduling ?? false);
     writer.writeStringValue("role", profileRequest.role);
@@ -4725,6 +4732,7 @@ export function serializeStaffDirectoryEntry(writer: SerializationWriter, staffD
     writer.writeGuidValue("id", staffDirectoryEntry.id);
     writer.writeBooleanValue("isArchived", staffDirectoryEntry.isArchived);
     writer.writeBooleanValue("isBlocked", staffDirectoryEntry.isBlocked);
+    writer.writeBooleanValue("isListedOnLanding", staffDirectoryEntry.isListedOnLanding);
     writer.writeStringValue("lastName", staffDirectoryEntry.lastName);
     writer.writeStringValue("login", staffDirectoryEntry.login);
     writer.writeBooleanValue("participatesInScheduling", staffDirectoryEntry.participatesInScheduling);
@@ -5194,6 +5202,10 @@ export interface StaffDirectoryEntry extends Parsable {
      * The isBlocked property
      */
     isBlocked?: boolean | null | undefined;
+    /**
+     * The isListedOnLanding property
+     */
+    isListedOnLanding?: boolean | null | undefined;
     /**
      * The lastName property
      */

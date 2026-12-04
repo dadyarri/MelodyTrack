@@ -24,6 +24,7 @@ export interface StaffDirectoryEntry {
   isBlocked: boolean;
   isArchived: boolean;
   participatesInScheduling: boolean;
+  isListedOnLanding: boolean;
   contacts: StaffContact[];
 }
 
@@ -96,7 +97,8 @@ export function readStaffDirectory(value: unknown): StaffDirectoryEntry[] {
       !["superuser", "administrator", "teacher"].includes(record.role) ||
       typeof record.isBlocked !== "boolean" ||
       typeof record.isArchived !== "boolean" ||
-      typeof record.participatesInScheduling !== "boolean"
+      typeof record.participatesInScheduling !== "boolean" ||
+      typeof record.isListedOnLanding !== "boolean"
     ) {
       throw new Error("Не удалось прочитать список сотрудников.");
     }
@@ -111,6 +113,7 @@ export function readStaffDirectory(value: unknown): StaffDirectoryEntry[] {
       isBlocked: record.isBlocked,
       isArchived: record.isArchived,
       participatesInScheduling: record.participatesInScheduling,
+      isListedOnLanding: record.isListedOnLanding,
       contacts: contacts.map((contact: unknown): StaffContact => {
         const item =
           contact && typeof contact === "object" ? (contact as Record<string, unknown>) : null;

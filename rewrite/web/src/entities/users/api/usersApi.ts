@@ -32,6 +32,7 @@ export async function updateStaffProfile(
     firstName: string;
     lastName: string;
     participatesInScheduling: boolean;
+    isListedOnLanding: boolean;
     contacts: {
       id: string;
       kindId: string;

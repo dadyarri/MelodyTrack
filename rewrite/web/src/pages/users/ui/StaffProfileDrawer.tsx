@@ -7,6 +7,7 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import {
   PaperButton,
+  PaperCheckbox,
   PaperDialog,
   PaperDrawer,
   PaperInput,
@@ -21,6 +22,7 @@ export type StaffProfileDraft = {
   firstName: string;
   lastName: string;
   participatesInScheduling: boolean;
+  isListedOnLanding: boolean;
   contacts: Pick<StaffContact, "id" | "kindId" | "value" | "comment" | "isPrimary">[];
 };
 
@@ -29,6 +31,7 @@ const emptyDraft: StaffProfileDraft = {
   firstName: "",
   lastName: "",
   participatesInScheduling: false,
+  isListedOnLanding: false,
   contacts: [],
 };
 
@@ -75,6 +78,7 @@ export function StaffProfileDrawer({
       firstName: selectedStaff.firstName ?? "",
       lastName: selectedStaff.lastName ?? "",
       participatesInScheduling: selectedStaff.participatesInScheduling,
+      isListedOnLanding: selectedStaff.isListedOnLanding,
       contacts: selectedStaff.contacts.map(({ id, kindId, value, comment, isPrimary }) => ({
         id,
         kindId,
@@ -233,21 +237,26 @@ export function StaffProfileDrawer({
             }
           />
         </label>
-        <label className={recordStyles.field} htmlFor={`${formId}-participates`}>
-          <span>Участвует в расписании и на лендинге</span>
-          <input
-            id={`${formId}-participates`}
-            type="checkbox"
+        <div className={styles.profileParticipation}>
+          <PaperCheckbox
             checked={draft.participatesInScheduling}
             disabled={saving}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                participatesInScheduling: event.target.checked,
-              }))
+            onCheckedChange={(checked) =>
+              setDraft((current) => ({ ...current, participatesInScheduling: checked }))
             }
-          />
-        </label>
+          >
+            Участвует в расписании
+          </PaperCheckbox>
+          <PaperCheckbox
+            checked={draft.isListedOnLanding}
+            disabled={saving}
+            onCheckedChange={(checked) =>
+              setDraft((current) => ({ ...current, isListedOnLanding: checked }))
+            }
+          >
+            Показывать на лендинге
+          </PaperCheckbox>
+        </div>
         <section className={styles.profileContacts} aria-label="Контакты">
           <div className={styles.profileSectionHeading}>
             <h3>Контакты</h3>

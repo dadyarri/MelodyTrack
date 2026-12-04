@@ -69,6 +69,7 @@ const directory = [
     isBlocked: false,
     isArchived: false,
     participatesInScheduling: false,
+    isListedOnLanding: false,
     contacts: [
       {
         id: "contact-phone",
@@ -100,6 +101,7 @@ const selfDirectoryEntry = {
   isBlocked: false,
   isArchived: false,
   participatesInScheduling: true,
+  isListedOnLanding: false,
   contacts: [],
 };
 

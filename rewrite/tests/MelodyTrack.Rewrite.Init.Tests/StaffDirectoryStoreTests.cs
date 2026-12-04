@@ -14,6 +14,29 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Migrate_ExistingSchedulingParticipation_DisablesLandingAndPreservesScheduling()
+    {
+        await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
+        var database = new Database(dataSource);
+        foreach (var migration in new[] { "0008_CreateStaffPermissions.sql", "0031_EnableStaffParticipation.sql" })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+            await database.Query(sql).ExecuteAsync(Token);
+        }
+        await database.Query("""
+            INSERT INTO public.staff_access_state(staff_id,role,participates_in_scheduling)
+            VALUES (@id,'teacher',true)
+            """).WithParameter("id", Guid.NewGuid()).ExecuteAsync(Token);
+
+        var split = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema",
+            "0047_SeparateStaffLandingVisibility.sql"), Token);
+        await database.Query(split).ExecuteAsync(Token);
+
+        Assert.True(await database.Query("SELECT participates_in_scheduling AND NOT is_listed_on_landing FROM public.staff_access_state")
+            .GetSingleAsync<bool>(Token));
+    }
+
+    [Fact]
     public async Task Read_AccountsWithCredentials_IncludesAccessStatesAndMapsDirectoryFields()
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
@@ -23,7 +46,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
             "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql",
             "0022_CreateStaffProfiles.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
-            "0031_EnableStaffParticipation.sql"
+            "0031_EnableStaffParticipation.sql", "0047_SeparateStaffLandingVisibility.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
@@ -76,7 +99,7 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         var result = await store.UpdateProfileAsync(ProfileAuthor, ProfileTarget,
             new StaffProfileValues("Ada", "Lovelace",
                 [new(contactId, ProfileKind, "ada@example.test", "Work", true)])
-            { ParticipatesInScheduling = true }, Token);
+            { ParticipatesInScheduling = true, IsListedOnLanding = false }, Token);
 
         Assert.True(result.IsSuccess);
         var row = await setup.Database.Query("SELECT protected_value AS \"Value\" FROM public.staff_contacts WHERE id=@id")
@@ -94,10 +117,30 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal("Ada", entry.FirstName);
         Assert.Equal("Lovelace", entry.LastName);
         Assert.True(entry.ParticipatesInScheduling);
+        Assert.False(entry.IsListedOnLanding);
+
         var contact = Assert.Single(entry.Contacts);
         Assert.Equal("ada@example.test", contact.Value);
         Assert.Equal("Work", contact.Comment);
         Assert.True(contact.IsPrimary);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_LandingOnly_DoesNotEnableScheduling()
+    {
+        var setup = await CreateProfileDatabaseAsync(Token);
+        await using var dataSource = setup.DataSource;
+        using var protector = setup.Protector;
+        var store = new StaffDirectoryStore(setup.Database, new StaffProfileProtection(protector));
+
+        var saved = await store.UpdateProfileAsync(ProfileAuthor, ProfileTarget,
+            new StaffProfileValues("Ada", "Lovelace", Array.Empty<StaffContactInput>())
+            { ParticipatesInScheduling = false, IsListedOnLanding = true }, Token);
+
+        Assert.True(saved.IsSuccess);
+        var changed = Assert.Single(await store.ReadAsync(Token), item => item.Id == ProfileTarget.Value);
+        Assert.False(changed.ParticipatesInScheduling);
+        Assert.True(changed.IsListedOnLanding);
     }
 
     [Fact]
@@ -198,7 +241,8 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
         {
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql",
             "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql",
-            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0031_EnableStaffParticipation.sql"
+            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0031_EnableStaffParticipation.sql",
+            "0047_SeparateStaffLandingVisibility.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), cancellationToken);

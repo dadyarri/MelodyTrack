@@ -21,6 +21,7 @@ const profile = {
   isBlocked: false,
   isArchived: false,
   participatesInScheduling: true,
+  isListedOnLanding: false,
   contacts: [
     {
       id: "contact-a",

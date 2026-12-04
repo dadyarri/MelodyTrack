@@ -11,6 +11,7 @@ const staff = {
   isBlocked: false,
   isArchived: false,
   participatesInScheduling: true,
+  isListedOnLanding: true,
   contacts: [
     {
       id: "contact-1",
@@ -119,6 +120,7 @@ describe("StaffProfileDrawer", () => {
       firstName: "Анна",
       lastName: "Иванова",
       participatesInScheduling: true,
+      isListedOnLanding: true,
       contacts: [],
     });
   });
@@ -137,11 +139,33 @@ describe("StaffProfileDrawer", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Участвует в расписании и на лендинге" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Участвует в расписании" }));
     fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
 
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ participatesInScheduling: false }),
+      expect.objectContaining({ participatesInScheduling: false, isListedOnLanding: true }),
+    );
+  });
+
+  it("changes landing visibility independently of scheduling participation", () => {
+    const onSave = vi.fn();
+    render(
+      <StaffProfileDrawer
+        staff={staff}
+        contactKinds={kinds}
+        open
+        saving={false}
+        roleDisabled={false}
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Показывать на лендинге" }));
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ participatesInScheduling: true, isListedOnLanding: false }),
     );
   });
 });

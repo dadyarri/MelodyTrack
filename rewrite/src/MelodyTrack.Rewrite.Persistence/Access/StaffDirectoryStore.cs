@@ -21,7 +21,8 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
             SELECT state.staff_id AS "Id", credential.login AS "Login", state.role::text AS "Role",
                    state.is_blocked AS "IsBlocked", state.is_archived AS "IsArchived",
                    state.first_name AS "FirstName", state.last_name AS "LastName",
-                   state.participates_in_scheduling AS "ParticipatesInScheduling"
+                   state.participates_in_scheduling AS "ParticipatesInScheduling",
+                   state.is_listed_on_landing AS "IsListedOnLanding"
             FROM public.staff_access_state state
             JOIN public.staff_credentials credential ON credential.staff_id = state.staff_id
             ORDER BY credential.normalized_login, state.staff_id
@@ -46,7 +47,7 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
         return accounts.Select(account => new StaffDirectoryEntry(account.Id, account.Login, account.Role,
             account.IsBlocked, account.IsArchived, account.FirstName, account.LastName,
             byStaff.GetValueOrDefault(account.Id) ?? Array.Empty<StaffDirectoryContact>())
-            { ParticipatesInScheduling = account.ParticipatesInScheduling }).ToArray();
+            { ParticipatesInScheduling = account.ParticipatesInScheduling, IsListedOnLanding = account.IsListedOnLanding }).ToArray();
     }
 
     /// <inheritdoc />
@@ -56,7 +57,8 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
             SELECT state.staff_id AS "Id", credential.login AS "Login", state.role::text AS "Role",
                    state.is_blocked AS "IsBlocked", state.is_archived AS "IsArchived",
                    state.first_name AS "FirstName", state.last_name AS "LastName",
-                   state.participates_in_scheduling AS "ParticipatesInScheduling"
+                   state.participates_in_scheduling AS "ParticipatesInScheduling",
+                   state.is_listed_on_landing AS "IsListedOnLanding"
             FROM public.staff_access_state state
             JOIN public.staff_credentials credential ON credential.staff_id = state.staff_id
             WHERE state.staff_id=@id
@@ -78,7 +80,7 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
                 protection.UnprotectValue(contact.StaffId, contact.Id, contact.Value),
                 protection.UnprotectComment(contact.StaffId, contact.Id, contact.Comment), contact.IsPrimary)
             { Icon = contact.Icon, Conversion = contact.Conversion }).ToArray())
-        { ParticipatesInScheduling = account.ParticipatesInScheduling };
+        { ParticipatesInScheduling = account.ParticipatesInScheduling, IsListedOnLanding = account.IsListedOnLanding };
     }
 
     /// <inheritdoc />
@@ -168,12 +170,13 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
             await transaction.Query("""
                 UPDATE public.staff_access_state
                 SET first_name=@first,last_name=@last,role=COALESCE(CAST(@role AS public.staff_access_role),role),
-                    participates_in_scheduling=@participates
+                    participates_in_scheduling=@participates,is_listed_on_landing=@landing
                 WHERE staff_id=@id
                 """)
                 .WithParameter("first", values.FirstName?.Trim()).WithParameter("last", values.LastName?.Trim())
                 .WithParameter("role", values.Role?.ToString().ToLowerInvariant(), System.Data.DbType.String)
                 .WithParameter("participates", values.ParticipatesInScheduling)
+                .WithParameter("landing", values.IsListedOnLanding)
                 .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
         else
             await transaction.Query("""
@@ -208,7 +211,7 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
         return CSharpFunctionalExtensions.UnitResult.Success<ErrorList>();
     }
 
-    private sealed record AccountRow(Guid Id, string Login, string Role, bool IsBlocked, bool IsArchived, string? FirstName, string? LastName, bool ParticipatesInScheduling);
+    private sealed record AccountRow(Guid Id, string Login, string Role, bool IsBlocked, bool IsArchived, string? FirstName, string? LastName, bool ParticipatesInScheduling, bool IsListedOnLanding);
     private sealed record ContactRow(Guid StaffId, Guid Id, Guid KindId, string KindName, string Format, string Icon,
         string Conversion, string Value, string? Comment, bool IsPrimary);
     private sealed record ExistingContactRow(Guid Id, Guid KindId, string ProtectedValue);

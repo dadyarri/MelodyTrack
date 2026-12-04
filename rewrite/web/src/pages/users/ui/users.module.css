@@ -96,6 +96,11 @@
   gap: 14px;
 }
 
+.profileParticipation {
+  display: grid;
+  gap: 4px;
+}
+
 .profileSectionHeading {
   display: flex;
   align-items: center;
