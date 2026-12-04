@@ -154,7 +154,8 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
                      "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql",
                      "0029_CreatePayments.sql", "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
-                     "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql" })
+                     "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql",
+                     "0048_AddBalanceTransferPermission.sql", "0049_CreateBalanceTransfers.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);

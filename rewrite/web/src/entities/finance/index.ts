@@ -1,4 +1,10 @@
 export {
+  createClientBalanceTransfer,
+  getClientBalanceTransferOptions,
+  readClientBalanceTransfer,
+  readClientBalanceTransferOptions,
+} from "./api/balanceTransfersApi";
+export {
   createClientPayment,
   getClientFinancialHistory,
   getClientPaymentOptions,
@@ -23,6 +29,13 @@ export {
   getPaymentHistoryOptions,
   updatePayment,
 } from "./api/financeApi";
+export type {
+  BalanceTransferSource,
+  BalanceTransferTarget,
+  ClientBalanceTransfer,
+  ClientBalanceTransferOptions,
+  NewBalanceTransferCommand,
+} from "./model/balanceTransferTypes";
 export type {
   ClientPayment,
   ClientPaymentPage,

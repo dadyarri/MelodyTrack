@@ -51,11 +51,20 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
         var contacts = DecryptContacts(contactRows, cancellationToken);
         var balanceRows = canReadFinance && pageRows.Length > 0
             ? await transaction.Query("""
-                SELECT p.client_id AS "ClientId", p.service_id AS "ServiceId", s.name AS "ServiceName",
-                       sum(p.amount)::numeric AS "Amount"
-                FROM public.payments p JOIN public.services s ON s.id=p.service_id
-                WHERE p.client_id=ANY(@ids) AND NOT p.is_deleted
-                GROUP BY p.client_id,p.service_id,s.name ORDER BY p.client_id,s.name,p.service_id
+                WITH movements AS (
+                    SELECT p.client_id,p.service_id,p.amount FROM public.payments p
+                    WHERE p.client_id=ANY(@ids) AND NOT p.is_deleted
+                    UNION ALL
+                    SELECT t.client_id,t.source_service_id,-t.amount FROM public.balance_transfers t
+                    WHERE t.client_id=ANY(@ids)
+                    UNION ALL
+                    SELECT t.client_id,t.target_service_id,t.amount FROM public.balance_transfers t
+                    WHERE t.client_id=ANY(@ids)
+                )
+                SELECT m.client_id AS "ClientId", m.service_id AS "ServiceId", s.name AS "ServiceName",
+                       sum(m.amount)::numeric AS "Amount"
+                FROM movements m JOIN public.services s ON s.id=m.service_id
+                GROUP BY m.client_id,m.service_id,s.name ORDER BY m.client_id,s.name,m.service_id
                 """).WithParameter("ids", pageRows.Select(row => row.Id).ToArray()).GetAllAsync<ServiceBalanceRow>(cancellationToken)
             : [];
         var balances = balanceRows.GroupBy(row => row.ClientId).ToDictionary(group => group.Key,

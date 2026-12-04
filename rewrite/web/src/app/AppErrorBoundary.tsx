@@ -51,7 +51,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, Boundar
                     await navigator.clipboard.writeText(report);
                     this.setState({ copyStatus: "Диагностика скопирована" });
                   } catch {
-                    this.setState({ copyStatus: "Не удалось скопировать. Выделите текст вручную." });
+                    this.setState({
+                      copyStatus: "Не удалось скопировать. Выделите текст вручную.",
+                    });
                   }
                 }}
               >

@@ -18,7 +18,11 @@ public sealed class StaffDirectoryStoreTests(PostgreSqlFixture fixture) : IClass
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0008_CreateStaffPermissions.sql", "0031_EnableStaffParticipation.sql" })
+        foreach (var migration in new[]
+        {
+            "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql",
+            "0008_CreateStaffPermissions.sql", "0031_EnableStaffParticipation.sql"
+        })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);

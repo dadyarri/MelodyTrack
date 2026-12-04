@@ -8,6 +8,8 @@ import { AccessLinkRequestBuilderRequestsMetadata, type AccessLinkRequestBuilder
 // @ts-ignore
 import { ArchiveRequestBuilderRequestsMetadata, type ArchiveRequestBuilder } from './archive/index.js';
 // @ts-ignore
+import { BalanceTransfersRequestBuilderNavigationMetadata, BalanceTransfersRequestBuilderRequestsMetadata, type BalanceTransfersRequestBuilder } from './balanceTransfers/index.js';
+// @ts-ignore
 import { FinancialHistoryRequestBuilderRequestsMetadata, type FinancialHistoryRequestBuilder } from './financialHistory/index.js';
 // @ts-ignore
 import { NotesRequestBuilderNavigationMetadata, NotesRequestBuilderRequestsMetadata, type NotesRequestBuilder } from './notes/index.js';
@@ -30,6 +32,10 @@ export interface WithClientItemRequestBuilder extends BaseRequestBuilder<WithCli
      * The archive property
      */
     get archive(): ArchiveRequestBuilder;
+    /**
+     * The balanceTransfers property
+     */
+    get balanceTransfers(): BalanceTransfersRequestBuilder;
     /**
      * The financialHistory property
      */
@@ -84,6 +90,10 @@ export const WithClientItemRequestBuilderNavigationMetadata: Record<Exclude<keyo
     },
     archive: {
         requestsMetadata: ArchiveRequestBuilderRequestsMetadata,
+    },
+    balanceTransfers: {
+        requestsMetadata: BalanceTransfersRequestBuilderRequestsMetadata,
+        navigationMetadata: BalanceTransfersRequestBuilderNavigationMetadata,
     },
     financialHistory: {
         requestsMetadata: FinancialHistoryRequestBuilderRequestsMetadata,

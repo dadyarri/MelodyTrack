@@ -122,6 +122,32 @@ public static class PaymentCorrectionRules
     }
 }
 
+/// <summary>Calculates and validates the money moved by a service balance transfer.</summary>
+public static class BalanceTransferRules
+{
+    public static Result<Money, ErrorList> CalculateAmount(int quantity, decimal unitPrice)
+    {
+        if (quantity <= 0) return ErrorList.Single(new ModelError.InvalidValue(), "quantity");
+        var price = Money.Create(unitPrice);
+        if (price.IsFailure || unitPrice <= 0)
+            return ErrorList.Single(new ModelError.InvalidValue(), "unitPrice");
+        try
+        {
+            var amount = Money.Create(checked(quantity * unitPrice));
+            return amount.IsFailure ? ErrorList.Single(new ModelError.InvalidValue(), "quantity") : amount.Value;
+        }
+        catch (OverflowException)
+        {
+            return ErrorList.Single(new ModelError.InvalidValue(), "quantity");
+        }
+    }
+
+    public static UnitResult<ErrorList> EnsureAvailable(Money amount, decimal sourceBalance) =>
+        sourceBalance < amount.Amount
+            ? ErrorList.Single(new FinanceError.InsufficientBalance(), "sourceServiceId")
+            : UnitResult.Success<ErrorList>();
+}
+
 public static class RefundRules
 {
     public static Result<Refund, ErrorList> Create(RefundId id, ClientId clientId, Money amount, DateTimeOffset refundedAt, string? comment)

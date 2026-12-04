@@ -1,0 +1,94 @@
+.panel {
+  display: grid;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
+}
+
+.heading,
+.actions,
+.history li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.form {
+  display: grid;
+  gap: 0.85rem;
+  max-width: 32rem;
+}
+
+.form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.form input,
+.form button[role="combobox"] {
+  width: 100%;
+}
+
+.total,
+.muted,
+.error,
+.pending {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.error {
+  color: var(--color-error);
+}
+
+.total {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pending {
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.25rem;
+  background: var(--color-soft);
+}
+
+.history {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--color-line);
+}
+
+.history p {
+  margin: 0;
+}
+
+.history time {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 600px) {
+  .heading,
+  .actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

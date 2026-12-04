@@ -125,24 +125,28 @@ public sealed class PaymentMaintenanceStore(Database database, PersonalDataProte
             await transaction.CommitAsync(cancellationToken);
             return ToReceipt(receipt);
         }
+        var observed = await transaction.Query("SELECT client_id AS \"ClientId\", version AS \"Version\" FROM public.payments WHERE id=@id AND NOT is_deleted")
+            .WithParameter("id", paymentId).GetSingleOrDefaultAsync<PaymentOwnerRow>(cancellationToken);
+        if (observed is null) return Missing("paymentId");
+        var clientsToLock = new[] { observed.ClientId, correction?.ClientId ?? observed.ClientId }.Distinct().Order().ToArray();
+        var lockedClients = await transaction.Query("SELECT id FROM public.clients WHERE id=ANY(@ids) ORDER BY id FOR UPDATE")
+            .WithParameter("ids", clientsToLock).GetAllAsync<Guid>(cancellationToken);
+        if (lockedClients.Count != clientsToLock.Length) return Missing("clientId");
+
         var current = await transaction.Query("""
             SELECT id AS "Id",version AS "Version",client_id AS "ClientId",service_id AS "ServiceId",
                 quantity AS "Quantity",unit_price AS "UnitPrice",amount AS "Amount",paid_at AS "PaidAt",
                 protected_comment AS "ProtectedComment",is_deleted AS "IsDeleted"
-            FROM public.payments WHERE id=@id AND NOT is_deleted
+            FROM public.payments WHERE id=@id AND NOT is_deleted FOR UPDATE
             """).WithParameter("id", paymentId).GetSingleOrDefaultAsync<MutablePaymentRow>(cancellationToken);
         if (current is null || current.IsDeleted) return Missing("paymentId");
+        if (current.ClientId != observed.ClientId) return Conflict("expectedVersion");
         if (current.Version != expectedVersion) return Conflict("expectedVersion");
         var dates = deleting ? new[] { Utc(current.PaidAt) } : [Utc(current.PaidAt), correction!.PaidAt];
         var authorization = await StaffPolicyStore.AuthorizeWriteAsync(transaction, staffId, permission, dates,
             cancellationToken, correctionComment: correction?.Comment,
             requiredDataScope: PermissionDataScope.Available);
         if (authorization.IsFailure) return authorization.Error;
-        var lockedVersion = await transaction.Query("SELECT version FROM public.payments WHERE id=@id AND NOT is_deleted FOR UPDATE")
-            .WithParameter("id", paymentId).GetSingleOrDefaultAsync<int?>(cancellationToken);
-        if (lockedVersion is null) return Missing("paymentId");
-        if (lockedVersion != expectedVersion) return Conflict("expectedVersion");
-
         Guid clientId;
         Guid serviceId;
         int? quantity;
@@ -297,6 +301,7 @@ public sealed class PaymentMaintenanceStore(Database database, PersonalDataProte
     }
     private sealed record MutablePaymentRow(Guid Id, int Version, Guid ClientId, Guid ServiceId, int? Quantity,
         decimal? UnitPrice, decimal Amount, DateTime PaidAt, string? ProtectedComment, bool IsDeleted);
+    private sealed record PaymentOwnerRow(Guid ClientId, int Version);
     private sealed record MutationReceiptRow(Guid PaymentId, Guid AuthorId, string Operation, string RequestFingerprint,
         int Version, Guid ClientId, Guid ServiceId, int? Quantity, decimal? UnitPrice, decimal Amount, DateTime PaidAt,
         DateTime BeforePaidAt);

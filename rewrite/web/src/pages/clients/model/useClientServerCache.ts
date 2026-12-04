@@ -27,7 +27,7 @@ export function directoryCacheKey(query: DirectoryQuery): string {
 }
 export const optionsCacheKey = "server-cache:clients:options";
 export const cardCacheKey = (id: string) => `server-cache:clients:card:${id}`;
-type ReadState = Omit<CacheRead<unknown>, "value">;
+type ReadState = Omit<CacheRead<unknown>, "value"> & { requestStartedAt: number };
 
 export function useClientServerCache() {
   const { request, staff } = useStaffSession();
@@ -46,6 +46,7 @@ export function useClientServerCache() {
         grant.timeScope === "any",
     ) === true;
   const [states, setStates] = useState<Record<string, ReadState>>({});
+  const readStates = useRef(new WeakMap<object, ReadState>());
   const versions = useRef(new Map<string, number>());
   const cached = useCallback(
     async <T>(
@@ -58,6 +59,7 @@ export function useClientServerCache() {
     ) => {
       const version = (versions.current.get(key) ?? 0) + 1;
       versions.current.set(key, version);
+      const requestStartedAt = Date.now();
       let result: CacheRead<T>;
       try {
         result = await readWithServerCache(
@@ -86,7 +88,10 @@ export function useClientServerCache() {
           source: result.source,
           receivedAt: result.receivedAt,
           cacheError: result.cacheError,
+          requestStartedAt,
         };
+        if (result.value && typeof result.value === "object")
+          readStates.current.set(result.value, state);
         setStates((current) => ({ ...current, [key]: state }));
       }
       return result.value;
@@ -136,5 +141,6 @@ export function useClientServerCache() {
       ),
     [cached, request],
   );
-  return { directory, options, card, states };
+  const getReadState = useCallback((value: object) => readStates.current.get(value), []);
+  return { directory, options, card, states, getReadState };
 }

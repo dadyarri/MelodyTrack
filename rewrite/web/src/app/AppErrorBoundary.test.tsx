@@ -53,7 +53,9 @@ describe("application error recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Стек компонентов React" }));
 
     await waitFor(() => {
-      const stacks = screen.getByRole("region", { name: "Диагностика ошибки" }).querySelectorAll("pre");
+      const stacks = screen
+        .getByRole("region", { name: "Диагностика ошибки" })
+        .querySelectorAll("pre");
       expect(stacks).toHaveLength(2);
       expect(stacks[0]?.textContent).toContain("synthetic private failure");
       expect(stacks[1]?.textContent).toContain("BrokenScreen");

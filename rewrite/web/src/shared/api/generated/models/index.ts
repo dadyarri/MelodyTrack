@@ -4,6 +4,94 @@
 // @ts-ignore
 import { type AdditionalDataHolder, type ApiError, type DateOnly, type Guid, type Parsable, type ParseNode, type SerializationWriter } from '@microsoft/kiota-abstractions';
 
+export interface BalanceTransferEntryResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The sourceServiceId property
+     */
+    sourceServiceId?: Guid | null | undefined;
+    /**
+     * The sourceServiceName property
+     */
+    sourceServiceName?: string | null | undefined;
+    /**
+     * The targetServiceId property
+     */
+    targetServiceId?: Guid | null | undefined;
+    /**
+     * The targetServiceName property
+     */
+    targetServiceName?: string | null | undefined;
+    /**
+     * The transferredAt property
+     */
+    transferredAt?: Date | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
+export interface BalanceTransferOptionsResponse extends Parsable {
+    /**
+     * The sources property
+     */
+    sources?: BalanceTransferSourceResponse[] | null | undefined;
+    /**
+     * The targets property
+     */
+    targets?: BalanceTransferTargetResponse[] | null | undefined;
+    /**
+     * The transfers property
+     */
+    transfers?: BalanceTransferEntryResponse[] | null | undefined;
+}
+export interface BalanceTransferSourceResponse extends Parsable {
+    /**
+     * The amount property
+     */
+    amount?: number | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
+}
+export interface BalanceTransferTargetResponse extends Parsable {
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
+    /**
+     * The unitPrice property
+     */
+    unitPrice?: number | null | undefined;
+}
 export interface ClientArchiveRequest extends Parsable {
     /**
      * The commandId property
@@ -649,6 +737,68 @@ export interface CorrectPaymentRequest extends Parsable {
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {BalanceTransferEntryResponse}
+ */
+// @ts-ignore
+export function createBalanceTransferEntryResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoBalanceTransferEntryResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {BalanceTransferOptionsResponse}
+ */
+// @ts-ignore
+export function createBalanceTransferOptionsResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoBalanceTransferOptionsResponse;
+}
+export interface CreateBalanceTransferRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The expectedUnitPrice property
+     */
+    expectedUnitPrice?: number | null | undefined;
+    /**
+     * The quantity property
+     */
+    quantity?: number | null | undefined;
+    /**
+     * The sourceServiceId property
+     */
+    sourceServiceId?: Guid | null | undefined;
+    /**
+     * The targetServiceId property
+     */
+    targetServiceId?: Guid | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {BalanceTransferSourceResponse}
+ */
+// @ts-ignore
+export function createBalanceTransferSourceResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoBalanceTransferSourceResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {BalanceTransferTargetResponse}
+ */
+// @ts-ignore
+export function createBalanceTransferTargetResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoBalanceTransferTargetResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ClientArchiveRequest}
  */
 // @ts-ignore
@@ -964,6 +1114,15 @@ export function createContactKindStateRequestFromDiscriminatorValue(parseNode: P
 // @ts-ignore
 export function createCorrectPaymentRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCorrectPaymentRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateBalanceTransferRequest}
+ */
+// @ts-ignore
+export function createCreateBalanceTransferRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateBalanceTransferRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1750,6 +1909,66 @@ export interface DeletePaymentRequest extends Parsable {
 }
 /**
  * The deserialization information for the current model
+ * @param BalanceTransferEntryResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoBalanceTransferEntryResponse(balanceTransferEntryResponse: Partial<BalanceTransferEntryResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { balanceTransferEntryResponse.amount = n.getNumberValue(); },
+        "clientId": n => { balanceTransferEntryResponse.clientId = n.getGuidValue(); },
+        "comment": n => { balanceTransferEntryResponse.comment = n.getStringValue(); },
+        "id": n => { balanceTransferEntryResponse.id = n.getGuidValue(); },
+        "quantity": n => { balanceTransferEntryResponse.quantity = n.getNumberValue(); },
+        "sourceServiceId": n => { balanceTransferEntryResponse.sourceServiceId = n.getGuidValue(); },
+        "sourceServiceName": n => { balanceTransferEntryResponse.sourceServiceName = n.getStringValue(); },
+        "targetServiceId": n => { balanceTransferEntryResponse.targetServiceId = n.getGuidValue(); },
+        "targetServiceName": n => { balanceTransferEntryResponse.targetServiceName = n.getStringValue(); },
+        "transferredAt": n => { balanceTransferEntryResponse.transferredAt = n.getDateValue(); },
+        "unitPrice": n => { balanceTransferEntryResponse.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param BalanceTransferOptionsResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoBalanceTransferOptionsResponse(balanceTransferOptionsResponse: Partial<BalanceTransferOptionsResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "sources": n => { balanceTransferOptionsResponse.sources = n.getCollectionOfObjectValues<BalanceTransferSourceResponse>(createBalanceTransferSourceResponseFromDiscriminatorValue); },
+        "targets": n => { balanceTransferOptionsResponse.targets = n.getCollectionOfObjectValues<BalanceTransferTargetResponse>(createBalanceTransferTargetResponseFromDiscriminatorValue); },
+        "transfers": n => { balanceTransferOptionsResponse.transfers = n.getCollectionOfObjectValues<BalanceTransferEntryResponse>(createBalanceTransferEntryResponseFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param BalanceTransferSourceResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoBalanceTransferSourceResponse(balanceTransferSourceResponse: Partial<BalanceTransferSourceResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "amount": n => { balanceTransferSourceResponse.amount = n.getNumberValue(); },
+        "serviceId": n => { balanceTransferSourceResponse.serviceId = n.getGuidValue(); },
+        "serviceName": n => { balanceTransferSourceResponse.serviceName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param BalanceTransferTargetResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoBalanceTransferTargetResponse(balanceTransferTargetResponse: Partial<BalanceTransferTargetResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "serviceId": n => { balanceTransferTargetResponse.serviceId = n.getGuidValue(); },
+        "serviceName": n => { balanceTransferTargetResponse.serviceName = n.getStringValue(); },
+        "unitPrice": n => { balanceTransferTargetResponse.unitPrice = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ClientArchiveRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2201,6 +2420,22 @@ export function deserializeIntoCorrectPaymentRequest(correctPaymentRequest: Part
         "paidAt": n => { correctPaymentRequest.paidAt = n.getDateValue(); },
         "quantity": n => { correctPaymentRequest.quantity = n.getNumberValue(); },
         "serviceId": n => { correctPaymentRequest.serviceId = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreateBalanceTransferRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateBalanceTransferRequest(createBalanceTransferRequest: Partial<CreateBalanceTransferRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createBalanceTransferRequest.commandId = n.getGuidValue(); },
+        "comment": n => { createBalanceTransferRequest.comment = n.getStringValue(); },
+        "expectedUnitPrice": n => { createBalanceTransferRequest.expectedUnitPrice = n.getNumberValue(); },
+        "quantity": n => { createBalanceTransferRequest.quantity = n.getNumberValue(); },
+        "sourceServiceId": n => { createBalanceTransferRequest.sourceServiceId = n.getGuidValue(); },
+        "targetServiceId": n => { createBalanceTransferRequest.targetServiceId = n.getGuidValue(); },
     }
 }
 /**
@@ -3618,6 +3853,66 @@ export interface ScheduleServicePriceRequest extends Parsable {
 }
 /**
  * Serializes information the current object
+ * @param BalanceTransferEntryResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeBalanceTransferEntryResponse(writer: SerializationWriter, balanceTransferEntryResponse: Partial<BalanceTransferEntryResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!balanceTransferEntryResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", balanceTransferEntryResponse.amount);
+    writer.writeGuidValue("clientId", balanceTransferEntryResponse.clientId);
+    writer.writeStringValue("comment", balanceTransferEntryResponse.comment);
+    writer.writeGuidValue("id", balanceTransferEntryResponse.id);
+    writer.writeNumberValue("quantity", balanceTransferEntryResponse.quantity);
+    writer.writeGuidValue("sourceServiceId", balanceTransferEntryResponse.sourceServiceId);
+    writer.writeStringValue("sourceServiceName", balanceTransferEntryResponse.sourceServiceName);
+    writer.writeGuidValue("targetServiceId", balanceTransferEntryResponse.targetServiceId);
+    writer.writeStringValue("targetServiceName", balanceTransferEntryResponse.targetServiceName);
+    writer.writeDateValue("transferredAt", balanceTransferEntryResponse.transferredAt);
+    writer.writeNumberValue("unitPrice", balanceTransferEntryResponse.unitPrice);
+}
+/**
+ * Serializes information the current object
+ * @param BalanceTransferOptionsResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeBalanceTransferOptionsResponse(writer: SerializationWriter, balanceTransferOptionsResponse: Partial<BalanceTransferOptionsResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!balanceTransferOptionsResponse || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<BalanceTransferSourceResponse>("sources", balanceTransferOptionsResponse.sources, serializeBalanceTransferSourceResponse);
+    writer.writeCollectionOfObjectValues<BalanceTransferTargetResponse>("targets", balanceTransferOptionsResponse.targets, serializeBalanceTransferTargetResponse);
+    writer.writeCollectionOfObjectValues<BalanceTransferEntryResponse>("transfers", balanceTransferOptionsResponse.transfers, serializeBalanceTransferEntryResponse);
+}
+/**
+ * Serializes information the current object
+ * @param BalanceTransferSourceResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeBalanceTransferSourceResponse(writer: SerializationWriter, balanceTransferSourceResponse: Partial<BalanceTransferSourceResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!balanceTransferSourceResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("amount", balanceTransferSourceResponse.amount);
+    writer.writeGuidValue("serviceId", balanceTransferSourceResponse.serviceId);
+    writer.writeStringValue("serviceName", balanceTransferSourceResponse.serviceName);
+}
+/**
+ * Serializes information the current object
+ * @param BalanceTransferTargetResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeBalanceTransferTargetResponse(writer: SerializationWriter, balanceTransferTargetResponse: Partial<BalanceTransferTargetResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!balanceTransferTargetResponse || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("serviceId", balanceTransferTargetResponse.serviceId);
+    writer.writeStringValue("serviceName", balanceTransferTargetResponse.serviceName);
+    writer.writeNumberValue("unitPrice", balanceTransferTargetResponse.unitPrice);
+}
+/**
+ * Serializes information the current object
  * @param ClientArchiveRequest The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -4070,6 +4365,22 @@ export function serializeCorrectPaymentRequest(writer: SerializationWriter, corr
     writer.writeDateValue("paidAt", correctPaymentRequest.paidAt);
     writer.writeNumberValue("quantity", correctPaymentRequest.quantity);
     writer.writeGuidValue("serviceId", correctPaymentRequest.serviceId);
+}
+/**
+ * Serializes information the current object
+ * @param CreateBalanceTransferRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateBalanceTransferRequest(writer: SerializationWriter, createBalanceTransferRequest: Partial<CreateBalanceTransferRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createBalanceTransferRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createBalanceTransferRequest.commandId);
+    writer.writeStringValue("comment", createBalanceTransferRequest.comment);
+    writer.writeNumberValue("expectedUnitPrice", createBalanceTransferRequest.expectedUnitPrice);
+    writer.writeNumberValue("quantity", createBalanceTransferRequest.quantity);
+    writer.writeGuidValue("sourceServiceId", createBalanceTransferRequest.sourceServiceId);
+    writer.writeGuidValue("targetServiceId", createBalanceTransferRequest.targetServiceId);
 }
 /**
  * Serializes information the current object

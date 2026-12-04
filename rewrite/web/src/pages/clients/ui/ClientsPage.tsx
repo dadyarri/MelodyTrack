@@ -12,6 +12,10 @@ import {
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import {
+  ClientBalanceTransfersPanel,
+  useClientBalanceTransfers,
+} from "@/features/client-balance-transfers";
+import {
   type ClientPaymentPage,
   ClientPaymentsPanel,
   type NewPaymentCommand,
@@ -215,6 +219,7 @@ export function ClientsPage() {
 function ClientDirectory() {
   const { request, staff } = useStaffSession();
   const paymentsOffline = usePaymentOffline();
+  const balanceTransfers = useClientBalanceTransfers();
   const paymentRevisionRef = useRef(paymentsOffline.revision);
   paymentRevisionRef.current = paymentsOffline.revision;
   const {
@@ -230,6 +235,7 @@ function ClientDirectory() {
     options: loadOptions,
     card: loadCard,
     states: cacheStates,
+    getReadState,
   } = useClientServerCache();
   const operationScope = useRef(new AbortController());
   const paymentOptionsRequest = useRef<AbortController | null>(null);
@@ -348,6 +354,9 @@ function ClientDirectory() {
     permissionAllowed(staff, "clientNotesWrite", "available", ["any", "today", "currentMonth"]);
   canReadNotesRef.current = canReadNotes;
   const canReadPayments = permissionAllowed(staff, "financeRead", "available", ["any"]);
+  const canTransferBalance =
+    canReadPayments &&
+    permissionAllowed(staff, "balanceTransfer", "available", ["any", "today", "currentMonth"]);
   const paymentRecordGrant = staff?.permissions.find(
     (entry) => entry.permission === "paymentRecord",
   );
@@ -647,6 +656,16 @@ function ClientDirectory() {
             }
             setData(result);
             setError(null);
+            const snapshot = getReadState(result);
+            if (snapshot?.source === "server") {
+              for (const client of result.items) {
+                if (balanceTransfers.pendingClientIds.has(client.id))
+                  void balanceTransfers.acknowledgeFreshSnapshot(
+                    client.id,
+                    snapshot.requestStartedAt,
+                  );
+              }
+            }
           })
           .catch((failure: unknown) => {
             if (
@@ -679,7 +698,16 @@ function ClientDirectory() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [allowed, supportedScope, query, reload, loadDirectory]);
+  }, [
+    allowed,
+    supportedScope,
+    query,
+    reload,
+    loadDirectory,
+    getReadState,
+    balanceTransfers.pendingClientIds,
+    balanceTransfers.acknowledgeFreshSnapshot,
+  ]);
 
   useEffect(() => {
     if (!allowed || !supportedScope) return;
@@ -724,6 +752,16 @@ function ClientDirectory() {
                       : null))
                   : null,
               );
+              const snapshot = getReadState(result);
+              if (snapshot?.source === "server") {
+                for (const client of result.items) {
+                  if (balanceTransfers.pendingClientIds.has(client.id))
+                    void balanceTransfers.acknowledgeFreshSnapshot(
+                      client.id,
+                      snapshot.requestStartedAt,
+                    );
+                }
+              }
             }
           } else {
             const apiError = toApiError(directory.reason);
@@ -777,7 +815,15 @@ function ClientDirectory() {
       unsubscribe();
       backgroundRequest.current?.abort();
     };
-  }, [allowed, supportedScope, loadDirectory, loadOptions]);
+  }, [
+    allowed,
+    supportedScope,
+    loadDirectory,
+    loadOptions,
+    getReadState,
+    balanceTransfers.pendingClientIds,
+    balanceTransfers.acknowledgeFreshSnapshot,
+  ]);
 
   const refresh = () => {
     retryDirectory();
@@ -1144,9 +1190,12 @@ function ClientDirectory() {
         title: "Баланс",
         render: (client) => {
           if (!canReadPayments) return <UnknownValue label="Нет доступа к финансовым данным" />;
-          if (hasPendingClientCommands(client.id)) {
+          if (
+            hasPendingClientCommands(client.id) ||
+            balanceTransfers.pendingClientIds.has(client.id)
+          ) {
             return (
-              <PaperTooltip title="Баланс ожидает синхронизации платежей.">
+              <PaperTooltip title="Баланс ожидает подтверждения операции сервером.">
                 <button
                   type="button"
                   className={styles.balanceBadge}
@@ -1564,6 +1613,15 @@ function ClientDirectory() {
                     onReload={reloadPayments}
                     onCreate={saveClientPayment}
                     onPendingChange={updatePaymentPending}
+                  />
+                ) : null}
+                {canTransferBalance ? (
+                  <ClientBalanceTransfersPanel
+                    key={`balance-transfers:${selectedCard.id}`}
+                    clientId={selectedCard.id}
+                    canTransfer={canTransferBalance}
+                    administrator={staff?.role === "administrator"}
+                    queue={balanceTransfers}
                   />
                 ) : null}
                 {canReadNotes && notesForClient === selectedCard.id ? (

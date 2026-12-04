@@ -25,6 +25,7 @@ public closed record FinanceError(string Code) : DomainError(Code)
     public sealed record MissingPrice() : FinanceError("finance.missing_price");
     public sealed record CampaignUnavailable() : FinanceError("finance.campaign_unavailable");
     public sealed record DiscountUnavailable() : FinanceError("finance.discount_unavailable");
+    public sealed record InsufficientBalance() : FinanceError("finance.insufficient_balance");
 }
 
 public closed record LearningError(string Code) : DomainError(Code)

@@ -66,7 +66,8 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
         if (role == StaffRole.Administrator && permission is (StaffPermission.ExpensesCorrect or StaffPermission.ExpensesDelete)
             && string.IsNullOrWhiteSpace(correctionComment))
             return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
-        if (requireCorrectionComment && role == StaffRole.Administrator && permission == StaffPermission.PaymentCorrect
+        if (requireCorrectionComment && role == StaffRole.Administrator
+            && permission is StaffPermission.PaymentCorrect or StaffPermission.BalanceTransfer
             && string.IsNullOrWhiteSpace(correctionComment))
             return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
         return recordDates.Count > 0 && recordDates.All(date => actor.HasPermission(permission, recordAt: date, now: now)

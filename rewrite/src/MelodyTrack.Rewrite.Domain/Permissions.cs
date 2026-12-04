@@ -9,7 +9,7 @@ public enum StaffPermission
     ClientsRead, ClientsWrite, ClientNotesRead, ClientNotesWrite,
     ScheduleRead, SchedulePlan, AppointmentResults,
     ClientAbsences, OwnAbsenceRequests, StaffAbsenceApproval, WorkingSchedulePrepare, WorkingScheduleApproval,
-    FinanceRead, PaymentRecord, PaymentCorrect, PaymentDelete, RefundRemaining, RefundAll,
+    FinanceRead, PaymentRecord, PaymentCorrect, PaymentDelete, BalanceTransfer, RefundRemaining, RefundAll,
     ExpensesRead, ExpensesRecord, ExpensesCorrect, ExpensesDelete, ExpensesExport,
     TasksRead, TasksProcess, TaskRulesManage, CataloguesManage, StaffManage, PoliciesManage,
     TrainingRead, TrainingProgress
