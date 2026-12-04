@@ -1,0 +1,67 @@
+# Заполните переменные локально. Не сохраняйте реальные пароли и токены в Git.
+@baseUrl = http://localhost:5280
+@login = dev.superuser@melodytrack.local
+@password = REPLACE_WITH_PASSWORD
+@totpCode = REPLACE_WITH_CURRENT_TOTP_CODE
+@existingAccessToken = REPLACE_WITH_BROWSER_ACCESS_TOKEN
+
+### 1. Добавление пароля, когда сейчас настроен только ключ
+# На компьютере войдите ключом на http://localhost:5174.
+# DevTools → Network → запрос /api/auth/me → Request Headers → Authorization.
+# Скопируйте только значение после "Bearer " в existingAccessToken выше.
+# В password выше укажите новый пароль (8–1024 символа).
+# Запрос меняет пароль текущего пользователя, определяемого токеном.
+PUT {{baseUrl}}/api/auth/staff/security/password
+Authorization: Bearer {{existingAccessToken}}
+Content-Type: application/json
+
+{
+  "oldPassword": null,
+  "newPassword": "{{password}}"
+}
+
+### 2. Вход по логину и установленному паролю
+POST {{baseUrl}}/api/auth/staff/password
+Content-Type: application/json
+
+{
+  "login": "{{login}}",
+  "password": "{{password}}"
+}
+
+> {%
+  client.global.clear("accessToken");
+  client.global.clear("loginChallenge");
+  if (response.status === 200) {
+    if (response.body.accessToken) {
+      client.global.set("accessToken", response.body.accessToken);
+    }
+    if (response.body.challenge) {
+      client.global.set("loginChallenge", response.body.challenge);
+    }
+  }
+%}
+
+### 3. Второй фактор, если вход вернул challenge и настроен TOTP
+# Укажите актуальный totpCode и выполните этот запрос отдельно.
+# Для authenticatorOrPasskey можно использовать TOTP либо ключ в браузере.
+# Если TOTP не настроен, подтверждение ключом выполняется в браузере.
+POST {{baseUrl}}/api/auth/staff/factor
+Content-Type: application/json
+
+{
+  "challenge": "{{loginChallenge}}",
+  "code": "{{totpCode}}"
+}
+
+> {%
+  client.global.clear("accessToken");
+  if (response.status === 200 && response.body.accessToken) {
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.clear("loginChallenge");
+  }
+%}
+
+### 4. Проверка текущего пользователя после полного входа
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{accessToken}}

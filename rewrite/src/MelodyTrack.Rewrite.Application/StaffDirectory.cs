@@ -85,6 +85,12 @@ public interface IStaffDirectoryStore
     /// <returns>Staff accounts ordered by normalized login.</returns>
     Task<IReadOnlyList<StaffDirectoryEntry>> ReadAsync(CancellationToken cancellationToken);
 
+    /// <summary>Reads one staff member's own profile and contacts.</summary>
+    Task<StaffDirectoryEntry?> ReadOwnAsync(StaffId staffId, CancellationToken cancellationToken);
+
+    /// <summary>Reads contact-kind metadata needed to edit a staff member's own contacts.</summary>
+    Task<IReadOnlyList<ContactKindEntry>> ReadOwnContactKindsAsync(CancellationToken cancellationToken);
+
     /// <summary>Atomically replaces a staff profile and its contacts and records a PII-free audit event.</summary>
     /// <param name="authorId">Superuser performing the change.</param>
     /// <param name="staffId">Account being edited.</param>
@@ -93,11 +99,54 @@ public interface IStaffDirectoryStore
     /// <returns>Success or validation/not-found errors.</returns>
     Task<UnitResult<ErrorList>> UpdateProfileAsync(StaffId authorId, StaffId staffId,
         StaffProfileValues values, CancellationToken cancellationToken);
+
+    /// <summary>Atomically replaces only names and contacts for the authenticated staff member.</summary>
+    Task<UnitResult<ErrorList>> UpdateOwnProfileAsync(StaffId staffId, StaffProfileValues values,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Authorizes and coordinates staff directory reads.</summary>
 public sealed class StaffDirectoryService(IStaffDirectoryStore store)
 {
+    /// <summary>Reads the current staff member's profile without directory access.</summary>
+    public async Task<Result<StaffDirectoryEntry, OperationError>> ReadOwnAsync(Actor actor,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff staff || actor.Validate().IsFailure)
+            return new OperationError.Forbidden();
+        var profile = await store.ReadOwnAsync(staff.Id, cancellationToken);
+        return profile is null ? new OperationError.NotFound() : Result.Success<StaffDirectoryEntry, OperationError>(profile);
+    }
+
+    /// <summary>Reads contact-kind options for the current staff member's profile editor.</summary>
+    public async Task<Result<IReadOnlyList<ContactKindEntry>, OperationError>> ReadOwnContactKindsAsync(Actor actor,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff || actor.Validate().IsFailure)
+            return new OperationError.Forbidden();
+        return Result.Success<IReadOnlyList<ContactKindEntry>, OperationError>(
+            await store.ReadOwnContactKindsAsync(cancellationToken));
+    }
+
+    /// <summary>Updates only names and contacts belonging to the authenticated staff member.</summary>
+    public async Task<UnitResult<OperationError>> UpdateOwnProfileAsync(Actor actor, StaffProfileValues values,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff staff || actor.Validate().IsFailure)
+            return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
+        if (values.Contacts is null || values.Contacts.Any(contact => contact is null || contact.Value is null))
+            return UnitResult.Failure<OperationError>(new OperationError.Validation(
+                ErrorList.Single(new ModelError.InvalidValue(), "contacts")));
+        var selfOnlyValues = new StaffProfileValues(CleanName(values.FirstName), CleanName(values.LastName), values.Contacts);
+        var result = await store.UpdateOwnProfileAsync(staff.Id, selfOnlyValues, cancellationToken);
+        if (result.IsSuccess) return UnitResult.Success<OperationError>();
+        return UnitResult.Failure<OperationError>(result.Error.Issues.Any(issue => issue.Error is ModelError.NotFound)
+            ? new OperationError.NotFound() : new OperationError.Validation(result.Error));
+    }
+
     /// <summary>Reads the directory for a superuser with the staff management permission.</summary>
     /// <param name="actor">The current authenticated staff member.</param>
     /// <param name="cancellationToken">Cancels the read operation.</param>

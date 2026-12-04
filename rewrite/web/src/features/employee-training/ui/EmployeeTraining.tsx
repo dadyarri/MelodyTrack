@@ -18,6 +18,7 @@ interface TourStep {
     | "contact-kinds"
     | "expense-categories"
     | "services"
+    | "settings"
     | "users";
 }
 
@@ -29,13 +30,34 @@ const shellSteps: TourStep[] = [
   },
   {
     title: "Профиль сотрудника",
-    text: "Меню профиля открывает настройки внешнего вида и завершение сеанса. Запустить этот гайд повторно можно из этого же меню.",
+    text: "Меню профиля открывает настройки личных данных, безопасности, внешнего вида и завершение сеанса. Запустить этот гайд повторно можно из этого же меню.",
     selector: "button[aria-label^='Меню пользователя']",
   },
   {
     title: "Рабочая область",
     text: "Содержание меняется при переходе между разделами. Внутри доступных страниц кнопка помощи открывает текстовую инструкцию.",
     selector: "#main-content h1",
+  },
+];
+
+const settingsSteps: TourStep[] = [
+  {
+    title: "Личные настройки",
+    text: "На вкладке «Профиль» каждый сотрудник может изменить собственные имя, фамилию и контакты. Рядом со значением контакта показана иконка его типа; основной контакт отмечен бейджем. Роль и логин в этой форме не меняются.",
+    selector: '[data-guide-target="settings-profile-tab"]',
+    page: "settings",
+  },
+  {
+    title: "Средства входа",
+    text: "Откройте вкладку «Безопасность», чтобы добавить первый пароль, настроить аутентификатор, ключи доступа или завершить активные сеансы. Старый пароль нужен только для смены существующего. Создание ключа требует HTTPS или localhost. На вкладке «Предпочтения» находятся тема и повторный запуск гайда.",
+    selector: '[data-guide-target="settings-security-tab"]',
+    page: "settings",
+  },
+  {
+    title: "Справка по настройкам",
+    text: "Кнопка помощи объясняет личные данные, средства входа и завершение сеансов. Чтение справки не завершает этот гайд.",
+    selector: '[data-guide-target="settings-help"]',
+    page: "settings",
   },
 ];
 
@@ -566,6 +588,7 @@ function AccountTraining({
     ...(canUseClientDirectory ? (resolvedClientSteps ?? clientSteps) : []),
     ...(canUsePayments ? (resolvedPaymentSteps ?? paymentSteps) : []),
     ...(canManageCatalogues ? (resolvedCatalogueSteps ?? catalogueSteps) : []),
+    ...settingsSteps,
   ];
   const step = steps[stepIndex];
 
@@ -651,7 +674,9 @@ function AccountTraining({
         ? "/clients"
         : step.page === "payments"
           ? "/payments"
-          : `/catalogues/${step.page}`;
+          : step.page === "settings"
+            ? "/settings"
+            : `/catalogues/${step.page}`;
     if (location.pathname !== path) navigate(path);
   }, [visibleGuide, step, location.pathname, navigate]);
 

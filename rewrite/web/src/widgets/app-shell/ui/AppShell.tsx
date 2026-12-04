@@ -1,7 +1,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Menu } from "@base-ui/react/menu";
 import { type ReactNode, useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { ReleaseNotesProvider, ReleaseVersion } from "@/features/view-release-notes";
@@ -58,6 +58,7 @@ function ShellContent({
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const [cataloguesOpen, setCataloguesOpen] = useState(
     location.pathname.startsWith("/catalogues/"),
   );
@@ -249,6 +250,14 @@ function ShellContent({
                   sideOffset={6}
                 >
                   <Menu.Popup className={styles.accountMenu} data-popup-scroll-boundary>
+                    <Menu.Item
+                      className={styles.menuItem}
+                      disabled={signingOut}
+                      onClick={() => navigate("/settings")}
+                    >
+                      <Icon name="profile" />
+                      Настройки
+                    </Menu.Item>
                     <Menu.Item
                       className={styles.menuItem}
                       disabled={signingOut}

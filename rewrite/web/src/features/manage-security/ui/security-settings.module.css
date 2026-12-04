@@ -1,0 +1,180 @@
+.section {
+  display: grid;
+  gap: 1rem;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.heading > button,
+.heading > span,
+.listItem > :last-child,
+.session > :last-child {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.heading h2,
+.heading h3,
+.card h3 {
+  margin: 0;
+}
+
+.heading p,
+.card > p,
+.setup > p {
+  margin: 0.35rem 0 0;
+  color: var(--color-muted);
+}
+
+.content {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.card {
+  display: grid;
+  justify-items: start;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.card + .card {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-line);
+}
+
+.form,
+.setup {
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+  max-width: 32rem;
+  width: 100%;
+}
+
+.card > .heading,
+.list,
+.sessions {
+  width: 100%;
+}
+
+.form label,
+.setup label {
+  display: grid;
+  gap: 0.35rem;
+  width: min(100%, 28rem);
+}
+
+.form input,
+.setup input {
+  width: 100%;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.toggle input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-primary);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.qr {
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  background: var(--color-surface);
+  border-radius: 0.5rem;
+}
+
+.secretLabel {
+  margin: 0;
+}
+
+.secret {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background: var(--color-elevated);
+  user-select: all;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.list,
+.sessions {
+  display: grid;
+  gap: 0.6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.listItem,
+.session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+
+.listItem + .listItem,
+.session + .session {
+  border-top: 1px solid var(--color-line);
+}
+
+.session > div {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.session span {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 40rem) {
+  .heading,
+  .listItem,
+  .session {
+    align-items: stretch;
+  }
+
+  .heading {
+    flex-direction: column;
+  }
+
+  .listItem,
+  .session {
+    flex-direction: column;
+  }
+
+  .qr svg {
+    max-width: 100%;
+    height: auto;
+  }
+}

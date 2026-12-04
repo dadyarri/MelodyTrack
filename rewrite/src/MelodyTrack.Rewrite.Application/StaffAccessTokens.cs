@@ -10,7 +10,7 @@ public interface IStaffAccessTokenStore
     Task<StaffSessionIdentity?> FindStaffAsync(string tokenHash, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> AddAsync(string tokenHash, StaffId staffId, Guid sessionId,
         CancellationToken cancellationToken);
-    Task RevokeSessionAsync(Guid sessionId, CancellationToken cancellationToken);
+    Task<bool> RevokeSessionAsync(Guid sessionId, string tokenHash, CancellationToken cancellationToken);
 }
 
 public sealed record StaffSessionIdentity(StaffId StaffId, Guid SessionId);
@@ -46,13 +46,15 @@ public sealed class StaffAccessTokens(IStaffAccessTokenStore store)
     }
 
     // Identity and session come from the authenticated token, never from a sign-out request body.
-    public async Task<UnitResult<ErrorList>> SignOutAsync(StaffSessionIdentity identity, CancellationToken cancellationToken)
+    public async Task<UnitResult<ErrorList>> SignOutAsync(StaffSessionIdentity identity, string token,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (identity.StaffId.Value == Guid.Empty || identity.SessionId == Guid.Empty)
             return UnitResult.Failure(ErrorList.Single(new IdentifierError.Empty()));
-        await store.RevokeSessionAsync(identity.SessionId, cancellationToken);
-        return UnitResult.Success<ErrorList>();
+        var revoked = await store.RevokeSessionAsync(identity.SessionId, Hash(token), cancellationToken);
+        return revoked ? UnitResult.Success<ErrorList>()
+            : UnitResult.Failure(ErrorList.Single(new ModelError.Forbidden()));
     }
 
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)));

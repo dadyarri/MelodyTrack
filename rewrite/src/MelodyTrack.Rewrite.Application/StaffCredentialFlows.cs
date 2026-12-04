@@ -57,6 +57,7 @@ public interface IStaffCredentialTransaction
     Task ConsumeLinkAsync(Guid id, CancellationToken cancellationToken);
     Task<StaffCredentialChallenge?> TakeChallengeAsync(string hash, CancellationToken cancellationToken);
     Task AddChallengeAsync(StaffCredentialChallenge challenge, CancellationToken cancellationToken);
+    // A completed sign-in reuses the account's browser session, replacing all previous credentials.
     Task<StaffCredentialSession> CreateSessionAsync(Guid staffId, string accessHash, string refreshHash,
         bool factorVerified, CancellationToken cancellationToken);
     Task<StaffCredentialSession?> RefreshSessionAsync(string refreshHash, CancellationToken cancellationToken);

@@ -28,6 +28,110 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private const string Password = "Synthetic passphrase 27!";
 
+    [Theory]
+    [InlineData("active")]
+    [InlineData("logout")]
+    [InlineData("expired")]
+    [InlineData("revoked")]
+    public async Task Password_SameBrowser_ReusesSessionWithoutRevivingOldTokens(string state)
+    {
+        await using var host = await HostAsync();
+        var original = await RegisterTeacherAsync(host, "repeat-sign-in");
+        var sessionId = await SessionIdAsync(host, original.RefreshToken!);
+        if (state == "logout")
+        {
+            using var logout = await host.SendAsync(HttpMethod.Post, "/api/auth/logout", null, original.AccessToken);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        }
+        else if (state != "active")
+            await host.Database.Query(state == "expired"
+                    ? "UPDATE public.staff_sessions SET refresh_expires_at=clock_timestamp()-INTERVAL '1 second' WHERE id=@id"
+                    : "UPDATE public.staff_sessions SET revoked_at=clock_timestamp() WHERE id=@id")
+                .WithParameter("id", sessionId).ExecuteAsync(Token);
+
+        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "repeat-sign-in", password = Password });
+
+        Assert.Equal(sessionId, await SessionIdAsync(host, signedIn.RefreshToken!));
+        Assert.Equal(1, await host.Database.Query("SELECT count(*)::integer FROM public.staff_sessions WHERE staff_id=@staff")
+            .WithParameter("staff", original.StaffId).GetSingleAsync<int>(Token));
+        Assert.NotEqual(original.AccessToken, signedIn.AccessToken);
+        Assert.NotEqual(original.RefreshToken, signedIn.RefreshToken);
+        using var current = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, signedIn.AccessToken);
+        using var oldAccess = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, original.AccessToken);
+        using var oldRefresh = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/refresh", new { refreshToken = original.RefreshToken });
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldAccess.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
+    }
+
+    [Fact]
+    public async Task Password_AnotherBrowser_KeepsIndependentSessionUsable()
+    {
+        await using var host = await HostAsync();
+        var original = await RegisterTeacherAsync(host, "two-browsers");
+        var originalId = await SessionIdAsync(host, original.RefreshToken!);
+        using var browser = host.CreateBrowser();
+
+        var other = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers", password = Password }, browser: browser);
+        var repeated = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers", password = Password }, browser: browser);
+
+        Assert.NotEqual(originalId, await SessionIdAsync(host, repeated.RefreshToken!));
+        Assert.Equal(2, await host.Database.Query("SELECT count(*)::integer FROM public.staff_sessions WHERE staff_id=@staff")
+            .WithParameter("staff", original.StaffId).GetSingleAsync<int>(Token));
+        using var first = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, original.AccessToken);
+        using var second = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, repeated.AccessToken, browser);
+        using var replaced = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, other.AccessToken, browser);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, replaced.StatusCode);
+    }
+
+    [Fact]
+    public async Task Password_LegacyDuplicates_RetiresOtherSessionsOnlyInSameBrowser()
+    {
+        await using var host = await HostAsync();
+        var original = await RegisterTeacherAsync(host, "legacy-browser-sessions");
+        var originalId = await SessionIdAsync(host, original.RefreshToken!);
+        var duplicateId = Guid.CreateVersion7();
+        await host.Database.Query("""
+            INSERT INTO public.staff_sessions(id,staff_id,refresh_hash,refresh_expires_at,factor_verified,browser_context_id,created_at)
+            SELECT @duplicate,staff_id,@hash,refresh_expires_at,factor_verified,browser_context_id,created_at+INTERVAL '1 second'
+            FROM public.staff_sessions WHERE id=@original
+            """).WithParameter("duplicate", duplicateId).WithParameter("original", originalId)
+            .WithParameter("hash", OpaqueTokens.Hash(new string('L', 64))).ExecuteAsync(Token);
+
+        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "legacy-browser-sessions", password = Password });
+
+        Assert.Equal(duplicateId, await SessionIdAsync(host, signedIn.RefreshToken!));
+        Assert.True(await host.Database.Query("SELECT revoked_at IS NOT NULL FROM public.staff_sessions WHERE id=@id")
+            .WithParameter("id", originalId).GetSingleAsync<bool>(Token));
+        Assert.Equal(1, await host.Database.Query("SELECT count(*)::integer FROM public.staff_sessions WHERE staff_id=@staff AND revoked_at IS NULL")
+            .WithParameter("staff", original.StaffId).GetSingleAsync<int>(Token));
+        using var oldAccess = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, original.AccessToken);
+        using var oldRefresh = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/refresh", new { refreshToken = original.RefreshToken });
+        Assert.Equal(HttpStatusCode.Unauthorized, oldAccess.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
+    }
+
+    [Fact]
+    public async Task Password_ConcurrentSignInsInSameBrowser_LeavesOneSessionWithLatestCredentials()
+    {
+        await using var host = await HostAsync();
+        var original = await RegisterTeacherAsync(host, "concurrent-sign-in");
+        var sessionId = await SessionIdAsync(host, original.RefreshToken!);
+
+        var results = await Task.WhenAll(
+            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in", password = Password }),
+            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in", password = Password }));
+
+        Assert.Equal(sessionId, await host.Database.Query("SELECT id FROM public.staff_sessions WHERE staff_id=@staff")
+            .WithParameter("staff", original.StaffId).GetSingleAsync<Guid>(Token));
+        using var first = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, results[0].AccessToken);
+        using var second = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, results[1].AccessToken);
+        Assert.Single(new[] { first.StatusCode, second.StatusCode }, code => code == HttpStatusCode.OK);
+        Assert.Single(new[] { first.StatusCode, second.StatusCode }, code => code == HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task Restore_CurrentBrowserCookie_RotatesSessionWithoutJsonCredentials()
     {

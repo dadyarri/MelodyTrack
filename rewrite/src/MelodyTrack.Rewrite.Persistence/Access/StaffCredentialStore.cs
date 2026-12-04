@@ -156,17 +156,42 @@ public sealed class StaffCredentialStore(Database database, IBrowserAccessContex
         public async Task<StaffCredentialSession> CreateSessionAsync(Guid staffId, string accessHash, string refreshHash,
             bool factorVerified, CancellationToken ct)
         {
+            // ExecuteAsync holds the browser lock; only a completed sign-in may reactivate this row.
+            var existing = browser.ContextId is null ? null : await database.Query("""
+                SELECT id AS "Id", created_at AS "CreatedAt"
+                FROM public.staff_sessions WHERE staff_id=@staff AND browser_context_id=@browser
+                ORDER BY (revoked_at IS NULL) DESC,created_at DESC,id DESC LIMIT 1 FOR UPDATE
+                """).WithParameter("staff", staffId).WithParameter("browser", browser.ContextId, System.Data.DbType.Guid)
+                .GetSingleOrDefaultAsync<SessionRow>(ct);
             await RefreshClockAsync(ct);
-            var id = Guid.CreateVersion7();
-            await database.Query("""
-                INSERT INTO public.staff_sessions(id,staff_id,refresh_hash,refresh_expires_at,factor_verified,browser_context_id)
-                VALUES (@id,@staff,@hash,@expires,@factor,@browser)
-                """).WithParameter("id", id).WithParameter("staff", staffId).WithParameter("hash", refreshHash)
-                .WithParameter("expires", Now.AddDays(14)).WithParameter("factor", factorVerified)
-                .WithParameter("browser", browser.ContextId, System.Data.DbType.Guid).ExecuteAsync(ct);
+            var id = existing?.Id ?? Guid.CreateVersion7();
+            if (existing is null)
+                await database.Query("""
+                    INSERT INTO public.staff_sessions(id,staff_id,refresh_hash,refresh_expires_at,factor_verified,browser_context_id)
+                    VALUES (@id,@staff,@hash,@expires,@factor,@browser)
+                    """).WithParameter("id", id).WithParameter("staff", staffId).WithParameter("hash", refreshHash)
+                    .WithParameter("expires", Now.AddDays(14)).WithParameter("factor", factorVerified)
+                    .WithParameter("browser", browser.ContextId, System.Data.DbType.Guid).ExecuteAsync(ct);
+            else
+            {
+                // Reusing an ID must never revive access tokens from before logout or revocation.
+                await database.Query("DELETE FROM public.staff_access_tokens WHERE session_id=@id")
+                    .WithParameter("id", id).ExecuteAsync(ct);
+                await database.Query("""
+                    UPDATE public.staff_sessions SET refresh_hash=@hash,refresh_expires_at=@expires,
+                        factor_verified=@factor,revoked_at=NULL WHERE id=@id
+                    """).WithParameter("id", id).WithParameter("hash", refreshHash)
+                    .WithParameter("expires", Now.AddDays(14)).WithParameter("factor", factorVerified).ExecuteAsync(ct);
+                // Retire duplicates left by earlier sign-ins, preserving their IDs and audit history.
+                await database.Query("""
+                    UPDATE public.staff_sessions SET revoked_at=@now
+                    WHERE staff_id=@staff AND browser_context_id=@browser AND id<>@id AND revoked_at IS NULL
+                    """).WithParameter("staff", staffId).WithParameter("browser", browser.ContextId, System.Data.DbType.Guid)
+                    .WithParameter("id", id).WithParameter("now", Now).ExecuteAsync(ct);
+            }
             await AddAccessAsync(id,accessHash,ct);
             await ActivateSessionAsync(id,ct);
-            return new(id,staffId,Now,Now.AddDays(14),factorVerified,false);
+            return new(id,staffId,existing is null ? Now : Utc(existing.CreatedAt),Now.AddDays(14),factorVerified,false);
         }
         public async Task<StaffCredentialSession?> RefreshSessionAsync(string refreshHash, CancellationToken ct)
         {

@@ -56,6 +56,13 @@ type SessionContextValue = SessionState & {
     send: (api: ReturnType<typeof applicationApi>, signal: AbortSignal) => Promise<T>,
     signal: AbortSignal,
   ): Promise<T>;
+  /** Sends a mutation once; credential challenges and writes must never be replayed. */
+  mutate<T>(
+    send: (api: ReturnType<typeof applicationApi>, signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<T>;
+  /** Clears a session after a successful server-side revocation, without another logout request. */
+  endRevokedSession(): void;
   signInWithPassword(login: string, password: string): Promise<void>;
   preparePasskey(): Promise<void>;
   signInWithPasskey(): Promise<void>;
@@ -799,6 +806,68 @@ export function StaffSessionProvider({
     [clearLocal, refreshSession],
   );
 
+  const mutate = useCallback(
+    async <T,>(
+      send: (api: ReturnType<typeof applicationApi>, signal: AbortSignal) => Promise<T>,
+      signal: AbortSignal,
+    ): Promise<T> => {
+      signal.throwIfAborted();
+      const accountId = staff.current?.staffId;
+      if (accountId && !tokens.current)
+        throw new ApiError("Нет связи. Изменения настроек доступны только онлайн.");
+      if (!accountId || !tokens.current)
+        throw new ApiError("Сессия завершена. Войдите снова.", 401);
+      const id = generation.current;
+      const controller = new AbortController();
+      resourceRequests.current.add(controller);
+      const combined = AbortSignal.any([signal, controller.signal]);
+      const ensureAccount = () => {
+        combined.throwIfAborted();
+        if (id !== generation.current || staff.current?.staffId !== accountId)
+          throw new DOMException("Session changed", "AbortError");
+      };
+      try {
+        if (refreshTask.current) {
+          const outcome = await waitForRefresh(refreshTask.current, combined);
+          ensureAccount();
+          if (outcome.kind === "transient") throw outcome.error;
+        }
+        ensureAccount();
+        const current = tokens.current;
+        if (!current) throw new DOMException("Session changed", "AbortError");
+        const result = await send(applicationApi(current.accessToken), combined);
+        ensureAccount();
+        return result;
+      } catch (error) {
+        if (!combined.aborted && id === generation.current && toApiError(error).status === 401)
+          clearLocal(toApiError(error));
+        throw error;
+      } finally {
+        resourceRequests.current.delete(controller);
+      }
+    },
+    [clearLocal],
+  );
+
+  const endRevokedSession = useCallback(() => {
+    const cleanup = (async () => {
+      try {
+        await callbacks.current.onLogout?.();
+        return null;
+      } catch {
+        return new ApiError("Сеанс завершён, но не удалось закрыть локальные данные.");
+      }
+    })();
+    // The vault locks synchronously; pending IndexedDB cleanup must not keep revoked auth alive.
+    clearLocal();
+    const clearedGeneration = generation.current;
+    channel.current?.postMessage("changed");
+    void cleanup.then((error) => {
+      if (error && generation.current === clearedGeneration)
+        setState((value) => ({ ...value, error }));
+    });
+  }, [clearLocal]);
+
   const synchronizeIdentity = useCallback(
     async (signal: AbortSignal) => {
       const id = generation.current;
@@ -827,6 +896,8 @@ export function StaffSessionProvider({
         restoreSession,
         synchronizeIdentity,
         request,
+        mutate,
+        endRevokedSession,
         signInWithPassword,
         preparePasskey,
         signInWithPasskey,

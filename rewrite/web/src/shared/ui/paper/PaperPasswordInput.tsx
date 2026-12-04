@@ -4,6 +4,7 @@ import styles from "./PaperPasswordInput.module.css";
 
 type PaperPasswordInputProps = ComponentPropsWithRef<"input"> & {
   toggleLabel?: string;
+  visible?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
 };
 
@@ -11,10 +12,12 @@ export function PaperPasswordInput({
   className = "",
   disabled = false,
   toggleLabel = "пароль",
+  visible: controlledVisible,
   onVisibilityChange,
   ...props
 }: PaperPasswordInputProps) {
-  const [visible, setVisible] = useState(false);
+  const [localVisible, setLocalVisible] = useState(false);
+  const visible = controlledVisible ?? localVisible;
 
   return (
     <span className={styles.field}>
@@ -32,7 +35,7 @@ export function PaperPasswordInput({
         aria-label={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}
         title={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}
         onClick={() => {
-          setVisible(!visible);
+          setLocalVisible(!visible);
           onVisibilityChange?.(!visible);
         }}
       >

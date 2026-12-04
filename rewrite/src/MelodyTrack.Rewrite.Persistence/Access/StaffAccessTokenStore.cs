@@ -73,13 +73,23 @@ public sealed class StaffAccessTokenStore(Database database, IBrowserAccessConte
     }
 
     /// <summary>Revokes the session and all its access tokens while preserving any existing revocation timestamp.</summary>
-    public async Task RevokeSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+    public async Task<bool> RevokeSessionAsync(Guid sessionId, string tokenHash, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (sessionId == Guid.Empty) return;
+        if (sessionId == Guid.Empty || !ValidHash(tokenHash)) return false;
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
-        if (!await LockBrowserAsync(transaction, cancellationToken)) return;
+        if (!await LockBrowserAsync(transaction, cancellationToken)) return false;
         await LockSessionAsync(transaction, sessionId, cancellationToken);
+        // Recheck under the sign-in lock: an already authenticated logout may belong to an older login.
+        var presented = await transaction.Query("""
+            SELECT t.session_id FROM public.staff_access_tokens t
+            JOIN public.staff_sessions s ON s.id=t.session_id
+            WHERE t.session_id=@session AND t.token_hash=@hash
+                AND (s.browser_context_id=@browser OR (@trusted AND s.browser_context_id IS NULL))
+            """).WithParameter("session", sessionId).WithParameter("hash", tokenHash)
+                .WithParameter("browser", browser.ContextId, System.Data.DbType.Guid)
+                .WithParameter("trusted", browser.IsTrustedInternal).GetSingleOrDefaultAsync<Guid?>(cancellationToken);
+        if (presented is null) return false;
         await transaction.Query("""
             UPDATE public.staff_sessions SET revoked_at=COALESCE(revoked_at, clock_timestamp())
             WHERE id=@session AND (browser_context_id=@browser OR (@trusted AND browser_context_id IS NULL))
@@ -91,6 +101,7 @@ public sealed class StaffAccessTokenStore(Database database, IBrowserAccessConte
                 WHERE id=@browser AND active_kind='staff' AND active_session_id=@session
                 """).WithParameter("browser", browser.ContextId, System.Data.DbType.Guid).WithParameter("session", sessionId).ExecuteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     private async Task<bool> LockBrowserAsync(DatabaseTransaction transaction, CancellationToken cancellationToken)

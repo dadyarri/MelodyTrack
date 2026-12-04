@@ -16,7 +16,10 @@ public sealed class StaffSessionCookiesTests
     [InlineData("Development", "localhost", "http", false)]
     [InlineData("Testing", "127.0.0.1", "http", false)]
     [InlineData("Testing", "[::1]", "http", false)]
-    [InlineData("Development", "school.example.test", "http", true)]
+    [InlineData("Development", "school.example.test", "http", false)]
+    [InlineData("Development", "192.168.1.10", "http", false)]
+    [InlineData("Testing", "192.168.1.10", "http", false)]
+    [InlineData("Production", "192.168.1.10", "http", true)]
     [InlineData("Development", "localhost", "https", true)]
     public void Write_EnvironmentAndTransport_UsesRestrictedPersistentCookie(string environment, string host,
         string scheme, bool secure)

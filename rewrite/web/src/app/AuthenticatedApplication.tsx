@@ -29,6 +29,9 @@ const UsersPage = lazy(() =>
 const PaymentsPage = lazy(() =>
   import("@/pages/payments").then((module) => ({ default: module.PaymentsPage })),
 );
+const SettingsPage = lazy(() =>
+  import("@/pages/settings").then((module) => ({ default: module.SettingsPage })),
+);
 
 export default function AuthenticatedApplication(props: {
   staffId: string;
@@ -91,6 +94,15 @@ export default function AuthenticatedApplication(props: {
                 <Route path="/workspace" element={<WorkspacePage />} />
                 <Route path="/clients" element={<ClientsPage />} />
                 <Route path="/payments" element={<PaymentsPage />} />
+                <Route
+                  path="/settings"
+                  element={
+                    <SettingsPage
+                      appearance={props.appearance}
+                      onToggleAppearance={props.onToggleAppearance}
+                    />
+                  }
+                />
                 <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
                 <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
                 <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />

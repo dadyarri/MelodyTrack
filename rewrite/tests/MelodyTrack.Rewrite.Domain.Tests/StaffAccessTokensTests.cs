@@ -82,7 +82,7 @@ public sealed class StaffAccessTokensTests
         Assert.True(issued.IsSuccess);
         var identity = Assert.IsType<StaffSessionIdentity>(await tokens.AuthenticateAsync(issued.Value.Value, Token));
 
-        var result = await tokens.SignOutAsync(identity, Token);
+        var result = await tokens.SignOutAsync(identity, issued.Value.Value, Token);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(session, store.RevokedSession);
@@ -98,10 +98,27 @@ public sealed class StaffAccessTokensTests
         var identity = new StaffSessionIdentity(emptyStaff ? new StaffId(Guid.Empty) : Staff,
             emptyStaff ? Guid.NewGuid() : Guid.Empty);
 
-        var result = await new StaffAccessTokens(store).SignOutAsync(identity, Token);
+        var result = await new StaffAccessTokens(store).SignOutAsync(identity, string.Empty, Token);
 
         Assert.True(result.IsFailure);
         Assert.Null(store.RevokedSession);
+    }
+
+    [Fact]
+    public async Task SignOutAsync_ReplacedToken_DeniesWithoutRevokingNewLogin()
+    {
+        var store = new Store();
+        var tokens = new StaffAccessTokens(store);
+        var session = Guid.NewGuid();
+        var original = await tokens.IssueAfterSignInAsync(Staff, session, Token);
+        var identity = Assert.IsType<StaffSessionIdentity>(await tokens.AuthenticateAsync(original.Value.Value, Token));
+        var current = await tokens.IssueAfterSignInAsync(Staff, session, Token);
+
+        var result = await tokens.SignOutAsync(identity, original.Value.Value, Token);
+
+        Assert.True(result.IsFailure);
+        Assert.Null(store.RevokedSession);
+        Assert.NotNull(await tokens.AuthenticateAsync(current.Value.Value, Token));
     }
 
     [Fact]
@@ -112,7 +129,7 @@ public sealed class StaffAccessTokensTests
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new StaffAccessTokens(store)
-            .SignOutAsync(new(Staff, Guid.NewGuid()), cancellation.Token));
+            .SignOutAsync(new(Staff, Guid.NewGuid()), string.Empty, cancellation.Token));
 
         Assert.Null(store.RevokedSession);
     }
@@ -139,10 +156,11 @@ public sealed class StaffAccessTokensTests
             return Task.FromResult(UnitResult.Success<ErrorList>());
         }
 
-        public Task RevokeSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+        public Task<bool> RevokeSessionAsync(Guid sessionId, string tokenHash, CancellationToken cancellationToken)
         {
+            if (tokenHash != Hash || sessionId != Session) return Task.FromResult(false);
             RevokedSession = sessionId;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 }

@@ -12,11 +12,17 @@ import { PasskeyRequestBuilderNavigationMetadata, type PasskeyRequestBuilder } f
 // @ts-ignore
 import { PasswordRequestBuilderRequestsMetadata, type PasswordRequestBuilder } from './password/index.js';
 // @ts-ignore
+import { ProfileRequestBuilderNavigationMetadata, ProfileRequestBuilderRequestsMetadata, type ProfileRequestBuilder } from './profile/index.js';
+// @ts-ignore
 import { RefreshRequestBuilderRequestsMetadata, type RefreshRequestBuilder } from './refresh/index.js';
 // @ts-ignore
 import { RegisterRequestBuilderNavigationMetadata, type RegisterRequestBuilder } from './register/index.js';
 // @ts-ignore
 import { RestoreRequestBuilderRequestsMetadata, type RestoreRequestBuilder } from './restore/index.js';
+// @ts-ignore
+import { SecurityRequestBuilderNavigationMetadata, SecurityRequestBuilderRequestsMetadata, type SecurityRequestBuilder } from './security/index.js';
+// @ts-ignore
+import { SessionsRequestBuilderNavigationMetadata, SessionsRequestBuilderRequestsMetadata, type SessionsRequestBuilder } from './sessions/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
 
@@ -41,6 +47,10 @@ export interface StaffRequestBuilder extends BaseRequestBuilder<StaffRequestBuil
      */
     get password(): PasswordRequestBuilder;
     /**
+     * The profile property
+     */
+    get profile(): ProfileRequestBuilder;
+    /**
      * The refresh property
      */
     get refresh(): RefreshRequestBuilder;
@@ -52,6 +62,14 @@ export interface StaffRequestBuilder extends BaseRequestBuilder<StaffRequestBuil
      * The restore property
      */
     get restore(): RestoreRequestBuilder;
+    /**
+     * The security property
+     */
+    get security(): SecurityRequestBuilder;
+    /**
+     * The sessions property
+     */
+    get sessions(): SessionsRequestBuilder;
     /**
      * Gets an item from the ApiSdk.api.auth.staff.item collection
      * @param staffId Unique identifier of the item
@@ -83,6 +101,10 @@ export const StaffRequestBuilderNavigationMetadata: Record<Exclude<keyof StaffRe
     password: {
         requestsMetadata: PasswordRequestBuilderRequestsMetadata,
     },
+    profile: {
+        requestsMetadata: ProfileRequestBuilderRequestsMetadata,
+        navigationMetadata: ProfileRequestBuilderNavigationMetadata,
+    },
     refresh: {
         requestsMetadata: RefreshRequestBuilderRequestsMetadata,
     },
@@ -91,6 +113,14 @@ export const StaffRequestBuilderNavigationMetadata: Record<Exclude<keyof StaffRe
     },
     restore: {
         requestsMetadata: RestoreRequestBuilderRequestsMetadata,
+    },
+    security: {
+        requestsMetadata: SecurityRequestBuilderRequestsMetadata,
+        navigationMetadata: SecurityRequestBuilderNavigationMetadata,
+    },
+    sessions: {
+        requestsMetadata: SessionsRequestBuilderRequestsMetadata,
+        navigationMetadata: SessionsRequestBuilderNavigationMetadata,
     },
 };
 /* tslint:enable */

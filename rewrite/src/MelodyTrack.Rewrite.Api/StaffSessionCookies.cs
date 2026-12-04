@@ -31,12 +31,10 @@ public static class StaffSessionCookies
     private static CookieOptions Options(HttpContext context)
     {
         var environment = context.RequestServices.GetRequiredService<IHostEnvironment>();
-        var loopback = context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || System.Net.IPAddress.TryParse(context.Request.Host.Host, out var address) && System.Net.IPAddress.IsLoopback(address);
         return new()
         {
             HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/api/auth", IsEssential = true,
-            Secure = context.Request.IsHttps || !loopback || !(environment.IsDevelopment() || environment.IsEnvironment("Testing"))
+            Secure = context.Request.IsHttps || !(environment.IsDevelopment() || environment.IsEnvironment("Testing"))
         };
     }
 }

@@ -30,6 +30,20 @@ public sealed class StaffAccessTokenStoreTests(PostgreSqlFixture fixture) : ICla
     });
 
     [Fact]
+    public Task RevokeSessionAsync_TokenReplacedAfterAuthentication_PreservesNewLogin() => WithStore(async (store, database) =>
+    {
+        var session = Guid.NewGuid();
+        Ok(await store.AddAsync(Hash('A'), First, session, Token));
+        Assert.NotNull(await store.FindStaffAsync(Hash('A'), Token));
+        await database.Query("DELETE FROM public.staff_access_tokens WHERE session_id=@id")
+            .WithParameter("id", session).ExecuteAsync(Token);
+        Ok(await store.AddAsync(Hash('B'), First, session, Token));
+
+        Assert.False(await store.RevokeSessionAsync(session, Hash('A'), Token));
+        Assert.Equal(new StaffSessionIdentity(First, session), await store.FindStaffAsync(Hash('B'), Token));
+    });
+
+    [Fact]
     public Task FindStaffAsync_ExpiredToken_DeniesWithoutWaiting() => WithStore(async (store, database) =>
     {
         Ok(await store.AddAsync(Hash('A'), First, Guid.NewGuid(), Token));
@@ -70,8 +84,8 @@ public sealed class StaffAccessTokenStoreTests(PostgreSqlFixture fixture) : ICla
         var otherSession = Guid.NewGuid();
         Ok(await store.AddAsync(Hash('C'), First, otherSession, Token));
 
-        await store.RevokeSessionAsync(session, Token);
-        await store.RevokeSessionAsync(session, Token);
+        await store.RevokeSessionAsync(session, Hash('A'), Token);
+        await store.RevokeSessionAsync(session, Hash('A'), Token);
         var reissue = await store.AddAsync(Hash('D'), First, session, Token);
 
         Assert.Null(await store.FindStaffAsync(Hash('A'), Token));
@@ -127,7 +141,7 @@ public sealed class StaffAccessTokenStoreTests(PostgreSqlFixture fixture) : ICla
         var session = Guid.NewGuid();
         Ok(await store.AddAsync(Hash('A'), First, session, Token));
 
-        await Task.WhenAll(store.AddAsync(Hash('B'), First, session, Token), store.RevokeSessionAsync(session, Token));
+        await Task.WhenAll(store.AddAsync(Hash('B'), First, session, Token), store.RevokeSessionAsync(session, Hash('A'), Token));
 
         Assert.Null(await store.FindStaffAsync(Hash('A'), Token));
         Assert.Null(await store.FindStaffAsync(Hash('B'), Token));

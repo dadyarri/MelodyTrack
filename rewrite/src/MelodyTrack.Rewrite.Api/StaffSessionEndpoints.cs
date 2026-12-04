@@ -21,7 +21,8 @@ public static class StaffSessionEndpoints
         group.MapPost("/logout", async (HttpContext http, CurrentStaff current, StaffAccessTokens tokens, CancellationToken cancellationToken) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            var result = await tokens.SignOutAsync(new(current.Actor.Id, current.SessionId), cancellationToken);
+            var token = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(http.Request.Headers.Authorization.ToString()).Parameter!;
+            var result = await tokens.SignOutAsync(new(current.Actor.Id, current.SessionId), token, cancellationToken);
             if (result.IsSuccess) StaffSessionCookies.Clear(http);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(statusCode: 400, title: "Недопустимая сессия");
         }).WithName("SignOutCurrentStaff").Produces(204).ProducesProblem(400).ProducesProblem(401).ProducesProblem(403);

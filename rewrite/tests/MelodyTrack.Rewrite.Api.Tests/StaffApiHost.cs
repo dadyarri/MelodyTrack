@@ -267,12 +267,12 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         }
         public Task<UnitResult<ErrorList>> AddAsync(string tokenHash, StaffId staffId, Guid sessionId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("HTTP tests must not issue credentials.");
-        public Task RevokeSessionAsync(Guid sessionId, CancellationToken cancellationToken)
+        public Task<bool> RevokeSessionAsync(Guid sessionId, string tokenHash, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             revokedSessions.Add(sessionId);
             LastRevokedSession = sessionId;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 

@@ -69,6 +69,115 @@ public sealed class StaffDirectoryEndpointsTests
     }
 
     [Fact]
+    public async Task ReadOwn_TeacherGetsOnlyTheirOwnProfileWithoutDirectoryPermission()
+    {
+        var store = new Store { OwnEntry = new(StaffApiHost.Staff.Value, "synthetic.teacher", "teacher", false, false,
+            "Ada", "Lovelace", []) };
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.GetAsync("/api/auth/staff/profile", Token);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(StaffApiHost.Staff.Value, document.RootElement.GetProperty("id").GetGuid());
+        Assert.Equal("synthetic.teacher", document.RootElement.GetProperty("login").GetString());
+        Assert.Equal("teacher", document.RootElement.GetProperty("role").GetString());
+        Assert.Equal(StaffApiHost.Staff, store.OwnProfileReadFor!.Value);
+        Assert.Equal(0, store.Reads);
+    }
+
+    [Fact]
+    public async Task ReadOwnContactKinds_TeacherGetsOptionsWithoutCataloguePermission()
+    {
+        var store = new Store { ContactKinds = [new(Guid.Parse("019a2c63-8c00-7000-8000-000000000304"), "Email", "email", false, false, "mail")] };
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.GetAsync("/api/auth/staff/profile/contact-kinds", Token);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("Email", document.RootElement[0].GetProperty("name").GetString());
+        Assert.Equal(1, store.ContactKindReads);
+        Assert.Equal(0, store.Reads);
+    }
+
+    [Fact]
+    public async Task UpdateOwn_TeacherCanUpdateNamesAndContacts()
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+        var contactId = Guid.Parse("019a2c63-8c00-7000-8000-000000000305");
+        var kindId = Guid.Parse("019a2c63-8c00-7000-8000-000000000306");
+
+        using var response = await host.Client.PutAsJsonAsync("/api/auth/staff/profile", new
+        {
+            firstName = "  Ada ", lastName = "Lovelace", contacts = new[]
+            {
+                new { id = contactId, kindId, value = "ada@example.test", comment = (string?)null, isPrimary = true }
+            }
+        }, Token);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("Ada", store.OwnUpdatedProfile?.FirstName);
+        Assert.Equal("Lovelace", store.OwnUpdatedProfile?.LastName);
+        Assert.Null(store.OwnUpdatedProfile?.Role);
+        Assert.Equal(StaffApiHost.Staff, store.OwnProfileUpdatedFor!.Value);
+        Assert.Equal(contactId, Assert.Single(store.OwnUpdatedProfile!.Contacts).Id);
+        Assert.Equal(0, store.Reads);
+        Assert.Null(store.UpdatedProfile);
+    }
+
+    [Fact]
+    public async Task UpdateOwn_AccessFieldsAreRejectedWithoutStoreCall()
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.PutAsJsonAsync("/api/auth/staff/profile", new
+        {
+            firstName = "Ada", lastName = "Lovelace", contacts = Array.Empty<object>(),
+            role = "superuser", isBlocked = true, isArchived = true, participatesInScheduling = false
+        }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(store.OwnUpdatedProfile);
+    }
+
+    [Fact]
+    public async Task UpdateOwn_NullContactIsRejectedBeforeStoreCall()
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.PutAsJsonAsync("/api/auth/staff/profile",
+            new { firstName = "Ada", lastName = "Lovelace", contacts = new object?[] { null } }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(store.OwnUpdatedProfile);
+    }
+
+    [Fact]
+    public async Task UpdateOwn_WithTargetIdInRouteIsNotMapped()
+    {
+        var store = new Store();
+        await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, staffDirectory: store);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", StaffApiHost.BearerToken);
+
+        using var response = await host.Client.PutAsJsonAsync($"/api/auth/staff/profile/{StaffApiHost.OtherStaff.Value}",
+            new { firstName = "Ada", lastName = "Lovelace", contacts = Array.Empty<object>() }, Token);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Null(store.OwnUpdatedProfile);
+    }
+
+    [Fact]
     public async Task UpdateProfile_SuperuserCanUpdateOwnProfile()
     {
         var store = new Store();
@@ -160,8 +269,14 @@ public sealed class StaffDirectoryEndpointsTests
     {
         internal int Reads;
         internal IReadOnlyList<StaffDirectoryEntry> Entries { get; init; } = [];
+        internal StaffDirectoryEntry? OwnEntry { get; init; }
+        internal IReadOnlyList<ContactKindEntry> ContactKinds { get; init; } = [];
         internal StaffProfileValues? UpdatedProfile { get; private set; }
         internal Guid? UpdatedTarget { get; private set; }
+        internal StaffProfileValues? OwnUpdatedProfile { get; private set; }
+        internal StaffId? OwnProfileUpdatedFor { get; private set; }
+        internal StaffId? OwnProfileReadFor { get; private set; }
+        internal int ContactKindReads;
 
         public Task<IReadOnlyList<StaffDirectoryEntry>> ReadAsync(CancellationToken cancellationToken)
         {
@@ -170,12 +285,35 @@ public sealed class StaffDirectoryEndpointsTests
             return Task.FromResult(Entries);
         }
 
+        public Task<StaffDirectoryEntry?> ReadOwnAsync(StaffId staffId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            OwnProfileReadFor = staffId;
+            return Task.FromResult(OwnEntry);
+        }
+
+        public Task<IReadOnlyList<ContactKindEntry>> ReadOwnContactKindsAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ContactKindReads++;
+            return Task.FromResult(ContactKinds);
+        }
+
         public Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateProfileAsync(
             StaffId authorId, StaffId staffId, StaffProfileValues values, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             UpdatedProfile = values;
             UpdatedTarget = staffId.Value;
+            return Task.FromResult(CSharpFunctionalExtensions.UnitResult.Success<ErrorList>());
+        }
+
+        public Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateOwnProfileAsync(
+            StaffId staffId, StaffProfileValues values, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            OwnUpdatedProfile = values;
+            OwnProfileUpdatedFor = staffId;
             return Task.FromResult(CSharpFunctionalExtensions.UnitResult.Success<ErrorList>());
         }
     }

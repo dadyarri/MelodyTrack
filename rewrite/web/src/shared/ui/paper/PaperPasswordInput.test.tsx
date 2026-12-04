@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PaperPasswordInput } from "./PaperPasswordInput";
@@ -29,9 +30,47 @@ function PasswordForm({
   );
 }
 
+function SharedPreview() {
+  const [visible, setVisible] = useState(false);
+  return (
+    <>
+      <label htmlFor="new-password">Новый пароль</label>
+      <PaperPasswordInput
+        id="new-password"
+        toggleLabel="новый пароль"
+        visible={visible}
+        onVisibilityChange={setVisible}
+      />
+      <label htmlFor="confirm-password">Повтор пароля</label>
+      <PaperPasswordInput
+        id="confirm-password"
+        toggleLabel="повтор пароля"
+        visible={visible}
+        onVisibilityChange={setVisible}
+      />
+    </>
+  );
+}
+
 afterEach(cleanup);
 
 describe("PaperPasswordInput", () => {
+  it("shares visibility between password and confirmation through either toggle", () => {
+    render(<SharedPreview />);
+    const password = screen.getByLabelText("Новый пароль") as HTMLInputElement;
+    const confirmation = screen.getByLabelText("Повтор пароля") as HTMLInputElement;
+    expect(password.type).toBe("password");
+    expect(confirmation.type).toBe("password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Показать новый пароль" }));
+    expect(password.type).toBe("text");
+    expect(confirmation.type).toBe("text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть повтор пароля" }));
+    expect(password.type).toBe("password");
+    expect(confirmation.type).toBe("password");
+  });
+
   it("toggles visibility without submitting and preserves the registered value", async () => {
     const onSubmit = vi.fn();
     const view = render(<PasswordForm onSubmit={onSubmit} />);

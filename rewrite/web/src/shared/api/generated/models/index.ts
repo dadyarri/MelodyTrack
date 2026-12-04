@@ -1151,6 +1151,15 @@ export function createJsonElementFromDiscriminatorValue(parseNode: ParseNode | u
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {OwnProfileRequest}
+ */
+// @ts-ignore
+export function createOwnProfileRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoOwnProfileRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {PaymentEditOptions}
  */
 // @ts-ignore
@@ -1432,6 +1441,24 @@ export function createStaffAccessChangeRequestFromDiscriminatorValue(parseNode: 
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffAuthenticatorCodeRequest}
+ */
+// @ts-ignore
+export function createStaffAuthenticatorCodeRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffAuthenticatorCodeRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffAuthenticatorConfirmationRequest}
+ */
+// @ts-ignore
+export function createStaffAuthenticatorConfirmationRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffAuthenticatorConfirmationRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {StaffCredentialResponse}
  */
 // @ts-ignore
@@ -1491,6 +1518,15 @@ export function createStaffInvitationRequestFromDiscriminatorValue(parseNode: Pa
 // @ts-ignore
 export function createStaffPasskeyCompleteRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoStaffPasskeyCompleteRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffPasswordChangeRequest}
+ */
+// @ts-ignore
+export function createStaffPasswordChangeRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffPasswordChangeRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1572,6 +1608,33 @@ export function createStaffRegistrationInvitationResponseFromDiscriminatorValue(
 // @ts-ignore
 export function createStaffRegistrationRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoStaffRegistrationRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffSecondFactorRequest}
+ */
+// @ts-ignore
+export function createStaffSecondFactorRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffSecondFactorRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffSecurityProfileResponse}
+ */
+// @ts-ignore
+export function createStaffSecurityProfileResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffSecurityProfileResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffSecuritySessionResponse}
+ */
+// @ts-ignore
+export function createStaffSecuritySessionResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffSecuritySessionResponse;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2348,6 +2411,19 @@ export function deserializeIntoJsonElement(jsonElement: Partial<JsonElement> | u
 }
 /**
  * The deserialization information for the current model
+ * @param OwnProfileRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoOwnProfileRequest(ownProfileRequest: Partial<OwnProfileRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "contacts": n => { ownProfileRequest.contacts = n.getCollectionOfObjectValues<ProfileContactRequest>(createProfileContactRequestFromDiscriminatorValue); },
+        "firstName": n => { ownProfileRequest.firstName = n.getStringValue(); },
+        "lastName": n => { ownProfileRequest.lastName = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param PaymentEditOptions The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2714,6 +2790,29 @@ export function deserializeIntoStaffAccessChangeRequest(staffAccessChangeRequest
 }
 /**
  * The deserialization information for the current model
+ * @param StaffAuthenticatorCodeRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffAuthenticatorCodeRequest(staffAuthenticatorCodeRequest: Partial<StaffAuthenticatorCodeRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "code": n => { staffAuthenticatorCodeRequest.code = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param StaffAuthenticatorConfirmationRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffAuthenticatorConfirmationRequest(staffAuthenticatorConfirmationRequest: Partial<StaffAuthenticatorConfirmationRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "challenge": n => { staffAuthenticatorConfirmationRequest.challenge = n.getStringValue(); },
+        "code": n => { staffAuthenticatorConfirmationRequest.code = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param StaffCredentialResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2812,6 +2911,18 @@ export function deserializeIntoStaffPasskeyCompleteRequest(staffPasskeyCompleteR
     return {
         "challenge": n => { staffPasskeyCompleteRequest.challenge = n.getStringValue(); },
         "response": n => { staffPasskeyCompleteRequest.response = n.getObjectValue<JsonElement>(createJsonElementFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param StaffPasswordChangeRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffPasswordChangeRequest(staffPasswordChangeRequest: Partial<StaffPasswordChangeRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "newPassword": n => { staffPasswordChangeRequest.newPassword = n.getStringValue(); },
+        "oldPassword": n => { staffPasswordChangeRequest.oldPassword = n.getStringValue(); },
     }
 }
 /**
@@ -2926,6 +3037,47 @@ export function deserializeIntoStaffRegistrationRequest(staffRegistrationRequest
 }
 /**
  * The deserialization information for the current model
+ * @param StaffSecondFactorRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffSecondFactorRequest(staffSecondFactorRequest: Partial<StaffSecondFactorRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "enabled": n => { staffSecondFactorRequest.enabled = n.getBooleanValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param StaffSecurityProfileResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffSecurityProfileResponse(staffSecurityProfileResponse: Partial<StaffSecurityProfileResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "authenticatorEnabled": n => { staffSecurityProfileResponse.authenticatorEnabled = n.getBooleanValue(); },
+        "hasPassword": n => { staffSecurityProfileResponse.hasPassword = n.getBooleanValue(); },
+        "passkeys": n => { staffSecurityProfileResponse.passkeys = n.getCollectionOfPrimitiveValues<string>("string"); },
+        "secondFactorEnabled": n => { staffSecurityProfileResponse.secondFactorEnabled = n.getBooleanValue(); },
+        "sessions": n => { staffSecurityProfileResponse.sessions = n.getCollectionOfObjectValues<StaffSecuritySessionResponse>(createStaffSecuritySessionResponseFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param StaffSecuritySessionResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffSecuritySessionResponse(staffSecuritySessionResponse: Partial<StaffSecuritySessionResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "createdAt": n => { staffSecuritySessionResponse.createdAt = n.getDateValue(); },
+        "id": n => { staffSecuritySessionResponse.id = n.getGuidValue(); },
+        "isCurrent": n => { staffSecuritySessionResponse.isCurrent = n.getBooleanValue(); },
+        "refreshExpiresAt": n => { staffSecuritySessionResponse.refreshExpiresAt = n.getDateValue(); },
+        "revoked": n => { staffSecuritySessionResponse.revoked = n.getBooleanValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param UpdateClientSourceRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -3015,6 +3167,20 @@ export interface ExpenseCategoryEntry extends Parsable {
     name?: string | null | undefined;
 }
 export interface JsonElement extends AdditionalDataHolder, Parsable {
+}
+export interface OwnProfileRequest extends Parsable {
+    /**
+     * The contacts property
+     */
+    contacts?: ProfileContactRequest[] | null | undefined;
+    /**
+     * The firstName property
+     */
+    firstName?: string | null | undefined;
+    /**
+     * The lastName property
+     */
+    lastName?: string | null | undefined;
 }
 export interface PaymentEditOptions extends Parsable {
     /**
@@ -4109,6 +4275,19 @@ export function serializeJsonElement(writer: SerializationWriter, jsonElement: P
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param OwnProfileRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeOwnProfileRequest(writer: SerializationWriter, ownProfileRequest: Partial<OwnProfileRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!ownProfileRequest || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<ProfileContactRequest>("contacts", ownProfileRequest.contacts, serializeProfileContactRequest);
+    writer.writeStringValue("firstName", ownProfileRequest.firstName);
+    writer.writeStringValue("lastName", ownProfileRequest.lastName);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param PaymentEditOptions The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -4475,6 +4654,29 @@ export function serializeStaffAccessChangeRequest(writer: SerializationWriter, s
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffAuthenticatorCodeRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffAuthenticatorCodeRequest(writer: SerializationWriter, staffAuthenticatorCodeRequest: Partial<StaffAuthenticatorCodeRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffAuthenticatorCodeRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("code", staffAuthenticatorCodeRequest.code);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffAuthenticatorConfirmationRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffAuthenticatorConfirmationRequest(writer: SerializationWriter, staffAuthenticatorConfirmationRequest: Partial<StaffAuthenticatorConfirmationRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffAuthenticatorConfirmationRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("challenge", staffAuthenticatorConfirmationRequest.challenge);
+    writer.writeStringValue("code", staffAuthenticatorConfirmationRequest.code);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param StaffCredentialResponse The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -4574,6 +4776,18 @@ export function serializeStaffPasskeyCompleteRequest(writer: SerializationWriter
     if (!staffPasskeyCompleteRequest || isSerializingDerivedType) { return; }
     writer.writeStringValue("challenge", staffPasskeyCompleteRequest.challenge);
     writer.writeObjectValue<JsonElement>("response", staffPasskeyCompleteRequest.response, serializeJsonElement);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffPasswordChangeRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffPasswordChangeRequest(writer: SerializationWriter, staffPasswordChangeRequest: Partial<StaffPasswordChangeRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffPasswordChangeRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("newPassword", staffPasswordChangeRequest.newPassword);
+    writer.writeStringValue("oldPassword", staffPasswordChangeRequest.oldPassword);
 }
 /**
  * Serializes information the current object
@@ -4685,6 +4899,47 @@ export function serializeStaffRegistrationRequest(writer: SerializationWriter, s
     writer.writeStringValue("login", staffRegistrationRequest.login);
     writer.writeStringValue("password", staffRegistrationRequest.password);
     writer.writeBooleanValue("secondFactor", staffRegistrationRequest.secondFactor ?? false);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffSecondFactorRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffSecondFactorRequest(writer: SerializationWriter, staffSecondFactorRequest: Partial<StaffSecondFactorRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffSecondFactorRequest || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("enabled", staffSecondFactorRequest.enabled);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffSecurityProfileResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffSecurityProfileResponse(writer: SerializationWriter, staffSecurityProfileResponse: Partial<StaffSecurityProfileResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffSecurityProfileResponse || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("authenticatorEnabled", staffSecurityProfileResponse.authenticatorEnabled);
+    writer.writeBooleanValue("hasPassword", staffSecurityProfileResponse.hasPassword);
+    writer.writeCollectionOfPrimitiveValues<string>("passkeys", staffSecurityProfileResponse.passkeys);
+    writer.writeBooleanValue("secondFactorEnabled", staffSecurityProfileResponse.secondFactorEnabled);
+    writer.writeCollectionOfObjectValues<StaffSecuritySessionResponse>("sessions", staffSecurityProfileResponse.sessions, serializeStaffSecuritySessionResponse);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffSecuritySessionResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffSecuritySessionResponse(writer: SerializationWriter, staffSecuritySessionResponse: Partial<StaffSecuritySessionResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffSecuritySessionResponse || isSerializingDerivedType) { return; }
+    writer.writeDateValue("createdAt", staffSecuritySessionResponse.createdAt);
+    writer.writeGuidValue("id", staffSecuritySessionResponse.id);
+    writer.writeBooleanValue("isCurrent", staffSecuritySessionResponse.isCurrent);
+    writer.writeDateValue("refreshExpiresAt", staffSecuritySessionResponse.refreshExpiresAt);
+    writer.writeBooleanValue("revoked", staffSecuritySessionResponse.revoked);
 }
 /**
  * Serializes information the current object
@@ -4830,6 +5085,22 @@ export interface StaffAccessChangeRequest extends Parsable {
      */
     role?: string | null | undefined;
 }
+export interface StaffAuthenticatorCodeRequest extends Parsable {
+    /**
+     * The code property
+     */
+    code?: string | null | undefined;
+}
+export interface StaffAuthenticatorConfirmationRequest extends Parsable {
+    /**
+     * The challenge property
+     */
+    challenge?: string | null | undefined;
+    /**
+     * The code property
+     */
+    code?: string | null | undefined;
+}
 export interface StaffCredentialResponse extends Parsable {
     /**
      * The accessToken property
@@ -4972,6 +5243,16 @@ export interface StaffPasskeyCompleteRequest extends Parsable {
      */
     response?: JsonElement | null | undefined;
 }
+export interface StaffPasswordChangeRequest extends Parsable {
+    /**
+     * The newPassword property
+     */
+    newPassword?: string | null | undefined;
+    /**
+     * The oldPassword property
+     */
+    oldPassword?: string | null | undefined;
+}
 export interface StaffPasswordRequest extends Parsable {
     /**
      * The login property
@@ -5069,6 +5350,56 @@ export interface StaffRegistrationRequest extends Parsable {
      * The secondFactor property
      */
     secondFactor?: boolean | null | undefined;
+}
+export interface StaffSecondFactorRequest extends Parsable {
+    /**
+     * The enabled property
+     */
+    enabled?: boolean | null | undefined;
+}
+export interface StaffSecurityProfileResponse extends Parsable {
+    /**
+     * The authenticatorEnabled property
+     */
+    authenticatorEnabled?: boolean | null | undefined;
+    /**
+     * The hasPassword property
+     */
+    hasPassword?: boolean | null | undefined;
+    /**
+     * The passkeys property
+     */
+    passkeys?: string[] | null | undefined;
+    /**
+     * The secondFactorEnabled property
+     */
+    secondFactorEnabled?: boolean | null | undefined;
+    /**
+     * The sessions property
+     */
+    sessions?: StaffSecuritySessionResponse[] | null | undefined;
+}
+export interface StaffSecuritySessionResponse extends Parsable {
+    /**
+     * The createdAt property
+     */
+    createdAt?: Date | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isCurrent property
+     */
+    isCurrent?: boolean | null | undefined;
+    /**
+     * The refreshExpiresAt property
+     */
+    refreshExpiresAt?: Date | null | undefined;
+    /**
+     * The revoked property
+     */
+    revoked?: boolean | null | undefined;
 }
 export interface UpdateClientSourceRequest extends Parsable {
     /**

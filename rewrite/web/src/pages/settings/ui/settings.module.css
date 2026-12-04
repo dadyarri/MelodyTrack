@@ -1,0 +1,76 @@
+.tabs {
+  min-width: 0;
+}
+
+.tabList {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.tab {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab[data-active] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -3px;
+}
+
+.panel {
+  padding-top: 24px;
+}
+
+.section {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.sectionHeading p {
+  margin: 5px 0 0;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.preferenceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.helpContent {
+  display: grid;
+  gap: 16px;
+}
+
+.helpContent section h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.helpContent > p,
+.helpContent section p {
+  margin: 5px 0 0;
+  color: var(--color-muted);
+}

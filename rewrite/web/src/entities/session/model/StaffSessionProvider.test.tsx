@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiOptions } from "@/shared/api";
+import { ApiError, apiOptions, type applicationApi } from "@/shared/api";
 import { StaffSessionProvider, useStaffSession } from "./StaffSessionProvider";
 
 const identity = {
@@ -98,6 +98,69 @@ afterEach(() => {
 });
 
 describe("staff session", () => {
+  it("never replays a rejected credential mutation or refreshes it automatically", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response(credentials))
+      .mockResolvedValueOnce(response(identity))
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const { result } = await renderAnonymousSession();
+    await act(() => result.current.signInWithPassword("staff.demo", "demo-password"));
+    const send = vi.fn((api: ReturnType<typeof applicationApi>, signal: AbortSignal) =>
+      api.auth.staff.security.password.put({ newPassword: "test-password" }, apiOptions(signal)),
+    );
+
+    await act(async () => {
+      await expect(result.current.mutate(send, new AbortController().signal)).rejects.toMatchObject(
+        { status: 401 },
+      );
+    });
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(result.current.staff).toBeNull();
+  });
+
+  it("clears a revoked session immediately even while durable cleanup is pending", async () => {
+    const onLogout = vi.fn(() => new Promise<void>(() => undefined));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response(credentials))
+      .mockResolvedValueOnce(response(identity));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    const lifecycleWrapper = ({ children }: { children: ReactNode }) => (
+      <StaffSessionProvider onLogout={onLogout}>{children}</StaffSessionProvider>
+    );
+    const { result } = renderHook(useStaffSession, { wrapper: lifecycleWrapper });
+    await act(() => result.current.restoreSession());
+    vi.stubGlobal("fetch", originalFetch);
+    await act(() => result.current.signInWithPassword("staff.demo", "demo-password"));
+    let finish: (() => void) | undefined;
+    let signal: AbortSignal | undefined;
+    const pending = result.current.mutate(async (_api, requestSignal) => {
+      signal = requestSignal;
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return "late result";
+    }, new AbortController().signal);
+    const rejected = expect(pending).rejects.toMatchObject({ name: "AbortError" });
+
+    await act(async () => result.current.endRevokedSession());
+    finish?.();
+    await rejected;
+
+    expect(signal?.aborted).toBe(true);
+    expect(onLogout).toHaveBeenCalledOnce();
+    expect(result.current.staff).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("notifies the authenticated identity after the second factor completes", async () => {
     const onAuthenticated = vi.fn();
     const fetch = vi

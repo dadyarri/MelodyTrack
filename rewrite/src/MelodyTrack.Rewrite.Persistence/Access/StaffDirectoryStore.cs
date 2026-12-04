@@ -50,8 +50,58 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
     }
 
     /// <inheritdoc />
+    public async Task<StaffDirectoryEntry?> ReadOwnAsync(StaffId staffId, CancellationToken cancellationToken)
+    {
+        var account = await database.Query("""
+            SELECT state.staff_id AS "Id", credential.login AS "Login", state.role::text AS "Role",
+                   state.is_blocked AS "IsBlocked", state.is_archived AS "IsArchived",
+                   state.first_name AS "FirstName", state.last_name AS "LastName",
+                   state.participates_in_scheduling AS "ParticipatesInScheduling"
+            FROM public.staff_access_state state
+            JOIN public.staff_credentials credential ON credential.staff_id = state.staff_id
+            WHERE state.staff_id=@id
+            """).WithParameter("id", staffId.Value).GetSingleOrDefaultAsync<AccountRow>(cancellationToken);
+        if (account is null) return null;
+        var contacts = await database.Query("""
+            SELECT contact.staff_id AS "StaffId", contact.id AS "Id", contact.kind_id AS "KindId",
+                   kind.name AS "KindName", kind.format::text AS "Format", kind.icon::text AS "Icon",
+                   kind.conversion AS "Conversion", contact.protected_value AS "Value",
+                   contact.protected_comment AS "Comment", contact.is_primary AS "IsPrimary"
+            FROM public.staff_contacts contact
+            JOIN public.contact_kinds kind ON kind.id=contact.kind_id
+            WHERE contact.staff_id=@id
+            ORDER BY kind.name, contact.id
+            """).WithParameter("id", staffId.Value).GetAllAsync<ContactRow>(cancellationToken);
+        return new StaffDirectoryEntry(account.Id, account.Login, account.Role, account.IsBlocked, account.IsArchived,
+            account.FirstName, account.LastName, contacts.Select(contact => new StaffDirectoryContact(contact.Id,
+                contact.KindId, contact.KindName, contact.Format,
+                protection.UnprotectValue(contact.StaffId, contact.Id, contact.Value),
+                protection.UnprotectComment(contact.StaffId, contact.Id, contact.Comment), contact.IsPrimary)
+            { Icon = contact.Icon, Conversion = contact.Conversion }).ToArray())
+        { ParticipatesInScheduling = account.ParticipatesInScheduling };
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ContactKindEntry>> ReadOwnContactKindsAsync(CancellationToken cancellationToken) =>
+        database.Query("""
+            SELECT id AS "Id", name AS "Name", format::text AS "Format", is_archived AS "IsArchived",
+                   has_been_used AS "HasBeenUsed", icon::text AS "Icon", conversion AS "Conversion"
+            FROM public.contact_kinds ORDER BY name, id
+            """).GetAllAsync<ContactKindEntry>(cancellationToken);
+
+    /// <inheritdoc />
     public async Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateProfileAsync(
         StaffId authorId, StaffId staffId, StaffProfileValues values, CancellationToken cancellationToken)
+        => await UpdateProfileCoreAsync(authorId, staffId, values, true, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateOwnProfileAsync(
+        StaffId staffId, StaffProfileValues values, CancellationToken cancellationToken) =>
+        UpdateProfileCoreAsync(staffId, staffId, values, false, cancellationToken);
+
+    private async Task<CSharpFunctionalExtensions.UnitResult<ErrorList>> UpdateProfileCoreAsync(
+        StaffId authorId, StaffId staffId, StaffProfileValues values, bool updateAccessFields,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         var currentRole = await transaction.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id FOR UPDATE")
@@ -114,17 +164,24 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
             if (group.Count(contact => contact.IsPrimary) != 1)
                 return ErrorList.Single(new ClientError.PrimaryContactRequired(new ContactKindId(group.Key)), "contacts");
 
-        await transaction.Query("""
-            UPDATE public.staff_access_state
-            SET first_name=@first,last_name=@last,role=COALESCE(CAST(@role AS public.staff_access_role),role),
-                participates_in_scheduling=@participates
-            WHERE staff_id=@id
-            """)
-            .WithParameter("first", values.FirstName?.Trim()).WithParameter("last", values.LastName?.Trim())
-            .WithParameter("role", values.Role?.ToString().ToLowerInvariant(), System.Data.DbType.String)
-            .WithParameter("participates", values.ParticipatesInScheduling)
-            .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
-        if (values.Role is { } newRole && !string.Equals(currentRole, newRole.ToString(), StringComparison.OrdinalIgnoreCase))
+        if (updateAccessFields)
+            await transaction.Query("""
+                UPDATE public.staff_access_state
+                SET first_name=@first,last_name=@last,role=COALESCE(CAST(@role AS public.staff_access_role),role),
+                    participates_in_scheduling=@participates
+                WHERE staff_id=@id
+                """)
+                .WithParameter("first", values.FirstName?.Trim()).WithParameter("last", values.LastName?.Trim())
+                .WithParameter("role", values.Role?.ToString().ToLowerInvariant(), System.Data.DbType.String)
+                .WithParameter("participates", values.ParticipatesInScheduling)
+                .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
+        else
+            await transaction.Query("""
+                UPDATE public.staff_access_state SET first_name=@first,last_name=@last WHERE staff_id=@id
+                """)
+                .WithParameter("first", values.FirstName?.Trim()).WithParameter("last", values.LastName?.Trim())
+                .WithParameter("id", staffId.Value).ExecuteAsync(cancellationToken);
+        if (updateAccessFields && values.Role is { } newRole && !string.Equals(currentRole, newRole.ToString(), StringComparison.OrdinalIgnoreCase))
             await transaction.Query("""
                 INSERT INTO public.staff_security_events(id,author_staff_id,target_staff_id,operation,session_id,occurred_at)
                 VALUES (@id,@author,@target,'AccountAccessChanged',NULL,CURRENT_TIMESTAMP)
