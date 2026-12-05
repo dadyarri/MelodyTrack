@@ -69,6 +69,7 @@ describe("rewrite API generation command", () => {
       "MelodyTrack.Rewrite.slnx",
       "--verbosity",
       "minimal",
+      "-p:TreatWarningsAsErrors=true",
       "-bl:.artifacts/api-client-{}.binlog",
     ]);
     const generate = calls[2];
@@ -111,6 +112,8 @@ describe("rewrite API generation command", () => {
       "/api/payments/{paymentId}",
       "/api/catalogues/**",
       "/api/changes/events",
+      "/api/notifications",
+      "/api/notifications/**",
     ]);
     expect(calls[3]).toEqual(["normalize"]);
     expect(calls).toHaveLength(4);

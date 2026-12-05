@@ -22,6 +22,22 @@ vi.mock("@/entities/session", () => ({
 vi.mock("@/features/employee-training", () => ({
   useEmployeeTraining: () => ({ ready: true, active: false, openGuide: vi.fn() }),
 }));
+vi.mock("@/features/staff-notifications", () => ({
+  StaffNotificationInbox: () => null,
+  useStaffNotifications: () => ({
+    notifications: [],
+    pendingReadIds: new Set<string>(),
+    unreadCount: 0,
+    loading: false,
+    markingId: null,
+    error: null,
+    receivedAt: null,
+    offline: false,
+    canQueueReads: false,
+    refresh: vi.fn(),
+    markRead: vi.fn(),
+  }),
+}));
 vi.mock("@/features/view-release-notes", () => ({
   ReleaseNotesProvider: ({ children }: { children: ReactNode }) => children,
   ReleaseVersion: () => <span>Версия приложения</span>,

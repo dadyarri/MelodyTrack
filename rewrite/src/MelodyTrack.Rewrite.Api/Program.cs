@@ -6,6 +6,7 @@ using MelodyTrack.Rewrite.Persistence.Access;
 using MelodyTrack.Rewrite.Persistence.Clients;
 using MelodyTrack.Rewrite.Persistence.Finance;
 using MelodyTrack.Rewrite.Persistence.Marketing;
+using MelodyTrack.Rewrite.Persistence.Notifications;
 using MelodyTrack.Rewrite.Persistence.Catalogues;
 using Npgsql;
 
@@ -42,6 +43,9 @@ builder.Services.AddSingleton<IExpenseCategoriesStore, ExpenseCategoriesStore>()
 builder.Services.AddSingleton<ExpenseCategoriesService>();
 builder.Services.AddSingleton<IRoomsStore, RoomsStore>();
 builder.Services.AddSingleton<RoomsService>();
+builder.Services.AddSingleton<IStaffNotificationsStore, StaffNotificationsStore>();
+builder.Services.AddSingleton<StaffNotificationsService>();
+builder.Services.AddSingleton<NotificationPublisher>();
 builder.Services.AddSingleton<StaffDirectoryStore>();
 builder.Services.AddSingleton<IStaffDirectoryStore>(provider => provider.GetRequiredService<StaffDirectoryStore>());
 builder.Services.AddSingleton<ICurrentStaffProfileName>(provider =>
@@ -96,6 +100,7 @@ app.MapClientCatalogueEndpoints();
 app.MapServiceCatalogueEndpoints();
 app.MapExpenseCategoryEndpoints();
 app.MapRoomEndpoints();
+app.MapNotificationEndpoints();
 app.MapStaffDirectoryEndpoints();
 app.MapClientDirectoryEndpoints();
 app.MapExpensesEndpoints();

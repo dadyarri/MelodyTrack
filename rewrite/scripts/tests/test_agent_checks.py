@@ -349,6 +349,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('-bl:' + str(directory / 'build.binlog'), plan[0]['command'])
         self.assertFalse(directory.exists())
         self.assertIn('--project', plan[1]['command'])
+        self.assertIn('-bl:' + str(directory / 'domain' / 'test.binlog'), plan[1]['command'])
+        self.assertIn('-p:TreatWarningsAsErrors=true', plan[1]['command'])
         explicit_index = plan[1]['command'].index('--explicit')
         self.assertEqual(plan[1]['command'][explicit_index + 1], 'off')
         self.assertNotIn('--logger', plan[1]['command'])

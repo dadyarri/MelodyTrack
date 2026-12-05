@@ -5,6 +5,7 @@ import {
   IconArchiveRestore,
   IconArrowRight,
   IconArrowsSort,
+  IconBell,
   IconBook2,
   IconBrandInstagram,
   IconBrandTelegram,
@@ -56,6 +57,7 @@ import { MaxIcon } from "./MaxIcon";
 
 const icons = {
   home: IconHome,
+  bell: IconBell,
   book: IconBook2,
   users: IconUsers,
   sun: IconSun,

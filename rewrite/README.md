@@ -17,6 +17,9 @@ Solution: [MelodyTrack.Rewrite.slnx](MelodyTrack.Rewrite.slnx). SDK зафикс
 в [контракте переноса](docs/payment-import.md). Проверки текущих изменений
 и ограничения перечислены в [снимке задачи](docs/development/current-task.md).
 
+Первая порция централизованных личных уведомлений сотрудников описана в
+[контракте уведомлений](docs/notifications.md).
+
 | Проект | Назначение |
 | --- | --- |
 | `src/MelodyTrack.Rewrite.Domain` | Чистые предметные модели, ограничения и расчёты |

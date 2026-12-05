@@ -1735,6 +1735,15 @@ export function createStaffInvitationRequestFromDiscriminatorValue(parseNode: Pa
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {StaffNotificationEntry}
+ */
+// @ts-ignore
+export function createStaffNotificationEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoStaffNotificationEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {StaffPasskeyCompleteRequest}
  */
 // @ts-ignore
@@ -3299,6 +3308,25 @@ export function deserializeIntoStaffFactorRequest_passkeyResponse(staffFactorReq
 export function deserializeIntoStaffInvitationRequest(staffInvitationRequest: Partial<StaffInvitationRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "role": n => { staffInvitationRequest.role = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param StaffNotificationEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoStaffNotificationEntry(staffNotificationEntry: Partial<StaffNotificationEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "createdAt": n => { staffNotificationEntry.createdAt = n.getDateValue(); },
+        "currentStart": n => { staffNotificationEntry.currentStart = n.getDateValue(); },
+        "eventKind": n => { staffNotificationEntry.eventKind = n.getStringValue(); },
+        "id": n => { staffNotificationEntry.id = n.getGuidValue(); },
+        "previousStart": n => { staffNotificationEntry.previousStart = n.getDateValue(); },
+        "readAt": n => { staffNotificationEntry.readAt = n.getDateValue(); },
+        "relatedId": n => { staffNotificationEntry.relatedId = n.getGuidValue(); },
+        "subjectId": n => { staffNotificationEntry.subjectId = n.getGuidValue(); },
+        "topicIds": n => { staffNotificationEntry.topicIds = n.getCollectionOfPrimitiveValues<Guid>("string"); },
     }
 }
 /**
@@ -5405,6 +5433,25 @@ export function serializeStaffInvitationRequest(writer: SerializationWriter, sta
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param StaffNotificationEntry The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeStaffNotificationEntry(writer: SerializationWriter, staffNotificationEntry: Partial<StaffNotificationEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!staffNotificationEntry || isSerializingDerivedType) { return; }
+    writer.writeDateValue("createdAt", staffNotificationEntry.createdAt);
+    writer.writeDateValue("currentStart", staffNotificationEntry.currentStart);
+    writer.writeStringValue("eventKind", staffNotificationEntry.eventKind);
+    writer.writeGuidValue("id", staffNotificationEntry.id);
+    writer.writeDateValue("previousStart", staffNotificationEntry.previousStart);
+    writer.writeDateValue("readAt", staffNotificationEntry.readAt);
+    writer.writeGuidValue("relatedId", staffNotificationEntry.relatedId);
+    writer.writeGuidValue("subjectId", staffNotificationEntry.subjectId);
+    writer.writeCollectionOfPrimitiveValues<Guid>("topicIds", staffNotificationEntry.topicIds);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param StaffPasskeyCompleteRequest The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -5889,6 +5936,44 @@ export interface StaffInvitationRequest extends Parsable {
      * The role property
      */
     role?: string | null | undefined;
+}
+export interface StaffNotificationEntry extends Parsable {
+    /**
+     * The createdAt property
+     */
+    createdAt?: Date | null | undefined;
+    /**
+     * The currentStart property
+     */
+    currentStart?: Date | null | undefined;
+    /**
+     * The eventKind property
+     */
+    eventKind?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The previousStart property
+     */
+    previousStart?: Date | null | undefined;
+    /**
+     * The readAt property
+     */
+    readAt?: Date | null | undefined;
+    /**
+     * The relatedId property
+     */
+    relatedId?: Guid | null | undefined;
+    /**
+     * The subjectId property
+     */
+    subjectId?: Guid | null | undefined;
+    /**
+     * The topicIds property
+     */
+    topicIds?: Guid[] | null | undefined;
 }
 export interface StaffPasskeyCompleteRequest extends Parsable {
     /**

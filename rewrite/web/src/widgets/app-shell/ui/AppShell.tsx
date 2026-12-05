@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { useEmployeeTraining } from "@/features/employee-training";
+import { StaffNotificationInbox, useStaffNotifications } from "@/features/staff-notifications";
 import { ReleaseNotesProvider, ReleaseVersion } from "@/features/view-release-notes";
 import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
@@ -51,11 +52,13 @@ function ShellContent({
   syncStatus?: ReactNode;
 }) {
   const { staff, status, signOut, error } = useStaffSession();
+  const notifications = useStaffNotifications();
   useOfflineNotifications({ offline: status === "offline" });
   const training = useEmployeeTraining();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -251,6 +254,25 @@ function ShellContent({
           </div>
           <div className={styles.headerActions}>
             {syncStatus}
+            <button
+              type="button"
+              className={styles.notificationsTrigger}
+              aria-label={
+                notifications.unreadCount > 0
+                  ? `Уведомления, непрочитанных: ${notifications.unreadCount}`
+                  : "Уведомления"
+              }
+              aria-expanded={notificationsOpen}
+              data-guide-target="staff-notifications"
+              onClick={() => setNotificationsOpen(true)}
+            >
+              <Icon name="bell" size={24} />
+              {notifications.unreadCount > 0 ? (
+                <span className={styles.notificationCount} aria-hidden="true">
+                  {notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}
+                </span>
+              ) : null}
+            </button>
             <Menu.Root>
               <Menu.Trigger
                 type="button"
@@ -328,6 +350,21 @@ function ShellContent({
             {navigation(false)}
           </nav>
         </PaperDrawer>
+
+        <StaffNotificationInbox
+          open={notificationsOpen}
+          onClose={() => setNotificationsOpen(false)}
+          notifications={notifications.notifications}
+          pendingReadIds={notifications.pendingReadIds}
+          loading={notifications.loading}
+          error={notifications.error}
+          offline={notifications.offline}
+          canQueueReads={notifications.canQueueReads}
+          receivedAt={notifications.receivedAt}
+          markingId={notifications.markingId}
+          onRefresh={notifications.refresh}
+          onMarkRead={(id) => void notifications.markRead(id)}
+        />
 
         <main id="main-content" className={styles.workspaceContent}>
           <Outlet />

@@ -176,12 +176,14 @@ def plan(scope, directory, filters=None, browser_projects=None, browser_port=517
     if scope in ('all', 'build'):
         commands.append({'name': 'build', 'kind': 'build', 'command':
                          ['dotnet', 'build', 'MelodyTrack.Rewrite.slnx', '--verbosity', 'minimal',
+                          '-p:TreatWarningsAsErrors=true',
                           '-bl:' + str(directory / 'build.binlog')]})
     for item in PROJECTS if scope == 'all' else ([scope] if scope in PROJECTS else []):
         report_dir = directory / item
         command = ['dotnet', 'test', '--project', PROJECTS[item], '--report-xunit-xml',
                    '--report-xunit-xml-filename', 'result.xunit.xml', '--results-directory', str(report_dir),
-                   '--explicit', 'off']
+                   '--explicit', 'off', '-p:TreatWarningsAsErrors=true',
+                   '-bl:' + str(report_dir / 'test.binlog')]
         if scope == 'all':
             command += ['--no-build', '--no-restore']
         if filters:

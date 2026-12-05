@@ -104,8 +104,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 72px;
-  padding: 12px 32px;
+  min-height: var(--app-header-min-height);
+  padding: var(--app-header-padding-top) 32px var(--app-header-padding-bottom);
   border-bottom: 1px solid var(--color-line);
   background: var(--color-surface);
 }
@@ -153,6 +153,52 @@
   min-height: 44px;
   max-width: min(440px, calc(100vw - 96px));
   color: var(--color-text);
+}
+
+.notificationsTrigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.notificationsTrigger:hover,
+.notificationsTrigger[aria-expanded="true"] {
+  background: var(--color-soft);
+  color: var(--color-text);
+}
+
+.notificationsTrigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.notificationCount {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-items: center;
+  padding-inline: 4px;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  color: var(--color-elevated);
+  background: var(--color-error);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .accountMenuTrigger:hover:not(:disabled) {
@@ -275,7 +321,8 @@
   }
 
   .workspaceNavigation a,
-  .accountMenuTrigger {
+  .accountMenuTrigger,
+  .notificationsTrigger {
     transition:
       background-color var(--motion-fast) ease,
       color var(--motion-fast) ease,
@@ -361,7 +408,7 @@
 
   .workspaceHeader {
     gap: 5px;
-    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+    padding-inline: 16px;
   }
 
   .mobileBrand {

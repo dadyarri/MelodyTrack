@@ -10,6 +10,8 @@ import { ChangesRequestBuilderNavigationMetadata, type ChangesRequestBuilder } f
 // @ts-ignore
 import { ClientsRequestBuilderNavigationMetadata, ClientsRequestBuilderRequestsMetadata, type ClientsRequestBuilder } from './clients/index.js';
 // @ts-ignore
+import { NotificationsRequestBuilderNavigationMetadata, NotificationsRequestBuilderRequestsMetadata, type NotificationsRequestBuilder } from './notifications/index.js';
+// @ts-ignore
 import { PaymentsRequestBuilderNavigationMetadata, PaymentsRequestBuilderRequestsMetadata, type PaymentsRequestBuilder } from './payments/index.js';
 // @ts-ignore
 import { ReleasesRequestBuilderNavigationMetadata, ReleasesRequestBuilderRequestsMetadata, type ReleasesRequestBuilder } from './releases/index.js';
@@ -36,6 +38,10 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      * The clients property
      */
     get clients(): ClientsRequestBuilder;
+    /**
+     * The notifications property
+     */
+    get notifications(): NotificationsRequestBuilder;
     /**
      * The payments property
      */
@@ -65,6 +71,10 @@ export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiReques
     clients: {
         requestsMetadata: ClientsRequestBuilderRequestsMetadata,
         navigationMetadata: ClientsRequestBuilderNavigationMetadata,
+    },
+    notifications: {
+        requestsMetadata: NotificationsRequestBuilderRequestsMetadata,
+        navigationMetadata: NotificationsRequestBuilderNavigationMetadata,
     },
     payments: {
         requestsMetadata: PaymentsRequestBuilderRequestsMetadata,

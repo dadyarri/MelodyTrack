@@ -13,6 +13,7 @@ function run(args) {
 run(["tool", "restore", "--tool-manifest", "dotnet-tools.json"]);
 run([
   "build", "MelodyTrack.Rewrite.slnx", "--verbosity", "minimal",
+  "-p:TreatWarningsAsErrors=true",
   "-bl:.artifacts/api-client-{}.binlog",
 ]);
 run([
@@ -51,6 +52,8 @@ run([
   "--include-path", "/api/payments/{paymentId}",
   "--include-path", "/api/catalogues/**",
   "--include-path", "/api/changes/events",
+  "--include-path", "/api/notifications",
+  "--include-path", "/api/notifications/**",
 ]);
 const normalization = spawnSync(process.execPath, ["web/scripts/normalize-kiota-optionals.ts"], {
   cwd: root,

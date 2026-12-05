@@ -12,6 +12,11 @@ represented by a change marker and never copied. Reasons are limited to technica
 codes, not free text. Scheduling references are not present yet; D-275 assignment
 removal and historical-use tracking must be connected with the scheduling tables.
 
+`0051_CreateNotifications.sql` adds typed, recipient-scoped notifications for staff
+and clients, with per-recipient read state and deterministic inbox indexes. It stores
+event identifiers and relevant schedule times, not display text or copied personal
+data. Producers must write through the source operation's transaction.
+
 Предметные миграции должны обеспечивать обновление с предыдущей версии с сохранением данных и истории; обратная совместимость схемы не требуется. Создание новой пустой схемы не заменяет перенос. Требования и состояние локальной неизменяемой фикстуры описаны в [плане переноса](../../../docs/data-migration.md). Миграции никогда не выполняются на исходной локальной `melodytrack`: для тестов используются отдельные копии.
 
 Файлы лежат непосредственно в этом каталоге: `0001_CreateClients.sql`, например следующий шаг может называться `0002_UpdateClients.cs`. Имя содержит четыре цифры от `0001`, подчёркивание, PascalCase латинскими буквами и цифрами, `.sql` или `.cs`. Номера общие и уникальные; пропуски допустимы. Новые миграции добавляются после последней применённой.

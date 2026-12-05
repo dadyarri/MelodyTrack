@@ -18,6 +18,9 @@
   --control-height: 44px;
   --control-radius: 6px;
   --control-font-size: 16px;
+  --app-header-min-height: 72px;
+  --app-header-padding-top: 12px;
+  --app-header-padding-bottom: 12px;
   --motion-fast: 120ms;
   --motion-normal: 180ms;
   --motion-panel: 200ms;
@@ -38,6 +41,12 @@
   --color-soft: #2f241a;
   --color-success: #7ca46d;
   --color-error: #d27a70;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --app-header-padding-top: max(12px, env(safe-area-inset-top));
+  }
 }
 
 * {
