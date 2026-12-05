@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogueCommand } from "@/entities/catalogues/model/catalogueOffline";
 import { SyncStatusMenu } from "./SyncStatusMenu";
@@ -58,6 +58,21 @@ function queueChange() {
 }
 
 describe("header synchronization menu", () => {
+  it("opens a closable side panel with a concise empty state", async () => {
+    render(<SyncStatusMenu />);
+    const trigger = screen.getByRole("button", { name: "Синхронизация: Синхронизировано" });
+    fireEvent.click(trigger);
+
+    const panel = await screen.findByRole("dialog", { name: "Синхронизация" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(within(panel).getByRole("status").textContent).toBe("Нет ожидающих изменений");
+    expect(within(panel).queryByText("Синхронизировано")).toBeNull();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("distinguishes queued work, active delivery, and an empty synchronized queue", () => {
     queueChange();
     const { rerender } = render(<SyncStatusMenu />);
