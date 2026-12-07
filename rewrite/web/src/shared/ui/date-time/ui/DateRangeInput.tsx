@@ -104,6 +104,7 @@ export function DateRangeInput({
               <Calendar
                 value={start ?? value.from ?? value.to}
                 selectedRange={start ? { from: start, to: null } : value}
+                previewRange={start !== null}
                 min={min}
                 max={max}
                 onSelect={(selected) => {

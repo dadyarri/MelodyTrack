@@ -30,6 +30,7 @@ export function Calendar({
   onClose,
   autoFocus = true,
   selectedRange,
+  previewRange = false,
 }: {
   value: string | null;
   min: string | undefined;
@@ -38,11 +39,22 @@ export function Calendar({
   onClose: () => void;
   autoFocus?: boolean;
   selectedRange?: { from: string | null; to: string | null };
+  previewRange?: boolean;
 }) {
   const [focused, setFocused] = useState(() =>
     clampDate(parseDate(value) ?? todayDate(), min, max),
   );
   const [month, setMonth] = useState(() => ({ ...focused, day: 1 }));
+  const [hovered, setHovered] = useState<string | null>(null);
+  const previewEnd = hovered ?? dateValue(focused);
+  const previewForward = selectedRange?.from != null && selectedRange.from < previewEnd;
+  const range =
+    previewRange && selectedRange?.from
+      ? {
+          from: previewForward ? selectedRange.from : previewEnd,
+          to: previewForward ? previewEnd : selectedRange.from,
+        }
+      : selectedRange;
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const shouldFocus = useRef(autoFocus);
   const today = dateValue(todayDate());
@@ -65,6 +77,7 @@ export function Calendar({
     if (!target) return;
     const next = clampDate(target, min, max);
     shouldFocus.current = true;
+    setHovered(null);
     setMonth({ ...next, day: 1 });
     setFocused(next);
   }
@@ -167,7 +180,11 @@ export function Calendar({
           »
         </button>
       </div>
-      <table className={styles.dateTimeCalendarGrid} aria-label="Выбор даты">
+      <table
+        className={styles.dateTimeCalendarGrid}
+        aria-label="Выбор даты"
+        onMouseLeave={() => setHovered(null)}
+      >
         <thead>
           <tr>
             {weekdays.map((day) => (
@@ -184,17 +201,22 @@ export function Calendar({
                 if (!date) return <td key={key} />;
                 const iso = dateValue(date);
                 const disabled = !withinDateRange(iso, min, max);
-                const selected = selectedRange
-                  ? iso === selectedRange.from || iso === selectedRange.to
-                  : iso === value;
+                const selected = range ? iso === range.from || iso === range.to : iso === value;
                 const inRange = Boolean(
-                  selectedRange?.from &&
-                    selectedRange.to &&
-                    iso > selectedRange.from &&
-                    iso < selectedRange.to,
+                  range?.from && range.to && iso > range.from && iso < range.to,
                 );
+                const rangePart =
+                  range?.from && range.to && range.from !== range.to
+                    ? iso === range.from
+                      ? "start"
+                      : iso === range.to
+                        ? "end"
+                        : inRange
+                          ? "middle"
+                          : undefined
+                    : undefined;
                 return (
-                  <td key={iso}>
+                  <td key={iso} data-range={rangePart}>
                     <button
                       ref={(node) => {
                         if (node) cells.current.set(iso, node);
@@ -209,7 +231,11 @@ export function Calendar({
                       disabled={disabled}
                       onFocus={() => {
                         shouldFocus.current = false;
+                        setHovered(null);
                         setFocused(date);
+                      }}
+                      onMouseEnter={() => {
+                        if (!disabled) setHovered(iso);
                       }}
                       onKeyDown={(event) => keyboard(event, date)}
                       onClick={() => onSelect(iso)}
