@@ -1,5 +1,5 @@
 {
-  "descriptionHash": "B58D82224236A28C1FB09DE9A3305002E7B5D0A263A00F0E9DDAEEBE5767EA853E4F2382E0645C832C20D925C758C5EDB90C2884748AEECB68ABE913EF7CD332",
+  "descriptionHash": "25F0CB09B66A8ED0BC3445CB33EFD437BB77FE07A707B5706AF9090A594B1A24E8233358B95073EABFD0C129967DFA0D3E92D755E9D2E06E9E64C80DD30B379C",
   "descriptionLocation": "../../../../../src/MelodyTrack.Rewrite.Api/obj/openapi/MelodyTrack.Rewrite.Api.json",
   "lockFileVersion": "1.0.0",
   "kiotaVersion": "1.38.0",
@@ -59,7 +59,11 @@
     "/api/catalogues/**",
     "/api/changes/events",
     "/api/notifications",
-    "/api/notifications/**"
+    "/api/notifications/**",
+    "/api/vacations",
+    "/api/vacations/**",
+    "/api/vacation-requests",
+    "/api/vacation-requests/**"
   ],
   "excludePatterns": [],
   "disabledValidationRules": [],

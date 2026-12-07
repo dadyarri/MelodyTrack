@@ -102,7 +102,7 @@ describe("useStaffNotifications account isolation", () => {
     act(() => {
       void result.current.markRead(oldOwnerItem.id);
     });
-    expect(result.current.markingId).toBe(oldOwnerItem.id);
+    await waitFor(() => expect(result.current.markingId).toBe(oldOwnerItem.id));
 
     mocks.session.staff = { staffId: "staff-two" };
     rerender();
@@ -176,5 +176,38 @@ describe("useStaffNotifications account isolation", () => {
     expect(mocks.markNotificationRead).toHaveBeenCalledTimes(1);
     expect(result.current.notifications).toEqual([oldOwnerItem]);
     expect(mocks.storage.put.mock.calls.every((call) => call[2] === "cache")).toBe(true);
+  });
+
+  it("marks every unread notification and leaves already read notifications alone", async () => {
+    const read = new Set<string>();
+    const items = [
+      oldOwnerItem,
+      newOwnerItem,
+      {
+        ...oldOwnerItem,
+        id: "20000000-0000-4000-8000-000000000003",
+        readAt: "2026-12-05T11:00:00.000Z",
+      },
+    ];
+    mocks.getNotifications.mockImplementation(async () =>
+      items.map((item) =>
+        read.has(item.id) ? { ...item, readAt: "2026-12-05T12:00:00.000Z" } : item,
+      ),
+    );
+    mocks.markNotificationRead.mockImplementation(async (_api: unknown, id: string) => {
+      read.add(id);
+    });
+    const { result } = renderHook(() => useStaffNotifications());
+    await waitFor(() => expect(result.current.notifications).toHaveLength(3));
+
+    await act(async () => {
+      await result.current.markAllRead();
+    });
+
+    await waitFor(() => expect(result.current.unreadCount).toBe(0));
+    expect(mocks.markNotificationRead.mock.calls.map((call) => call[1])).toEqual([
+      oldOwnerItem.id,
+      newOwnerItem.id,
+    ]);
   });
 });

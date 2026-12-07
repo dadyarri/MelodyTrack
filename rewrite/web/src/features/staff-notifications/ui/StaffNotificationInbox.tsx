@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
-import { PaperButton, PaperDrawer } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./StaffNotificationInbox.module.css";
 
 export type StaffNotificationEventKind =
@@ -10,7 +10,9 @@ export type StaffNotificationEventKind =
   | "topicsOpened"
   | "appointmentCreated"
   | "appointmentMoved"
-  | "appointmentCancelled";
+  | "appointmentCancelled"
+  | "vacationRequestChanged"
+  | "vacationChanged";
 
 export type StaffNotification = {
   id: string;
@@ -37,6 +39,8 @@ type Props = {
   pendingReadIds: ReadonlySet<string>;
   onRefresh: () => void;
   onMarkRead: (id: string) => void;
+  onMarkAllRead: () => void;
+  onOpenVacation?: (item: StaffNotification) => void;
 };
 
 function title(item: StaffNotification): string {
@@ -55,6 +59,10 @@ function title(item: StaffNotification): string {
       return "Занятие перенесено";
     case "appointmentCancelled":
       return "Занятие отменено";
+    case "vacationRequestChanged":
+      return "Заявка на отпуск обновлена";
+    case "vacationChanged":
+      return "Отпуск обновлён";
   }
 }
 
@@ -97,6 +105,8 @@ export function StaffNotificationInbox({
   pendingReadIds,
   onRefresh,
   onMarkRead,
+  onMarkAllRead,
+  onOpenVacation,
 }: Props) {
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.readAt && !pendingReadIds.has(item.id)).length,
@@ -139,6 +149,17 @@ export function StaffNotificationInbox({
             <div className={styles.summary} aria-live="polite">
               {unreadCount === 0 ? "Все уведомления прочитаны" : `Непрочитанных: ${unreadCount}`}
               {loading ? <LoadingIndicator size="small" /> : null}
+              <PaperTooltip title="Прочитать все">
+                <PaperButton
+                  className={styles.readAll}
+                  size="small"
+                  aria-label="Прочитать все уведомления"
+                  icon={<Icon name="checks" />}
+                  disabled={unreadCount === 0 || markingId !== null || (offline && !canQueueReads)}
+                  loading={markingId === "all"}
+                  onClick={onMarkAllRead}
+                />
+              </PaperTooltip>
             </div>
             <ol className={styles.list}>
               {notifications.map((item) => {
@@ -163,18 +184,34 @@ export function StaffNotificationInbox({
                     {details ? <div className={styles.details}>{details}</div> : null}
                     <div className={styles.itemFooter}>
                       <time dateTime={item.createdAt}>{createdAt ?? "Дата не указана"}</time>
-                      {unread || pendingRead ? (
+                      {(item.eventKind === "vacationChanged" ||
+                        item.eventKind === "vacationRequestChanged") &&
+                      onOpenVacation ? (
                         <PaperButton
                           size="small"
-                          disabled={
-                            pendingRead || markingId === item.id || (offline && !canQueueReads)
-                          }
-                          loading={markingId === item.id || pendingRead}
-                          onClick={() => onMarkRead(item.id)}
-                          aria-label={`Отметить прочитанным: ${itemTitle}`}
+                          onClick={() => {
+                            if (unread) onMarkRead(item.id);
+                            onOpenVacation(item);
+                          }}
                         >
-                          {pendingRead ? "Синхронизация" : "Прочитано"}
+                          {item.eventKind === "vacationChanged"
+                            ? "Открыть отпуск"
+                            : "Открыть заявку"}
                         </PaperButton>
+                      ) : null}
+                      {unread || pendingRead ? (
+                        <PaperTooltip title={pendingRead ? "Ожидает синхронизации" : "Прочитать"}>
+                          <PaperButton
+                            size="small"
+                            icon={<Icon name="check" />}
+                            disabled={
+                              pendingRead || markingId !== null || (offline && !canQueueReads)
+                            }
+                            loading={markingId === item.id || pendingRead}
+                            onClick={() => onMarkRead(item.id)}
+                            aria-label={`Отметить прочитанным: ${itemTitle}`}
+                          />
+                        </PaperTooltip>
                       ) : null}
                     </div>
                   </li>

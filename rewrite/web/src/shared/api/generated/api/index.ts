@@ -16,6 +16,10 @@ import { PaymentsRequestBuilderNavigationMetadata, PaymentsRequestBuilderRequest
 // @ts-ignore
 import { ReleasesRequestBuilderNavigationMetadata, ReleasesRequestBuilderRequestsMetadata, type ReleasesRequestBuilder } from './releases/index.js';
 // @ts-ignore
+import { type VacationRequestsRequestBuilder, VacationRequestsRequestBuilderNavigationMetadata, VacationRequestsRequestBuilderRequestsMetadata } from './vacationRequests/index.js';
+// @ts-ignore
+import { type VacationsRequestBuilder, VacationsRequestBuilderNavigationMetadata, VacationsRequestBuilderRequestsMetadata } from './vacations/index.js';
+// @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
 
 /**
@@ -50,6 +54,14 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      * The releases property
      */
     get releases(): ReleasesRequestBuilder;
+    /**
+     * The vacationRequests property
+     */
+    get vacationRequests(): VacationRequestsRequestBuilder;
+    /**
+     * The vacations property
+     */
+    get vacations(): VacationsRequestBuilder;
 }
 /**
  * Uri template for the request builder.
@@ -83,6 +95,14 @@ export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiReques
     releases: {
         requestsMetadata: ReleasesRequestBuilderRequestsMetadata,
         navigationMetadata: ReleasesRequestBuilderNavigationMetadata,
+    },
+    vacationRequests: {
+        requestsMetadata: VacationRequestsRequestBuilderRequestsMetadata,
+        navigationMetadata: VacationRequestsRequestBuilderNavigationMetadata,
+    },
+    vacations: {
+        requestsMetadata: VacationsRequestBuilderRequestsMetadata,
+        navigationMetadata: VacationsRequestBuilderNavigationMetadata,
     },
 };
 /* tslint:enable */

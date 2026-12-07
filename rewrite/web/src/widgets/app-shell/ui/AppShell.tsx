@@ -95,6 +95,18 @@ function ShellContent({
           </NavLink>
         </PaperTooltip>
       )}
+      {(staff?.role === "superuser" ||
+        staff?.permissions.some(
+          (grant) =>
+            grant.allowed &&
+            (grant.permission === "ownAbsenceRequests" || grant.permission === "clientAbsences"),
+        )) && (
+        <PaperTooltip title={collapsed && "Отпуска"} side="right">
+          <NavLink to="/vacations" aria-label="Отпуска" onClick={() => setMenuOpen(false)}>
+            <Icon name="calendar" /> <span className={styles.navigationLabel}>Отпуска</span>
+          </NavLink>
+        </PaperTooltip>
+      )}
       {staff?.role === "superuser" && (
         <Collapsible.Root open={cataloguesOpen} onOpenChange={setCataloguesOpen}>
           <PaperTooltip
@@ -364,6 +376,15 @@ function ShellContent({
           markingId={notifications.markingId}
           onRefresh={notifications.refresh}
           onMarkRead={(id) => void notifications.markRead(id)}
+          onMarkAllRead={() => void notifications.markAllRead()}
+          onOpenVacation={(item) => {
+            setNotificationsOpen(false);
+            const query =
+              item.eventKind === "vacationChanged"
+                ? `vacation=${encodeURIComponent(item.subjectId)}`
+                : `request=${encodeURIComponent(item.subjectId)}`;
+            navigate(`/vacations?${query}`);
+          }}
         />
 
         <main id="main-content" className={styles.workspaceContent}>

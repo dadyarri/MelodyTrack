@@ -14,6 +14,7 @@ interface TourStep {
   page?:
     | "clients"
     | "payments"
+    | "vacations"
     | "client-sources"
     | "contact-kinds"
     | "expense-categories"
@@ -223,6 +224,36 @@ const paymentSteps: TourStep[] = [
     text: "Откройте текстовую инструкцию или запросите историю повторно.",
     selector: '[data-guide-target="payments-page"] button[aria-label="Обновить"]',
     page: "payments",
+  },
+];
+
+const vacationSteps: TourStep[] = [
+  {
+    title: "Создание отпуска или заявки",
+    text: "Создание находится на выбранной вкладке. Форма открывается справа; укажите точный период и обязательный комментарий, затем проверьте предпросмотр.",
+    selector: '[data-guide-target="vacations-create"]',
+    page: "vacations",
+  },
+  {
+    title: "Список отпусков",
+    text: "Заявки, отпуска сотрудников и отпуска клиентов находятся на отдельных вкладках. Нажмите строку, чтобы открыть сведения и комментарий в боковой панели.",
+    selector: '[data-guide-target="vacations-list"]',
+    page: "vacations",
+  },
+  {
+    title: "Помощь по отпускам",
+    text: "Инструкция описывает создание, согласование и влияние отпуска на расписание.",
+    selector: '[data-guide-target="vacations-help"]',
+    page: "vacations",
+  },
+];
+
+const vacationRequestSteps: TourStep[] = [
+  {
+    title: "Заявки на отпуск",
+    text: "Пока заявка ожидает решения, сотрудник может исправить или отозвать её. Отклонённую заявку нужно создать заново.",
+    selector: '[data-guide-target="vacation-requests"]',
+    page: "vacations",
   },
 ];
 
@@ -550,6 +581,7 @@ interface TrainingContextValue {
   openGuide: () => void;
   openClientGuide: () => void;
   openPaymentGuide: () => void;
+  openVacationGuide: () => void;
   openCatalogueGuide: (
     page:
       | "client-sources"
@@ -575,12 +607,16 @@ export function EmployeeTrainingProvider({
   canUseClientDirectory = false,
   canUsePayments = false,
   canManageCatalogues = false,
+  canUseVacations = false,
+  canUseVacationRequests = false,
   children,
 }: {
   staffId: string;
   canUseClientDirectory?: boolean;
   canUsePayments?: boolean;
   canManageCatalogues?: boolean;
+  canUseVacations?: boolean;
+  canUseVacationRequests?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -590,6 +626,8 @@ export function EmployeeTrainingProvider({
       canUseClientDirectory={canUseClientDirectory}
       canUsePayments={canUsePayments}
       canManageCatalogues={canManageCatalogues}
+      canUseVacations={canUseVacations}
+      canUseVacationRequests={canUseVacationRequests}
     >
       {children}
     </AccountTraining>
@@ -601,12 +639,16 @@ function AccountTraining({
   canUseClientDirectory,
   canUsePayments,
   canManageCatalogues,
+  canUseVacations,
+  canUseVacationRequests,
   children,
 }: {
   staffId: string;
   canUseClientDirectory: boolean;
   canUsePayments: boolean;
   canManageCatalogues: boolean;
+  canUseVacations: boolean;
+  canUseVacationRequests: boolean;
   children: ReactNode;
 }) {
   const [progress, setProgress] = useState<TrainingProgress | null>(null);
@@ -618,7 +660,9 @@ function AccountTraining({
   const [resolvedPaymentSteps, setResolvedPaymentSteps] = useState<TourStep[] | null>(null);
   const [resolvedCatalogueSteps, setResolvedCatalogueSteps] = useState<TourStep[] | null>(null);
   const [articleOpen, setArticleOpen] = useState(false);
-  const [articlePage, setArticlePage] = useState<"clients" | "payments" | "catalogues">("clients");
+  const [articlePage, setArticlePage] = useState<
+    "clients" | "payments" | "vacations" | "catalogues"
+  >("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
     "client-sources" | "contact-kinds" | "expense-categories" | "rooms" | "services" | "users"
   >("client-sources");
@@ -640,6 +684,8 @@ function AccountTraining({
     ...shellSteps,
     ...(canUseClientDirectory ? (resolvedClientSteps ?? clientSteps) : []),
     ...(canUsePayments ? (resolvedPaymentSteps ?? paymentSteps) : []),
+    ...(canUseVacations ? vacationSteps : []),
+    ...(canUseVacationRequests ? vacationRequestSteps : []),
     ...(canManageCatalogues ? (resolvedCatalogueSteps ?? allCatalogueSteps) : []),
     ...settingsSteps,
   ];
@@ -727,9 +773,11 @@ function AccountTraining({
         ? "/clients"
         : step.page === "payments"
           ? "/payments"
-          : step.page === "settings"
-            ? "/settings"
-            : `/catalogues/${step.page}`;
+          : step.page === "vacations"
+            ? "/vacations"
+            : step.page === "settings"
+              ? "/settings"
+              : `/catalogues/${step.page}`;
     if (location.pathname !== path) navigate(path);
   }, [visibleGuide, step, location.pathname, navigate]);
 
@@ -968,6 +1016,10 @@ function AccountTraining({
       setArticlePage("payments");
       setArticleOpen(true);
     },
+    openVacationGuide: () => {
+      setArticlePage("vacations");
+      setArticleOpen(true);
+    },
     openCatalogueGuide: (page) => {
       setArticlePage("catalogues");
       setCatalogueArticlePage(page);
@@ -1057,13 +1109,63 @@ function AccountTraining({
             ? "Список клиентов · инструкция"
             : articlePage === "payments"
               ? "Платежи · инструкция"
-              : `${catalogueTitles[catalogueArticlePage]} · инструкция`
+              : articlePage === "vacations"
+                ? "Отпуска · инструкция"
+                : `${catalogueTitles[catalogueArticlePage]} · инструкция`
         }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
         footer={<PaperButton onClick={() => setArticleOpen(false)}>Закрыть</PaperButton>}
       >
-        {articlePage === "payments" ? (
+        {articlePage === "vacations" ? (
+          <div className={styles.article}>
+            <section>
+              <h3>Вкладки и сведения</h3>
+              <p>
+                Заявки, отпуска сотрудников и отпуска клиентов разделены по вкладкам. Поиск,
+                сортировка и страницы работают на сервере. Нажмите строку для просмотра комментария
+                и действий в боковой панели. Отпуска клиентов отображаются сразу. Найти человека
+                можно по ФИО, а отпуска отфильтровать по статусу «Предстоит», «Идет» или «Завершен»,
+                вычисленному по датам. Создание и редактирование также открываются справа.
+              </p>
+            </section>
+            <section>
+              <h3>Период и комментарий</h3>
+              <p>
+                Указывайте точные дату и время начала и окончания по московскому времени
+                (Europe/Moscow). Для заявки сотрудника и отпуска клиента обязателен комментарий.
+                Перед отправкой проверьте даты и текст.
+              </p>
+            </section>
+            <section>
+              <h3>Заявки сотрудника</h3>
+              <p>
+                Пока заявка ожидает решения, её можно исправить или отозвать. Суперпользователь
+                принимает или отклоняет заявку и сохраняет историю решения; при согласовании он
+                может скорректировать даты и добавить комментарий. Отклонённую заявку нельзя
+                отправить повторно — создайте новую.
+              </p>
+            </section>
+            <section>
+              <h3>Отпуска клиента</h3>
+              <p>
+                Сотрудник с соответствующим правом создаёт отпуск клиента с обязательным
+                комментарием. Суперпользователь может создать, изменить или удалить отпуск напрямую.
+                Если согласованная заявка меняет существующий отпуск, запись сохраняет свой
+                идентификатор.
+              </p>
+            </section>
+            <section>
+              <h3>Расписание и согласование</h3>
+              <p>
+                Перед согласованием система должна проверить занятия, попадающие в период отпуска.
+                Если расписание ещё недоступно для предпросмотра, согласование остаётся выключенным.
+                Найденные занятия нужно отменить, перенести или изменить преподавателя до решения.
+                После этого занятия автоматически не восстанавливаются.
+              </p>
+            </section>
+          </div>
+        ) : articlePage === "payments" ? (
           <div className={styles.article}>
             <section>
               <h3>Внести платёж</h3>

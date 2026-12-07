@@ -29,6 +29,9 @@ const UsersPage = lazy(() =>
 const PaymentsPage = lazy(() =>
   import("@/pages/payments").then((module) => ({ default: module.PaymentsPage })),
 );
+const VacationsPage = lazy(() =>
+  import("@/pages/vacations").then((module) => ({ default: module.VacationsPage })),
+);
 const SettingsPage = lazy(() =>
   import("@/pages/settings").then((module) => ({ default: module.SettingsPage })),
 );
@@ -78,6 +81,21 @@ export default function AuthenticatedApplication(props: {
               (grant) => grant.permission === "cataloguesManage" && grant.allowed,
             ) === true
           }
+          canUseVacations={
+            staff?.role === "superuser" ||
+            staff?.permissions.some(
+              (grant) =>
+                grant.allowed &&
+                (grant.permission === "ownAbsenceRequests" ||
+                  grant.permission === "clientAbsences"),
+            ) === true
+          }
+          canUseVacationRequests={
+            staff?.role === "superuser" ||
+            staff?.permissions.some(
+              (grant) => grant.permission === "ownAbsenceRequests" && grant.allowed,
+            ) === true
+          }
         >
           <Suspense
             fallback={
@@ -99,6 +117,7 @@ export default function AuthenticatedApplication(props: {
                 <Route path="/workspace" element={<WorkspacePage />} />
                 <Route path="/clients" element={<ClientsPage />} />
                 <Route path="/payments" element={<PaymentsPage />} />
+                <Route path="/vacations" element={<VacationsPage />} />
                 <Route
                   path="/settings"
                   element={

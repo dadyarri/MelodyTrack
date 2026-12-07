@@ -1,0 +1,205 @@
+.page {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 24px;
+}
+.headerActionSlot {
+  display: flex;
+  min-height: var(--control-height, 44px);
+  justify-content: flex-end;
+  align-items: center;
+}
+.section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.section h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+.tabs {
+  min-width: 0;
+}
+.tabList {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-line);
+}
+.tab {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tab[data-active] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -3px;
+}
+.tabPanel {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding-top: 20px;
+}
+.tabPanel[hidden] {
+  display: none;
+}
+.muted {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.details {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.details p,
+.details h3 {
+  margin: 0;
+}
+.detailField {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.detailField > span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.detailField > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.details section {
+  display: grid;
+  gap: 5px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+.details h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.notice {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-elevated);
+}
+.error {
+  color: var(--color-error);
+}
+.form {
+  display: grid;
+  gap: 18px;
+}
+.fields {
+  display: grid;
+  gap: 18px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.field > span {
+  color: var(--color-muted);
+}
+.comment {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 100px;
+  resize: vertical;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+}
+.comment:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.preview {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 18px;
+}
+.preview h3,
+.preview p {
+  margin: 0;
+}
+.preview ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.history {
+  display: grid;
+  gap: 18px;
+  padding-left: 22px;
+}
+.history p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.target {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-elevated);
+}
+.target p {
+  margin: 0;
+}
+.details section p {
+  white-space: pre-wrap;
+}
+.detailField > div > p {
+  white-space: pre-wrap;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 767px) {
+  .dates {
+    grid-template-columns: 1fr;
+  }
+}

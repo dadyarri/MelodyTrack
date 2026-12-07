@@ -65,6 +65,10 @@
   list-style: none;
 }
 
+.readAll {
+  margin-left: auto;
+}
+
 .item {
   display: grid;
   gap: 10px;

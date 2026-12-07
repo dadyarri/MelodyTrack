@@ -47,6 +47,7 @@ export function useStaffNotifications() {
   const pumpRequested = useRef(false);
   const loadRef = useRef<() => void>(() => {});
   const pumpRef = useRef<() => void>(() => {});
+  const readTask = useRef<Promise<void>>(Promise.resolve());
 
   const refresh = useCallback(
     async (quiet = false) => {
@@ -242,45 +243,74 @@ export function useStaffNotifications() {
     };
   }, []);
 
-  const markRead = useCallback(
-    async (id: string) => {
-      if (!owner || markingId) return;
+  const markReads = useCallback(
+    (ids: readonly string[]) => {
+      if (!owner || ids.length === 0) return Promise.resolve();
       const account = accountGeneration.current;
-      setMarkingId(id);
-      setError(null);
-      let markRequestController: AbortController | null = null;
-      try {
-        if (canQueueReads && storageGet && storagePut) {
-          const ids = await enqueueNotificationRead(
-            { get: storageGet, put: storagePut },
-            owner,
-            id,
-          );
-          if (account !== accountGeneration.current) return;
-          setPendingReadIds(new Set(ids));
-          if (status === "authenticated") void pumpRef.current();
-        } else if (status === "authenticated" && typeof session.mutate === "function") {
-          const controller = new AbortController();
-          markRequestController = controller;
-          markController.current?.abort();
-          markController.current = controller;
-          await session.mutate(
-            (api, signal) => markStaffNotificationRead(api, id, signal),
-            AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-          );
-          if (account === accountGeneration.current) void refresh(true);
-        } else {
-          if (account === accountGeneration.current)
-            setError("Локальное защищённое хранилище недоступно. Повторите попытку после входа.");
+      const task = readTask.current.then(async () => {
+        if (account !== accountGeneration.current) return;
+        setMarkingId(ids.length > 1 ? "all" : (ids[0] ?? null));
+        setError(null);
+        let markRequestController: AbortController | null = null;
+        try {
+          if (canQueueReads && storageGet && storagePut) {
+            for (const id of ids) {
+              if (account !== accountGeneration.current) return;
+              const queued = await enqueueNotificationRead(
+                { get: storageGet, put: storagePut },
+                owner,
+                id,
+              );
+              if (account !== accountGeneration.current) return;
+              setPendingReadIds(new Set(queued));
+            }
+            if (status === "authenticated") void pumpRef.current();
+          } else if (status === "authenticated" && typeof session.mutate === "function") {
+            const controller = new AbortController();
+            markRequestController = controller;
+            markController.current?.abort();
+            markController.current = controller;
+            for (const id of ids) {
+              if (account !== accountGeneration.current || controller.signal.aborted) return;
+              await session.mutate(
+                (api, signal) => markStaffNotificationRead(api, id, signal),
+                AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+              );
+              if (account !== accountGeneration.current || controller.signal.aborted) return;
+              setNotifications((items) =>
+                items.map((item) =>
+                  item.id === id && !item.readAt
+                    ? { ...item, readAt: new Date().toISOString() }
+                    : item,
+                ),
+              );
+            }
+            if (account === accountGeneration.current) void refresh(true);
+          } else {
+            if (account === accountGeneration.current)
+              setError("Локальное защищённое хранилище недоступно. Повторите попытку после входа.");
+          }
+        } catch (cause) {
+          if (account === accountGeneration.current && !isAbortError(cause)) setError(message);
+        } finally {
+          if (account === accountGeneration.current) setMarkingId(null);
+          if (markController.current === markRequestController) markController.current = null;
         }
-      } catch (cause) {
-        if (account === accountGeneration.current && !isAbortError(cause)) setError(message);
-      } finally {
-        if (account === accountGeneration.current) setMarkingId(null);
-        if (markController.current === markRequestController) markController.current = null;
-      }
+      });
+      readTask.current = task.catch(() => {});
+      return task;
     },
-    [owner, markingId, canQueueReads, storageGet, storagePut, status, session.mutate, refresh],
+    [owner, canQueueReads, storageGet, storagePut, status, session.mutate, refresh],
+  );
+  const markRead = useCallback((id: string) => markReads([id]), [markReads]);
+  const markAllRead = useCallback(
+    () =>
+      markReads(
+        notifications
+          .filter((item) => !item.readAt && !pendingReadIds.has(item.id))
+          .map((item) => item.id),
+      ),
+    [markReads, notifications, pendingReadIds],
   );
 
   return {
@@ -296,5 +326,6 @@ export function useStaffNotifications() {
     canQueueReads,
     refresh: () => void refresh(),
     markRead,
+    markAllRead,
   };
 }
