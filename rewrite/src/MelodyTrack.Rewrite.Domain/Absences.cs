@@ -59,6 +59,8 @@ public sealed record VacationRequest
 
     public VacationId? Target { get; internal init; }
 
+    public bool DeletesTarget { get; internal init; }
+
     public string? Comment { get; internal init; }
 
     public string? ResponseComment { get; internal init; }

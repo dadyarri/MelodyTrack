@@ -21,9 +21,10 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
             requiredDataScope: PermissionDataScope.Available);
 
     internal static async Task<UnitResult<ErrorList>> AuthorizeWriteAsync(DatabaseTransaction transaction,
-        StaffId staffId, StaffPermission permission, IReadOnlyList<DateTimeOffset> recordDates, CancellationToken cancellationToken,
+        StaffId staffId, StaffPermission permission, IReadOnlyList<DateTimeOffset> recordDates,
+        CancellationToken cancellationToken,
         string? correctionComment = null, PermissionDataScope? requiredDataScope = null,
-        PermissionTimeScope? requiredTimeScope = null, bool requireCorrectionComment = true)
+        PermissionTimeScope? requiredTimeScope = null, bool requireCorrectionComment = true, StaffId? subjectOwner = null)
     {
         var identity = await transaction.Query("""
             SELECT role::text AS "Role", is_blocked AS "Blocked", is_archived AS "Archived", clock_timestamp() AS "CurrentAt"
@@ -70,7 +71,7 @@ public sealed class StaffPolicyStore(Database database) : IStaffPolicyStore
             && permission is StaffPermission.PaymentCorrect or StaffPermission.BalanceTransfer
             && string.IsNullOrWhiteSpace(correctionComment))
             return UnitResult.Failure(ErrorList.Single(new CatalogueError.Required("comment"), "comment"));
-        return recordDates.Count > 0 && recordDates.All(date => actor.HasPermission(permission, recordAt: date, now: now)
+        return recordDates.Count > 0 && recordDates.All(date => actor.HasPermission(permission, subjectOwner: subjectOwner, recordAt: date, now: now)
             && (requiredDataScope is null || actor.Permissions is { } permissions && permissions.For(permission).DataScope == requiredDataScope)
             && (requiredTimeScope is null || actor.Permissions is { } timePermissions && timePermissions.For(permission).TimeScope == requiredTimeScope)
             && (!recordDateRestricted || role != StaffRole.Administrator || SchoolTime.Date(date) == SchoolTime.Date(now)))

@@ -45,7 +45,8 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         IClientDirectoryStore? directory = null, IClientCardsStore? cards = null,
         IStaffDirectoryStore? staffDirectory = null, IServicesCatalogueStore? services = null,
         IPaymentCreationStore? payments = null, IClientPaymentsReadStore? paymentReader = null,
-        IFinanceReadStore? financeReader = null, IStaffNotificationsStore? notifications = null)
+        IFinanceReadStore? financeReader = null, IStaffNotificationsStore? notifications = null,
+        IVacationsStore? vacations = null, IVacationSubjectsStore? vacationSubjects = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -94,6 +95,15 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
             builder.Services.AddSingleton<IStaffNotificationsStore>(notifications);
             builder.Services.AddSingleton<StaffNotificationsService>();
         }
+        if (vacations is not null || vacationSubjects is not null)
+        {
+            builder.Services.AddSingleton<IVacationsStore>(vacations ?? new UnavailableVacationsStore());
+            builder.Services.AddSingleton<VacationsService>();
+            builder.Services.AddSingleton<IVacationSubjectsStore>(vacationSubjects ?? new UnavailableVacationSubjectsStore());
+            builder.Services.AddSingleton<VacationSubjectsService>();
+            builder.Services.AddSingleton<IVacationDirectoryStore>(new UnavailableVacationDirectoryStore());
+            builder.Services.AddSingleton<VacationDirectoryService>();
+        }
         if (payments is null && paymentReader is not null)
         {
             builder.Services.AddSingleton<IPaymentCreationStore, UnavailablePaymentCreationStore>();
@@ -137,6 +147,7 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
         if (payments is not null || paymentReader is not null) app.MapPaymentsEndpoints();
         if (financeReader is not null) app.MapFinanceReadEndpoints();
         if (notifications is not null) app.MapNotificationEndpoints();
+        if (vacations is not null || vacationSubjects is not null) app.MapVacationEndpoints();
         if (services is not null) app.MapServiceCatalogueEndpoints();
         app.MapStaffSessionEndpoints();
         app.MapStaffPoliciesEndpoints();
@@ -437,5 +448,47 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(Result.Failure<PaymentOptions, ErrorList>(ErrorList.Single(new ModelError.InvalidState())));
         }
+    }
+
+    private sealed class UnavailableVacationsStore : IVacationsStore
+    {
+        private static ErrorList Forbidden => ErrorList.Single(new ModelError.Forbidden());
+
+        public Task<Result<IReadOnlyList<VacationEntry>, ErrorList>> ReadVacationsAsync(StaffId actorId, Guid? clientId,
+            CancellationToken cancellationToken) => Task.FromResult(Result.Failure<IReadOnlyList<VacationEntry>, ErrorList>(Forbidden));
+
+        public Task<Result<IReadOnlyList<VacationRequestEntry>, ErrorList>> ReadRequestsAsync(StaffId actorId,
+            CancellationToken cancellationToken) => Task.FromResult(Result.Failure<IReadOnlyList<VacationRequestEntry>, ErrorList>(Forbidden));
+
+        public Task<Result<IReadOnlyList<VacationHistoryEntry>, ErrorList>> ReadVacationHistoryAsync(StaffId actorId,
+            VacationId vacationId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<VacationHistoryEntry>, ErrorList>(Forbidden));
+
+        public Task<Result<IReadOnlyList<VacationHistoryEntry>, ErrorList>> ReadRequestHistoryAsync(StaffId actorId,
+            VacationRequestId requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<IReadOnlyList<VacationHistoryEntry>, ErrorList>(Forbidden));
+
+        public Task<UnitResult<ErrorList>> ExecuteAsync(VacationCommand command, CancellationToken cancellationToken) =>
+            Task.FromResult(UnitResult.Failure<ErrorList>(Forbidden));
+    }
+
+    private sealed class UnavailableVacationDirectoryStore : IVacationDirectoryStore
+    {
+        public Task<Result<VacationDirectoryPage<VacationDirectoryEntry>, ErrorList>> ReadVacationPageAsync(
+            StaffId actorId, VacationDirectoryQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<VacationDirectoryPage<VacationDirectoryEntry>, ErrorList>(
+                ErrorList.Single(new ModelError.Forbidden())));
+
+        public Task<Result<VacationDirectoryPage<VacationRequestDirectoryEntry>, ErrorList>> ReadRequestPageAsync(
+            StaffId actorId, VacationDirectoryQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<VacationDirectoryPage<VacationRequestDirectoryEntry>, ErrorList>(
+                ErrorList.Single(new ModelError.Forbidden())));
+    }
+
+    private sealed class UnavailableVacationSubjectsStore : IVacationSubjectsStore
+    {
+        public Task<Result<VacationSubjectPage, ErrorList>> ReadAsync(StaffId actorId,
+            VacationSubjectQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<VacationSubjectPage, ErrorList>(ErrorList.Single(new ModelError.Forbidden())));
     }
 }

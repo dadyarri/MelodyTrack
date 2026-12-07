@@ -26,4 +26,28 @@ public sealed class NotificationTests
 
         Assert.False(new DevicePushPreference(recipient, true).CanDeliver(notification, false));
     }
+
+    [Fact]
+    public void Create_VacationRequestChanged_RequiresStaffRecipientAndValidCommand()
+    {
+        var recipient = new Actor.Staff(TestData.StaffId, StaffRole.Teacher);
+        var notification = Ok(NotificationRules.Create(new(Guid(100)), recipient,
+            new NotificationEvent.VacationRequestChanged(new(Guid(101)), Guid(102)), Utc(1, 0)));
+
+        Assert.Equal(new NotificationEvent.VacationRequestChanged(new(Guid(101)), Guid(102)), notification.Event);
+        AssertError(new ModelError.WrongOwner(), NotificationRules.Create(new(Guid(100)),
+            new Actor.Client(TestData.ClientId), notification.Event, Utc(1, 0)));
+        AssertError(new IdentifierError.Empty(), NotificationRules.Create(new(Guid(100)), recipient,
+            new NotificationEvent.VacationRequestChanged(new(Guid(101)), System.Guid.Empty), Utc(1, 0)));
+    }
+
+    [Fact]
+    public void Create_VacationChanged_UsesStaffRecipient()
+    {
+        var recipient = new Actor.Staff(TestData.StaffId, StaffRole.Superuser);
+        var notification = Ok(NotificationRules.Create(new(Guid(100)), recipient,
+            new NotificationEvent.VacationChanged(new(Guid(101)), Guid(102)), Utc(1, 0)));
+
+        Assert.Equal(new NotificationEvent.VacationChanged(new(Guid(101)), Guid(102)), notification.Event);
+    }
 }

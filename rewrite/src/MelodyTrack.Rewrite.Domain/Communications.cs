@@ -11,6 +11,8 @@ public closed record NotificationEvent
     public sealed record AppointmentCreated(AppointmentId AppointmentId) : NotificationEvent;
     public sealed record AppointmentMoved(AppointmentId AppointmentId, DateTimeOffset PreviousStart, DateTimeOffset CurrentStart) : NotificationEvent;
     public sealed record AppointmentCancelled(AppointmentId AppointmentId) : NotificationEvent;
+    public sealed record VacationRequestChanged(VacationRequestId RequestId, Guid CommandId) : NotificationEvent;
+    public sealed record VacationChanged(VacationId VacationId, Guid CommandId) : NotificationEvent;
 
     internal UnitResult<ErrorList> Validate() => this switch
     {
@@ -21,7 +23,11 @@ public closed record NotificationEvent
             Validation.Collect(topics.TopicIds.Select(topicId => Validation.Identifier(topicId.Value, "topicId")).ToArray())),
         AppointmentCreated created => Validation.Identifier(created.AppointmentId.Value, "appointmentId"),
         AppointmentMoved moved => Validation.Identifier(moved.AppointmentId.Value, "appointmentId"),
-        AppointmentCancelled cancelled => Validation.Identifier(cancelled.AppointmentId.Value, "appointmentId")
+        AppointmentCancelled cancelled => Validation.Identifier(cancelled.AppointmentId.Value, "appointmentId"),
+        VacationRequestChanged request => Validation.Collect(Validation.Identifier(request.RequestId.Value, "requestId"),
+            Validation.Identifier(request.CommandId, "commandId")),
+        VacationChanged vacation => Validation.Collect(Validation.Identifier(vacation.VacationId.Value, "vacationId"),
+            Validation.Identifier(vacation.CommandId, "commandId"))
     };
 }
 

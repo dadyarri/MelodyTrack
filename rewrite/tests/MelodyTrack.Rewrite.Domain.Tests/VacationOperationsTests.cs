@@ -69,14 +69,13 @@ public sealed class VacationOperationsTests
     }
 
     [Fact]
-    public void ChangePeriod_PastStaffVacation_AllowsEmployeeCorrectionWithoutApprovingNewRequest()
+    public void ChangePeriod_PastOtherStaffVacation_RejectsEmployeeCorrection()
     {
         var vacation = MakeVacation(200, new VacationSubject.Staff(new(Guid(201))), Utc(5, 15), Utc(6, 15));
 
-        var changed = Ok(vacation.ChangePeriod(Utc(7, 15), Period(Utc(5, 15), Utc(6, 14)), [], StaffActor));
-
-        Assert.Equal(Utc(6, 14), changed.Period.EndsAt);
-        Assert.Equal(vacation.Id, changed.Id);
+        AssertError(new ModelError.Forbidden(),
+            vacation.ChangePeriod(Utc(7, 15), Period(Utc(5, 15), Utc(6, 14)), [], StaffActor));
+        Assert.Equal(Utc(6, 15), vacation.Period.EndsAt);
     }
 
     [Fact]
@@ -87,6 +86,51 @@ public sealed class VacationOperationsTests
         AssertError(new ModelError.DecisionRequired(), vacation.ChangePeriod(Utc(7, 15),
             Period(Utc(5, 15), Utc(8, 15)), [], StaffActor));
         Assert.Equal(Utc(6, 15), vacation.Period.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void ChangePeriod_OwnVacation_RequiresDecisionAtEveryStage(int day)
+    {
+        var vacation = MakeVacation(200, new VacationSubject.Staff(TestData.StaffId), Utc(5, 15), Utc(6, 15));
+
+        AssertError(new ModelError.DecisionRequired(), vacation.ChangePeriod(Utc(day, 15),
+            Period(Utc(5, 15), Utc(6, 14)), [], StaffActor));
+        Assert.False(vacation.IsDeleted);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void Remove_OwnVacation_RequiresDecisionBeforeAndAfterVacation(int day)
+    {
+        var vacation = MakeVacation(200, new VacationSubject.Staff(TestData.StaffId), Utc(5, 15), Utc(6, 15));
+
+        AssertError(new ModelError.DecisionRequired(), vacation.Remove(Utc(day, 15), StaffActor));
+        Assert.False(vacation.IsDeleted);
+    }
+
+    [Fact]
+    public void ChangePeriod_SuperuserOwnVacation_ChangesDirectly()
+    {
+        var vacation = MakeVacation(200, new VacationSubject.Staff(((Actor.Staff)SuperActor).Id), Utc(5, 15), Utc(6, 15));
+        var period = Period(Utc(5, 15).AddMinutes(15), Utc(7, 14));
+
+        var changed = Ok(vacation.ChangePeriod(Utc(4, 15), period, [], SuperActor));
+
+        Assert.Equal(period, changed.Period);
+        Assert.Equal(vacation.Id, changed.Id);
+    }
+
+    [Fact]
+    public void Remove_OtherStaffPastVacation_RejectsEmployee()
+    {
+        var vacation = MakeVacation(200, new VacationSubject.Staff(new(Guid(201))), Utc(5, 15), Utc(6, 15));
+
+        AssertError(new ModelError.Forbidden(), vacation.Remove(Utc(7, 15), StaffActor));
+        Assert.False(vacation.IsDeleted);
     }
 
     [Fact]

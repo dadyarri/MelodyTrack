@@ -30,6 +30,27 @@ public static class VacationRules
 
 public static class VacationRequestRules
 {
+    /// <summary>Restores a persisted request after validating its complete lifecycle state.</summary>
+    public static Result<VacationRequest, ErrorList> Restore(VacationRequestId id, VacationSubject subject,
+        TimeInterval period, VacationId? target, bool deletesTarget, string? comment, string? responseComment,
+        VacationRequestStatus status)
+    {
+        if (subject is not VacationSubject.Staff || status is null
+            || deletesTarget && target is null
+            || target is { } targetId && targetId.Value == Guid.Empty
+            || status is VacationRequestStatus.Approved { VacationId.Value: var resultId } && resultId == Guid.Empty)
+            return ErrorList.Single(new ModelError.InvalidState(), "request");
+        var request = Create(id, subject, period, comment);
+        if (request.IsFailure) return request.Error;
+        return request.Value with
+        {
+            Target = target,
+            DeletesTarget = deletesTarget,
+            ResponseComment = Validation.OptionalText(responseComment),
+            Status = status
+        };
+    }
+
     public static Result<VacationRequest, ErrorList> Create(VacationRequestId id, VacationSubject subject, TimeInterval period, string? comment)
     {
         if (subject is not VacationSubject.Staff) return ErrorList.Single(new ModelError.Forbidden());
@@ -42,9 +63,19 @@ public static class VacationRequestRules
     public static Result<VacationRequest, ErrorList> CreateChange(VacationRequestId id, Vacation vacation, TimeInterval period, string? comment)
     {
         if (vacation.IsDeleted) return ErrorList.Single(new VacationError.VacationDeleted());
+        if (vacation.Subject is not VacationSubject.Staff) return ErrorList.Single(new ModelError.Forbidden());
         var request = Create(id, vacation.Subject, period, comment);
         if (request.IsFailure) return request.Error;
         return request.Value with { Target = vacation.Id };
+    }
+
+    public static Result<VacationRequest, ErrorList> CreateDeletion(VacationRequestId id, Vacation vacation, string? comment)
+    {
+        if (vacation.IsDeleted) return ErrorList.Single(new VacationError.VacationDeleted());
+        if (vacation.Subject is not VacationSubject.Staff) return ErrorList.Single(new ModelError.Forbidden());
+        var request = Create(id, vacation.Subject, vacation.Period, comment);
+        if (request.IsFailure) return request.Error;
+        return request.Value with { Target = vacation.Id, DeletesTarget = true };
     }
 
     public static Result<VacationRequest, ErrorList> Edit(this VacationRequest model, TimeInterval period, string? comment)
@@ -68,11 +99,15 @@ public static class VacationRequestRules
     }
 
     public static Result<VacationApproval, ErrorList> Approve(this VacationRequest model, VacationId vacationId, string? comment, IEnumerable<Appointment> appointments)
+        => Approve(model, vacationId, null, comment, appointments);
+
+    public static Result<VacationApproval, ErrorList> Approve(this VacationRequest model, VacationId vacationId,
+        TimeInterval? approvedPeriod, string? comment, IEnumerable<Appointment> appointments)
     {
         if (model.Status is not VacationRequestStatus.Pending) return ErrorList.Single(new VacationError.RequestAlreadyDecided());
         if (model.Target is { } target && target != vacationId) return ErrorList.Single(new VacationError.WrongVacation());
         if (model.Target is not null) return ErrorList.Single(new VacationError.CurrentVacationRequired());
-        var vacation = VacationRules.Create(vacationId, model.Subject, model.Period, model.Id, model.Comment);
+        var vacation = VacationRules.Create(vacationId, model.Subject, approvedPeriod ?? model.Period, model.Id, model.Comment);
         if (vacation.IsFailure) return vacation.Error;
         var conflicts = AbsenceEffects.ApplyVacation(vacation.Value, appointments);
         if (conflicts.IsFailure) return conflicts.Error;
@@ -80,15 +115,28 @@ public static class VacationRequestRules
     }
 
     public static Result<VacationApproval, ErrorList> ApproveChange(this VacationRequest model, Vacation vacation, string? comment, IEnumerable<Appointment> appointments)
+        => ApproveChange(model, vacation, null, comment, appointments);
+
+    public static Result<VacationApproval, ErrorList> ApproveChange(this VacationRequest model, Vacation vacation,
+        TimeInterval? approvedPeriod, string? comment, IEnumerable<Appointment> appointments)
     {
         if (model.Status is not VacationRequestStatus.Pending) return ErrorList.Single(new VacationError.RequestAlreadyDecided());
-        if (model.Target != vacation.Id || model.Subject != vacation.Subject) return ErrorList.Single(new VacationError.WrongVacation());
+        if (model.DeletesTarget || model.Target != vacation.Id || model.Subject != vacation.Subject) return ErrorList.Single(new VacationError.WrongVacation());
 
-        var changed = vacation.ChangePeriod(model.Period);
+        var changed = vacation.ChangePeriod(approvedPeriod ?? model.Period);
         if (changed.IsFailure) return changed.Error;
         var conflicts = AbsenceEffects.ApplyVacation(changed.Value, appointments);
         if (conflicts.IsFailure) return conflicts.Error;
         return model.CompleteApproval(changed.Value, comment);
+    }
+
+    public static Result<VacationApproval, ErrorList> ApproveDeletion(this VacationRequest model, Vacation vacation, string? comment)
+    {
+        if (model.Status is not VacationRequestStatus.Pending) return ErrorList.Single(new VacationError.RequestAlreadyDecided());
+        if (!model.DeletesTarget || model.Target != vacation.Id || model.Subject != vacation.Subject)
+            return ErrorList.Single(new VacationError.WrongVacation());
+        if (vacation.IsDeleted) return ErrorList.Single(new VacationError.VacationDeleted());
+        return model.CompleteApproval(vacation.Remove(), comment);
     }
 
     private static VacationApproval CompleteApproval(this VacationRequest model, Vacation vacation, string? comment) => new(

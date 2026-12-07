@@ -65,6 +65,10 @@ public sealed class NotificationPublisher
         NotificationEvent.AppointmentMoved value => new("appointmentMoved", value.AppointmentId.Value,
             PreviousStart: value.PreviousStart.ToUniversalTime(), CurrentStart: value.CurrentStart.ToUniversalTime()),
         NotificationEvent.AppointmentCancelled value => new("appointmentCancelled", value.AppointmentId.Value),
+        NotificationEvent.VacationRequestChanged value => new("vacationRequestChanged", value.RequestId.Value,
+            value.CommandId),
+        NotificationEvent.VacationChanged value => new("vacationChanged", value.VacationId.Value,
+            value.CommandId),
         _ => throw new ArgumentOutOfRangeException(nameof(subject))
     };
 

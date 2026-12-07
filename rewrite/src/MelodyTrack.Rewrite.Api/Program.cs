@@ -8,6 +8,7 @@ using MelodyTrack.Rewrite.Persistence.Finance;
 using MelodyTrack.Rewrite.Persistence.Marketing;
 using MelodyTrack.Rewrite.Persistence.Notifications;
 using MelodyTrack.Rewrite.Persistence.Catalogues;
+using MelodyTrack.Rewrite.Persistence.Vacations;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +44,12 @@ builder.Services.AddSingleton<IExpenseCategoriesStore, ExpenseCategoriesStore>()
 builder.Services.AddSingleton<ExpenseCategoriesService>();
 builder.Services.AddSingleton<IRoomsStore, RoomsStore>();
 builder.Services.AddSingleton<RoomsService>();
+builder.Services.AddSingleton<IVacationsStore, VacationsStore>();
+builder.Services.AddSingleton<VacationsService>();
+builder.Services.AddSingleton<IVacationDirectoryStore, VacationsStore>();
+builder.Services.AddSingleton<VacationDirectoryService>();
+builder.Services.AddSingleton<IVacationSubjectsStore, VacationSubjectsStore>();
+builder.Services.AddSingleton<VacationSubjectsService>();
 builder.Services.AddSingleton<IStaffNotificationsStore, StaffNotificationsStore>();
 builder.Services.AddSingleton<StaffNotificationsService>();
 builder.Services.AddSingleton<NotificationPublisher>();
@@ -100,6 +107,7 @@ app.MapClientCatalogueEndpoints();
 app.MapServiceCatalogueEndpoints();
 app.MapExpenseCategoryEndpoints();
 app.MapRoomEndpoints();
+app.MapVacationEndpoints();
 app.MapNotificationEndpoints();
 app.MapStaffDirectoryEndpoints();
 app.MapClientDirectoryEndpoints();
