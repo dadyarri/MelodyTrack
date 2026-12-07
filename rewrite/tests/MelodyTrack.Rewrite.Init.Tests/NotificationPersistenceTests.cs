@@ -68,6 +68,30 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
     });
 
     [Fact]
+    public Task Inbox_ReturnsAllUnreadAndOnlyTwentyNewestReadForRecipient() => WithNotifications(async (database, store, _) =>
+    {
+        await database.Query("""
+            INSERT INTO public.notifications(id, recipient_type, recipient_staff_id, event_kind, subject_id, created_at, read_at)
+            SELECT ('019a2c63-8c00-7000-8000-' || lpad(i::text, 12, '0'))::uuid,
+                'staff', CASE WHEN i <= 50 THEN @owner ELSE @other END,
+                'appointmentCreated', @subject,
+                CASE WHEN i <= 50 THEN @created - i * interval '1 minute' ELSE @created + interval '1 day' END,
+                CASE WHEN i <= 25 OR i > 50 THEN @created + i * interval '1 minute' ELSE NULL END
+            FROM generate_series(1, 75) AS i
+            """).WithParameter("owner", Owner.Value).WithParameter("other", Other.Value)
+            .WithParameter("subject", Guid.NewGuid())
+            .WithParameter("created", new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero)).ExecuteAsync(Token);
+
+        var inbox = await store.ReadAsync(Owner, Token);
+
+        Assert.Equal(25, inbox.Count(item => item.ReadAt is null));
+        Assert.Equal(20, inbox.Count(item => item.ReadAt is not null));
+        var expectedIds = Enumerable.Range(1, 20).Concat(Enumerable.Range(26, 25))
+            .Select(i => Guid.Parse($"019a2c63-8c00-7000-8000-{i:D12}"));
+        Assert.Equal(expectedIds, inbox.Select(item => item.Id));
+    });
+
+    [Fact]
     public Task Publication_UsesCallerTransactionAndRollsBackWithSourceChange() =>
         WithNotifications(async (database, _, publisher) =>
         {

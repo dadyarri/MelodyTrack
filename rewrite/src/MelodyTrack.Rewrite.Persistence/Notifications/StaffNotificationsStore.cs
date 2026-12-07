@@ -6,7 +6,7 @@ namespace MelodyTrack.Rewrite.Persistence.Notifications;
 /// <summary>Reads and updates the private notifications addressed to one staff account.</summary>
 public sealed class StaffNotificationsStore(Database database) : IStaffNotificationsStore
 {
-    /// <summary>Reads the staff member's inbox in stable newest-first order.</summary>
+    /// <summary>Reads all unread notifications and the newest twenty read notifications in stable newest-first order.</summary>
     /// <param name="staffId">The authenticated staff account.</param>
     /// <param name="cancellationToken">Cancels the database read.</param>
     /// <returns>Only notifications addressed to the supplied staff account.</returns>
@@ -19,6 +19,12 @@ public sealed class StaffNotificationsStore(Database database) : IStaffNotificat
                 topic_ids AS "TopicIds", created_at AS "CreatedAt", read_at AS "ReadAt"
             FROM public.notifications
             WHERE recipient_type = 'staff' AND recipient_staff_id = @staffId
+                AND (read_at IS NULL OR id IN (
+                    SELECT id FROM public.notifications
+                    WHERE recipient_type = 'staff' AND recipient_staff_id = @staffId AND read_at IS NOT NULL
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 20
+                ))
             ORDER BY created_at DESC, id DESC
             """).WithParameter("staffId", staffId.Value).GetAllAsync<NotificationRow>(cancellationToken);
         return rows.Select(row => new StaffNotificationEntry(row.Id, row.EventKind, row.SubjectId, row.RelatedId,
