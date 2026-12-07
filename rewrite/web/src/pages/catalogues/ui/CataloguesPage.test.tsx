@@ -695,6 +695,10 @@ describe("CataloguesPage", () => {
       ),
     );
 
+    const panel = screen.getByRole("dialog", { name: "Синхронизация" });
+    await within(panel).findByText("Нет ожидающих изменений");
+    fireEvent.click(within(panel).getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Синхронизация" })).toBeNull());
     await screen.findByRole("row", { name: /Рекомендация/ });
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Очередь изменений" })).toBeNull(),
