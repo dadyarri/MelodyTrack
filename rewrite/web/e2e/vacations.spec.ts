@@ -322,6 +322,7 @@ test("fits the vacation editor within each configured viewport", async ({
   await page.getByRole("button", { name: "Подать заявку" }).click();
   const dialog = page.getByRole("dialog", { name: "Заявка на отпуск" });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("transform", "none");
 
   const box = await dialog.boundingBox();
   const viewport = page.viewportSize();

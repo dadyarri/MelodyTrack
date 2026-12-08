@@ -28,6 +28,10 @@
   padding: 16px 24px;
 }
 
+.drawer[hidden] {
+  display: none;
+}
+
 .header {
   justify-content: space-between;
   min-height: var(--app-header-min-height);
@@ -36,6 +40,7 @@
 }
 
 .title {
+  flex: 1;
   margin: 0;
   font-size: 20px;
 }

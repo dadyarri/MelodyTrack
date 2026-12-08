@@ -78,6 +78,7 @@ function VacationsWorkspace() {
   const linkedRequest = search.get("request");
   const linkedVacation = search.get("vacation");
   const historyView = search.get("view") === "history";
+  const [historyReturnSearch, setHistoryReturnSearch] = useState<URLSearchParams | null>(null);
   useEffect(() => {
     setHistory(
       linkedRequest && historyView
@@ -89,11 +90,13 @@ function VacationsWorkspace() {
     if (linkedRequest && !historyView && canOwn) setTab("requests");
   }, [linkedRequest, linkedVacation, historyView, canOwn]);
   const openHistory = (target: HistoryTarget) => {
+    setHistoryReturnSearch(new URLSearchParams(search));
     setSearch({ [target.kind]: target.id, view: "history" });
   };
   const closeHistory = () => {
     setHistory(null);
-    setSearch({});
+    setSearch(historyReturnSearch ?? {});
+    setHistoryReturnSearch(null);
   };
   const review = async (kind: VacationEditorState["kind"], entry: VacationRequest) => {
     if (kind !== "approve" || !entry.targetVacationId || !online) {
@@ -201,7 +204,9 @@ function VacationsWorkspace() {
               key="vacation-requests"
               revision={revision}
               staffId={staff?.staffId}
-              linkedRequestId={historyView ? null : linkedRequest}
+              linkedRequestId={
+                historyView ? (historyReturnSearch?.get("request") ?? null) : linkedRequest
+              }
               onCloseLinked={() => setSearch({})}
               review={review}
               active={online && tab === "requests"}

@@ -1491,7 +1491,7 @@ function ClientDirectory() {
             }
           />
           <PaperDrawer
-            open={selected !== null && editorMode === null}
+            open={selected !== null}
             title={selectedCard ? clientName(selectedCard) : "Клиент"}
             onClose={() => {
               if (!paymentPending) setSelected(null);

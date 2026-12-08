@@ -7,6 +7,7 @@ export { PaperCombobox } from "./PaperCombobox";
 export { PaperConfirm } from "./PaperConfirm";
 export { PaperDialog } from "./PaperDialog";
 export { PaperDrawer } from "./PaperDrawer";
+export { PaperDrawerStackProvider } from "./PaperDrawerStack";
 export { PaperInput } from "./PaperInput";
 export { PaperNumberInput } from "./PaperNumberInput";
 export { PaperPagination } from "./PaperPagination";

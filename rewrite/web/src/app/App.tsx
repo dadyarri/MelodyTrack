@@ -17,7 +17,7 @@ import type { StaffIdentity } from "@/shared/api";
 import { type Appearance, readAppearance, saveAppearance } from "@/shared/lib/appearance";
 import { LoadingState } from "@/shared/ui/loading";
 import { Notifications, useErrorNotification } from "@/shared/ui/notifications";
-import { PaperButton } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawerStackProvider } from "@/shared/ui/paper";
 import { usePopupScrollBoundary } from "@/shared/ui/scroll-boundary";
 import styles from "./App.module.css";
 import { useSignInCompletion } from "./useSignInCompletion";
@@ -63,7 +63,9 @@ export function App({ invitation = null }: { invitation?: string | null }) {
       <ApplicationRouteContext.Provider
         value={{ invitation, appearance, onToggleAppearance: toggleAppearance }}
       >
-        <RouterProvider router={router} />
+        <PaperDrawerStackProvider>
+          <RouterProvider router={router} />
+        </PaperDrawerStackProvider>
       </ApplicationRouteContext.Provider>
       <Notifications appearance={appearance} />
     </div>

@@ -262,7 +262,6 @@ export function VacationCollection({
   const editSelected = (kind: VacationEditorState["kind"]) => {
     if (!selected) return;
     const vacation = selected;
-    setSelected(null);
     onEdit({ kind, vacation });
   };
   return (
@@ -313,7 +312,6 @@ export function VacationCollection({
                 icon={<Icon name="history" />}
                 onClick={() => {
                   const id = selected.id;
-                  setSelected(null);
                   props.openHistory({ kind: "vacation", id });
                 }}
               >
@@ -557,7 +555,6 @@ export function VacationRequestCollection({
                   icon={<Icon name="calendar" />}
                   onClick={() => {
                     const id = selected.resultVacationId as string;
-                    closeSelected();
                     props.openHistory({ kind: "vacation", id });
                   }}
                 >
@@ -568,7 +565,6 @@ export function VacationRequestCollection({
                 icon={<Icon name="history" />}
                 onClick={() => {
                   const id = selected.id;
-                  closeSelected();
                   props.openHistory({ kind: "request", id });
                 }}
               >
@@ -579,7 +575,6 @@ export function VacationRequestCollection({
                   icon={<Icon name="link" />}
                   onClick={() => {
                     const id = selected.targetVacationId as string;
-                    closeSelected();
                     props.openHistory({ kind: "vacation", id });
                   }}
                 >
@@ -591,7 +586,6 @@ export function VacationRequestCollection({
                   <PaperButton
                     icon={<Icon name="edit" />}
                     onClick={() => {
-                      closeSelected();
                       review("edit-request", selected);
                     }}
                   >
@@ -601,7 +595,6 @@ export function VacationRequestCollection({
                     variant="danger"
                     icon={<Icon name="close" />}
                     onClick={() => {
-                      closeSelected();
                       review("withdraw", selected);
                     }}
                   >
@@ -615,7 +608,6 @@ export function VacationRequestCollection({
                     variant="primary"
                     icon={<Icon name="check" />}
                     onClick={() => {
-                      closeSelected();
                       review("approve", selected);
                     }}
                   >
@@ -625,7 +617,6 @@ export function VacationRequestCollection({
                     variant="danger"
                     icon={<Icon name="close" />}
                     onClick={() => {
-                      closeSelected();
                       review("reject", selected);
                     }}
                   >
