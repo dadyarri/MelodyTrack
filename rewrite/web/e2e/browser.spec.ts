@@ -92,6 +92,7 @@ async function installApi(
     record: boolean;
     archived?: boolean;
     loseFirstResponse?: boolean;
+    retryResponseGate?: Promise<void>;
     balances?: boolean;
     paymentHistoryReady?: Promise<void>;
   },
@@ -185,6 +186,8 @@ async function installApi(
       if (route.request().method() === "POST") {
         const command = route.request().postDataJSON() as Record<string, unknown>;
         paymentCommands.push(command);
+        if (paymentCommands.length === 2 && paymentAccess?.retryResponseGate)
+          await paymentAccess.retryResponseGate;
         let payment = payments.find((entry) => entry.id === command.commandId);
         if (!payment) {
           payment = {
@@ -332,19 +335,41 @@ test("retries the original payment after a lost response without creating a seco
   page,
   context,
 }) => {
-  const api = await installApi(context, { read: true, record: true, loseFirstResponse: true });
+  let releaseRetryResponse!: () => void;
+  const retryResponseGate = new Promise<void>((resolve) => {
+    releaseRetryResponse = resolve;
+  });
+  const api = await installApi(context, {
+    read: true,
+    record: true,
+    loseFirstResponse: true,
+    retryResponseGate,
+  });
+  context.once("close", releaseRetryResponse);
   const panel = await openClientForPayments(page);
   await panel.getByRole("button", { name: "Внести платёж", exact: true }).click();
-  await expect(panel.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
-  await panel.getByLabel("Количество занятий", { exact: true }).fill("2");
-  await panel.getByLabel("Комментарий к платежу", { exact: true }).fill("Синтетический платёж");
-  await panel.getByRole("button", { name: "Сохранить", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
-  await expect.poll(() => api.paymentCommands.length).toBe(1);
+  const paymentDrawer = page.getByRole("dialog", { name: "Внести платёж", exact: true });
+  await expect(paymentDrawer).toBeVisible();
+  await expect(paymentDrawer.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
+  await paymentDrawer.getByLabel("Количество занятий", { exact: true }).fill("2");
+  await paymentDrawer
+    .getByLabel("Комментарий к платежу", { exact: true })
+    .fill("Синтетический платёж");
+  await paymentDrawer.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(paymentDrawer).toBeHidden();
+  await expect
+    .poll(
+      async () => {
+        if (api.paymentCommands.length < 2)
+          await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        return api.paymentCommands.length;
+      },
+      { timeout: 5000 },
+    )
+    .toBe(2);
+  expect(api.paymentCommands[1]).toEqual(api.paymentCommands[0]);
   await expect(panel.getByText("Изменения платежей ожидают синхронизации.")).toBeVisible();
-  await expect(panel.getByText("Синтетический платёж", { exact: true })).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect.poll(() => api.paymentCommands.length).toBe(2);
+  releaseRetryResponse();
   await expect(panel.getByText("Изменения платежей ожидают синхронизации.")).toHaveCount(0);
   await expect(panel.getByText("Синтетический платёж", { exact: true })).toBeVisible();
   await expect(panel.getByRole("listitem")).toHaveCount(1);
@@ -362,10 +387,12 @@ test("offers payment recording without finance history or catalogue management p
   const panel = await openClientForPayments(page);
   await expect(panel.getByText("Нет доступа к истории платежей.")).toBeVisible();
   await panel.getByRole("button", { name: "Внести платёж", exact: true }).click();
-  await expect(panel.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
-  await panel.getByRole("button", { name: "Сохранить", exact: true }).click();
+  const paymentDrawer = page.getByRole("dialog", { name: "Внести платёж", exact: true });
+  await expect(paymentDrawer).toBeVisible();
+  await expect(paymentDrawer.getByRole("combobox", { name: "Услуга платежа" })).toBeEnabled();
+  await paymentDrawer.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Внести платёж", exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
+  await expect(paymentDrawer).toBeHidden();
 });
 
 test("requires restoring an archived client before recording a payment", async ({
@@ -761,11 +788,36 @@ test("keeps client editor popups keyboard-dismissable inside its mobile drawer",
     .getByRole("navigation", { name: "Разделы приложения на телефоне", exact: true })
     .getByRole("link", { name: "Клиенты" })
     .click();
-  await page.getByRole("button", { name: "Изменить карточку: Синтетический Клиент" }).click();
+  await page.getByRole("row", { name: /Синтетический Клиент/ }).click();
+
+  const parentDrawer = page.getByRole("dialog", {
+    name: "Синтетический Клиент",
+    exact: true,
+  });
+  await expect(parentDrawer).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 844 });
+  const parentBounds = await parentDrawer.boundingBox();
+  if (!parentBounds) throw new Error("Client card has no visible bounds");
+
+  await parentDrawer.getByRole("button", { name: "Изменить карточку", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Изменить карточку", exact: true });
   await expect(drawer).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
+  const editorBounds = await drawer.boundingBox();
+  if (!editorBounds) throw new Error("Client editor has no visible bounds");
+  expect(editorBounds.width).toBeCloseTo(parentBounds.width, 0);
+
+  await drawer.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(parentDrawer).toBeVisible();
+  const returnedParentBounds = await parentDrawer.boundingBox();
+  if (!returnedParentBounds) throw new Error("Client card did not return to the viewport");
+  expect(returnedParentBounds.width).toBeCloseTo(parentBounds.width, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await parentDrawer.getByRole("button", { name: "Изменить карточку", exact: true }).click();
+  await expect(drawer).toBeVisible();
   const drawerBounds = await drawer.boundingBox();
   if (!drawerBounds) throw new Error("Client editor has no visible bounds");
   expect(drawerBounds.width).toBeLessThanOrEqual(390.5);

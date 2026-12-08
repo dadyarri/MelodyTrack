@@ -352,6 +352,7 @@ function ShellContent({
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           className={styles.mobileMenu}
+          width="360px"
           footer={<ReleaseVersion onOpen={() => setMenuOpen(false)} />}
         >
           <nav

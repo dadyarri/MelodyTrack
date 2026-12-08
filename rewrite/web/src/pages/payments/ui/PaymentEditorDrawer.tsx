@@ -473,7 +473,7 @@ export function PaymentEditorDrawer({
         if (!saving && !clearingDraft) onClose();
       }}
       title="Редактирование платежа"
-      className={styles.editorDrawer}
+      width="560px"
       footer={
         <div className={styles.editorActions}>
           <PaperButton

@@ -29,10 +29,6 @@
 .form {
   display: grid;
   gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: var(--color-soft);
 }
 
 .form label {

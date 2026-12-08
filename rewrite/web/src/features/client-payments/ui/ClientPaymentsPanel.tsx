@@ -6,7 +6,7 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateTimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { PaperButton, PaperInput, PaperSelect } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawer, PaperInput, PaperSelect } from "@/shared/ui/paper";
 import styles from "./client-payments.module.css";
 
 export type {
@@ -377,7 +377,7 @@ export function ClientPaymentsPanel({
         </p>
       ) : null}
 
-      {formOpen && canOpenForm ? (
+      <PaperDrawer open={formOpen && canOpenForm} title="Внести платёж" onClose={closeForm}>
         <form
           className={styles.form}
           data-guide-target="payment-form"
@@ -386,6 +386,16 @@ export function ClientPaymentsPanel({
             void submitPayment();
           }}
         >
+          {draftError ? (
+            <p className={styles.error} role="alert">
+              {draftError}
+            </p>
+          ) : null}
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
           <label htmlFor={`${inputPrefix}-paid-at`}>
             Дата и время
             <DateTimeInput
@@ -479,7 +489,7 @@ export function ClientPaymentsPanel({
             </PaperButton>
           </div>
         </form>
-      ) : null}
+      </PaperDrawer>
 
       {error ? (
         <p className={styles.error} role="alert">

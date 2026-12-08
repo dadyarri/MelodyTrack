@@ -4,14 +4,15 @@ import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import { isAbortError, toApiError } from "@/shared/api";
 import { emitDataChange } from "@/shared/api/live-data";
+import { isValidTransferAmount } from "./transferRules";
 
-type QueueItem = {
+export type QueueItem = {
   command: NewBalanceTransferCommand;
   status: "pending" | "conflict" | "rejected" | "confirmed";
   error?: string;
   confirmedAt?: number;
 };
-type Queue = { schemaVersion: 1; ownerStaffId: string; items: QueueItem[] };
+export type Queue = { schemaVersion: 1; ownerStaffId: string; items: QueueItem[] };
 const queueKey = (owner: string) => `balance-transfer:queue:${owner}`;
 const queueError = "Локальная очередь переносов недоступна. Обратитесь к суперпользователю.";
 const validId = (value: unknown): value is string =>
@@ -27,7 +28,7 @@ export function retryBalanceTransfer(items: QueueItem[], commandId: string): Que
   );
 }
 
-function readQueue(value: unknown, ownerStaffId: string): Queue {
+export function readBalanceTransferQueue(value: unknown, ownerStaffId: string): Queue {
   if (value === undefined) return { schemaVersion: 1, ownerStaffId, items: [] };
   if (
     !value ||
@@ -40,42 +41,74 @@ function readQueue(value: unknown, ownerStaffId: string): Queue {
     !Array.isArray(value.items)
   )
     throw new Error(queueError);
-  const items = value.items.filter((raw): raw is QueueItem => {
-    if (!raw || typeof raw !== "object" || !("command" in raw) || !("status" in raw)) return false;
+  const items = value.items.map((raw): QueueItem | null => {
+    if (!raw || typeof raw !== "object" || !("command" in raw) || !("status" in raw)) return null;
     const command = raw.command;
-    return (
-      (raw.status === "pending" ||
-        raw.status === "conflict" ||
-        raw.status === "rejected" ||
-        raw.status === "confirmed") &&
-      !!command &&
-      typeof command === "object" &&
-      "commandId" in command &&
-      validId(command.commandId) &&
-      "clientId" in command &&
-      validId(command.clientId) &&
-      "sourceServiceId" in command &&
-      validId(command.sourceServiceId) &&
-      "targetServiceId" in command &&
-      validId(command.targetServiceId) &&
-      "quantity" in command &&
-      typeof command.quantity === "number" &&
-      Number.isSafeInteger(command.quantity) &&
-      command.quantity > 0 &&
-      "expectedUnitPrice" in command &&
-      typeof command.expectedUnitPrice === "number" &&
-      Number.isFinite(command.expectedUnitPrice) &&
-      command.expectedUnitPrice > 0 &&
-      "comment" in command &&
-      (command.comment === null || typeof command.comment === "string") &&
-      (raw.status !== "confirmed" ||
-        ("confirmedAt" in raw &&
-          typeof raw.confirmedAt === "number" &&
-          Number.isFinite(raw.confirmedAt)))
-    );
+    if (
+      !(
+        (raw.status === "pending" ||
+          raw.status === "conflict" ||
+          raw.status === "rejected" ||
+          raw.status === "confirmed") &&
+        !!command &&
+        typeof command === "object" &&
+        "commandId" in command &&
+        validId(command.commandId) &&
+        "clientId" in command &&
+        validId(command.clientId) &&
+        "sourceServiceId" in command &&
+        validId(command.sourceServiceId) &&
+        "targetServiceId" in command &&
+        validId(command.targetServiceId) &&
+        (!("targetClientId" in command) ||
+          command.targetClientId === null ||
+          validId(command.targetClientId)) &&
+        "quantity" in command &&
+        (command.quantity === null ||
+          (typeof command.quantity === "number" &&
+            Number.isSafeInteger(command.quantity) &&
+            command.quantity > 0)) &&
+        "expectedUnitPrice" in command &&
+        (command.expectedUnitPrice === null ||
+          (typeof command.expectedUnitPrice === "number" &&
+            Number.isFinite(command.expectedUnitPrice) &&
+            command.expectedUnitPrice > 0)) &&
+        (!("customAmount" in command) ||
+          command.customAmount === null ||
+          (typeof command.customAmount === "number" &&
+            Number.isFinite(command.customAmount) &&
+            command.customAmount > 0)) &&
+        "comment" in command &&
+        (command.comment === null || typeof command.comment === "string") &&
+        (raw.status !== "confirmed" ||
+          ("confirmedAt" in raw &&
+            typeof raw.confirmedAt === "number" &&
+            Number.isFinite(raw.confirmedAt)))
+      )
+    )
+      return null;
+    const quantityMode =
+      command.quantity !== null &&
+      command.expectedUnitPrice !== null &&
+      (!("customAmount" in command) || command.customAmount === null);
+    const amountMode =
+      command.quantity === null &&
+      command.expectedUnitPrice === null &&
+      "customAmount" in command &&
+      typeof command.customAmount === "number" &&
+      isValidTransferAmount(command.customAmount);
+    if (!quantityMode && !amountMode) return null;
+    return {
+      ...raw,
+      command: {
+        ...command,
+        targetClientId: "targetClientId" in command ? command.targetClientId : null,
+        customAmount: "customAmount" in command ? command.customAmount : null,
+      },
+    } as QueueItem;
   });
-  if (items.length !== value.items.length) throw new Error(queueError);
-  return { schemaVersion: 1, ownerStaffId, items };
+  if (items.some((item) => item === null)) throw new Error(queueError);
+  return { schemaVersion: 1, ownerStaffId, items: items as QueueItem[] };
 }
 
 export function useClientBalanceTransfers() {
@@ -93,7 +126,7 @@ export function useClientBalanceTransfers() {
   const refreshQueue = useCallback(async () => {
     if (!owner || !ready || !storage) return;
     const saved = await storage.get(queueKey(owner));
-    if (ownerRef.current === owner) setItems(readQueue(saved, owner).items);
+    if (ownerRef.current === owner) setItems(readBalanceTransferQueue(saved, owner).items);
   }, [owner, ready, storage]);
 
   const persist = useCallback(
@@ -139,7 +172,7 @@ export function useClientBalanceTransfers() {
       .get(queueKey(owner))
       .then((saved) => {
         if (!active || ownerRef.current !== owner) return;
-        const queue = readQueue(saved, owner);
+        const queue = readBalanceTransferQueue(saved, owner);
         setItems(queue.items);
         setLoaded(true);
       })
@@ -195,7 +228,7 @@ export function useClientBalanceTransfers() {
     try {
       await withLock(owner, async () => {
         if (ownerRef.current !== owner) return;
-        let current = readQueue(await storage?.get(queueKey(owner)), owner).items;
+        let current = readBalanceTransferQueue(await storage?.get(queueKey(owner)), owner).items;
         for (const item of current) {
           if (signal.aborted || ownerRef.current !== owner) break;
           if (item.status !== "pending") continue;
@@ -258,7 +291,7 @@ export function useClientBalanceTransfers() {
         throw new Error(error ?? "Очередь переноса недоступна.");
       await withLock(owner, async () => {
         if (ownerRef.current !== owner) throw new Error("Сотрудник сменил сеанс.");
-        const current = readQueue(await storage?.get(queueKey(owner)), owner).items;
+        const current = readBalanceTransferQueue(await storage?.get(queueKey(owner)), owner).items;
         if (ownerRef.current !== owner) throw new Error("Сотрудник сменил сеанс.");
         const existing = current.find((item) => item.command.commandId === command.commandId);
         if (existing) {
@@ -279,7 +312,10 @@ export function useClientBalanceTransfers() {
       try {
         await withLock(owner, async () => {
           if (ownerRef.current !== owner) return;
-          const current = readQueue(await storage?.get(queueKey(owner)), owner).items;
+          const current = readBalanceTransferQueue(
+            await storage?.get(queueKey(owner)),
+            owner,
+          ).items;
           if (ownerRef.current !== owner) return;
           await persist(retryBalanceTransfer(current, commandId));
         });
@@ -300,12 +336,16 @@ export function useClientBalanceTransfers() {
       try {
         await withLock(owner, async () => {
           if (ownerRef.current !== owner) return;
-          const current = readQueue(await storage?.get(queueKey(owner)), owner).items;
+          const current = readBalanceTransferQueue(
+            await storage?.get(queueKey(owner)),
+            owner,
+          ).items;
           if (ownerRef.current !== owner) return;
           const next = current.filter(
             (item) =>
               !(
-                item.command.clientId === clientId &&
+                (item.command.clientId === clientId ||
+                  (item.command.targetClientId ?? item.command.clientId) === clientId) &&
                 item.status === "confirmed" &&
                 (item.confirmedAt ?? Number.MAX_SAFE_INTEGER) < receivedAt
               ),
@@ -326,7 +366,10 @@ export function useClientBalanceTransfers() {
       new Set(
         items
           .filter((item) => item.status === "pending" || item.status === "confirmed")
-          .map((item) => item.command.clientId),
+          .flatMap((item) => [
+            item.command.clientId,
+            item.command.targetClientId ?? item.command.clientId,
+          ]),
       ),
     [items],
   );

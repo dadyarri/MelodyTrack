@@ -1,6 +1,7 @@
 export {
   createClientBalanceTransfer,
   getClientBalanceTransferOptions,
+  readCachedClientBalanceTransferOptions,
   readClientBalanceTransfer,
   readClientBalanceTransferOptions,
 } from "./api/balanceTransfersApi";

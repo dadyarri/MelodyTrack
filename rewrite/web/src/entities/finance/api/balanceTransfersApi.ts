@@ -26,22 +26,34 @@ function timestamp(value: unknown): string {
 
 export function readClientBalanceTransfer(value: unknown): ClientBalanceTransfer {
   if (!isObject(value)) throw invalidResponse();
-  const quantity = number(value.quantity);
-  const unitPrice = number(value.unitPrice);
+  const quantity = value.quantity == null ? null : number(value.quantity);
+  const unitPrice = value.unitPrice == null ? null : number(value.unitPrice);
+  const customAmount = value.customAmount == null ? null : number(value.customAmount);
   const amount = number(value.amount);
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || unitPrice <= 0 || amount <= 0)
+  if (
+    (quantity === null) !== (unitPrice === null) ||
+    (quantity === null) === (customAmount === null) ||
+    (quantity !== null && (!Number.isSafeInteger(quantity) || quantity < 1)) ||
+    (unitPrice !== null && unitPrice <= 0) ||
+    (customAmount !== null && customAmount <= 0) ||
+    amount <= 0
+  )
     throw invalidResponse();
   if (value.comment !== null && value.comment !== undefined && typeof value.comment !== "string")
     throw invalidResponse();
   return {
     id: text(value.id),
     clientId: text(value.clientId),
+    targetClientId: text(value.targetClientId),
+    sourceClientName: text(value.sourceClientName),
+    targetClientName: text(value.targetClientName),
     sourceServiceId: text(value.sourceServiceId),
     sourceServiceName: text(value.sourceServiceName),
     targetServiceId: text(value.targetServiceId),
     targetServiceName: text(value.targetServiceName),
     quantity,
     unitPrice,
+    customAmount,
     amount,
     transferredAt: timestamp(value.transferredAt),
     comment: (value.comment as string | null | undefined) ?? null,
@@ -75,6 +87,25 @@ export function readClientBalanceTransferOptions(value: unknown): ClientBalanceT
   };
 }
 
+/** Reads a server cache written before transfers supported multiple clients and custom amounts. */
+export function readCachedClientBalanceTransferOptions(
+  value: unknown,
+  legacyClientName: string,
+): ClientBalanceTransferOptions {
+  if (!isObject(value) || !Array.isArray(value.transfers)) throw invalidResponse();
+  const transfers = value.transfers.map((transfer: unknown) => {
+    if (!isObject(transfer) || "targetClientId" in transfer) return transfer;
+    return {
+      ...transfer,
+      targetClientId: transfer.clientId,
+      sourceClientName: legacyClientName,
+      targetClientName: legacyClientName,
+      customAmount: null,
+    };
+  });
+  return readClientBalanceTransferOptions({ ...value, transfers });
+}
+
 export async function getClientBalanceTransferOptions(
   api: Api,
   signal: AbortSignal,
@@ -97,14 +128,20 @@ export async function createClientBalanceTransfer(
       commandId: command.commandId,
       sourceServiceId: command.sourceServiceId,
       targetServiceId: command.targetServiceId,
+      targetClientId: command.targetClientId ?? null,
       quantity: command.quantity,
       expectedUnitPrice: command.expectedUnitPrice,
+      customAmount: command.customAmount ?? null,
       comment: command.comment,
     },
     apiOptions(signal),
   );
   const transfer = readClientBalanceTransfer(response);
-  if (transfer.id !== command.commandId || transfer.clientId !== command.clientId)
+  if (
+    transfer.id !== command.commandId ||
+    transfer.clientId !== command.clientId ||
+    transfer.targetClientId !== (command.targetClientId ?? command.clientId)
+  )
     throw invalidResponse();
   return transfer;
 }

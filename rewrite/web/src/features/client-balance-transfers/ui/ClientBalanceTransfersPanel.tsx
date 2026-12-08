@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { clientName, getClientDirectory, initialDirectoryQuery } from "@/entities/client-directory";
 import {
   type ClientBalanceTransferOptions,
   getClientBalanceTransferOptions,
   type NewBalanceTransferCommand,
-  readClientBalanceTransferOptions,
+  readCachedClientBalanceTransferOptions,
 } from "@/entities/finance";
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
@@ -11,8 +12,19 @@ import { subscribeDataChanges, toApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { PaperButton, PaperInput, PaperSelect } from "@/shared/ui/paper";
-import { calculateTransferAmount, canTransferBalance } from "../model/transferRules";
+import {
+  PaperButton,
+  PaperCombobox,
+  PaperDrawer,
+  PaperInput,
+  PaperSelect,
+} from "@/shared/ui/paper";
+import { readBalanceTransferDraft } from "../model/balanceTransferDraft";
+import {
+  calculateTransferAmount,
+  canTransferBalance,
+  isValidTransferAmount,
+} from "../model/transferRules";
 import type { useClientBalanceTransfers } from "../model/useClientBalanceTransfers";
 import styles from "./client-balance-transfers.module.css";
 
@@ -27,15 +39,16 @@ const draftKey = (clientId: string) => `balance-transfer:draft:${clientId}`;
 
 type Props = {
   clientId: string;
+  clientName: string;
   canTransfer: boolean;
   administrator: boolean;
   queue: ReturnType<typeof useClientBalanceTransfers>;
 };
 
-function readCached(value: unknown): ClientBalanceTransferOptions | null {
+function readCached(value: unknown, legacyClientName: string): ClientBalanceTransferOptions | null {
   if (!value || typeof value !== "object" || !("value" in value)) return null;
   try {
-    return readClientBalanceTransferOptions(value.value);
+    return readCachedClientBalanceTransferOptions(value.value, legacyClientName);
   } catch {
     return null;
   }
@@ -43,6 +56,7 @@ function readCached(value: unknown): ClientBalanceTransferOptions | null {
 
 export function ClientBalanceTransfersPanel({
   clientId,
+  clientName: currentClientName,
   canTransfer,
   administrator,
   queue,
@@ -58,24 +72,54 @@ export function ClientBalanceTransfersPanel({
   const [sourceServiceId, setSourceServiceId] = useState("");
   const [targetServiceId, setTargetServiceId] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [mode, setMode] = useState<"quantity" | "amount">("quantity");
+  const [customAmount, setCustomAmount] = useState("");
+  const [targetClientId, setTargetClientId] = useState(clientId);
+  const [targetClientName, setTargetClientName] = useState(currentClientName);
+  const [targetClientVerified, setTargetClientVerified] = useState(targetClientId === clientId);
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientOptions, setClientOptions] = useState<{ id: string; name: string }[]>([]);
+  const [clientSearchError, setClientSearchError] = useState<string | null>(null);
+  const [clientSearchLoading, setClientSearchLoading] = useState(false);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [commandId, setCommandId] = useState(uuidv7);
   const [draftReady, setDraftReady] = useState(false);
   const clientTransfers = options?.transfers ?? [];
-  const clientQueue = queue.items.filter((item) => item.command.clientId === clientId);
+  const clientQueue = queue.items.filter(
+    (item) =>
+      item.command.clientId === clientId ||
+      (item.command.targetClientId ?? item.command.clientId) === clientId,
+  );
   const sources = options?.sources ?? [];
   const targets = options?.targets ?? [];
   const source = sources.find((entry) => entry.serviceId === sourceServiceId) ?? sources[0];
-  const availableTargets = targets.filter((entry) => entry.serviceId !== source?.serviceId);
+  const availableTargets = targets.filter(
+    (entry) => targetClientId !== clientId || entry.serviceId !== source?.serviceId,
+  );
   const target =
     availableTargets.find((entry) => entry.serviceId === targetServiceId) ?? availableTargets[0];
   const parsedQuantity = Number(quantity);
-  const amount = calculateTransferAmount(parsedQuantity, target?.unitPrice ?? 0);
+  const parsedCustomAmount = Number(customAmount.replace(",", "."));
+  const amount =
+    mode === "quantity"
+      ? calculateTransferAmount(parsedQuantity, target?.unitPrice ?? 0)
+      : parsedCustomAmount;
   const canSubmit = Boolean(
     canTransfer &&
-      canTransferBalance({ source, target, quantity: parsedQuantity, comment, administrator }) &&
+      canTransferBalance({
+        source,
+        target,
+        sourceClientId: clientId,
+        targetClientId,
+        mode,
+        quantity: parsedQuantity,
+        customAmount: parsedCustomAmount,
+        comment,
+        administrator,
+      }) &&
+      (targetClientId === clientId || targetClientVerified || !navigator.onLine) &&
       !submitting &&
       queue.loaded &&
       !queue.error,
@@ -98,13 +142,19 @@ export function ClientBalanceTransfersPanel({
     void storage
       .get(draftKey(clientId))
       .then((value) => {
-        if (!active || !value || typeof value !== "object") return;
-        if ("sourceServiceId" in value && typeof value.sourceServiceId === "string")
-          setSourceServiceId(value.sourceServiceId);
-        if ("targetServiceId" in value && typeof value.targetServiceId === "string")
-          setTargetServiceId(value.targetServiceId);
-        if ("quantity" in value && typeof value.quantity === "string") setQuantity(value.quantity);
-        if ("comment" in value && typeof value.comment === "string") setComment(value.comment);
+        if (!active) return;
+        const draft = readBalanceTransferDraft(value, clientId, currentClientName);
+        if (!draft) return;
+        setSourceServiceId(draft.sourceServiceId);
+        setTargetServiceId(draft.targetServiceId);
+        setQuantity(draft.quantity);
+        setMode(draft.mode);
+        setCustomAmount(draft.customAmount);
+        setTargetClientId(draft.targetClientId);
+        setTargetClientName(draft.targetClientName);
+        setTargetClientVerified(draft.targetClientId === clientId);
+        setClientQuery(draft.targetClientId === clientId ? "" : draft.targetClientName);
+        setComment(draft.comment);
       })
       .catch(() => {})
       .finally(() => {
@@ -113,16 +163,88 @@ export function ClientBalanceTransfersPanel({
     return () => {
       active = false;
     };
-  }, [clientId, staff?.staffId, storage]);
+  }, [clientId, currentClientName, staff?.staffId, storage]);
 
   useEffect(() => {
     if (!draftReady || storage?.status !== "unlocked") return;
     void storage
-      .put(draftKey(clientId), { sourceServiceId, targetServiceId, quantity, comment }, "pending", {
-        pinned: true,
-      })
+      .put(
+        draftKey(clientId),
+        {
+          sourceServiceId,
+          targetServiceId,
+          quantity,
+          mode,
+          customAmount,
+          targetClientId,
+          targetClientName,
+          comment,
+        },
+        "pending",
+        { pinned: true },
+      )
       .catch(() => undefined);
-  }, [clientId, comment, draftReady, quantity, sourceServiceId, storage, targetServiceId]);
+  }, [
+    clientId,
+    comment,
+    customAmount,
+    draftReady,
+    mode,
+    quantity,
+    sourceServiceId,
+    storage,
+    targetClientId,
+    targetClientName,
+    targetServiceId,
+  ]);
+
+  useEffect(() => {
+    if (!canTransfer || !open || !online) {
+      setClientSearchLoading(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setClientSearchLoading(true);
+    setClientSearchError(null);
+    const timeout = window.setTimeout(() => {
+      void request(
+        (api, signal) =>
+          getClientDirectory(api, AbortSignal.any([controller.signal, signal]), {
+            ...initialDirectoryQuery,
+            q: clientQuery,
+            pageSize: 10,
+          }),
+        controller.signal,
+      )
+        .then((page) => {
+          if (!active) return;
+          const clients = page.items.map((client) => ({ id: client.id, name: clientName(client) }));
+          setClientOptions(clients);
+          const selected = clients.find((client) => client.id === targetClientId);
+          if (selected) {
+            setTargetClientName(selected.name);
+            setTargetClientVerified(true);
+          }
+        })
+        .catch((failure: unknown) => {
+          if (active && !controller.signal.aborted)
+            setClientSearchError(
+              toApiError(failure).status === 403
+                ? "Нет доступа к поиску клиентов."
+                : "Не удалось найти клиента.",
+            );
+        })
+        .finally(() => {
+          if (active) setClientSearchLoading(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [canTransfer, clientQuery, online, open, request, targetClientId]);
 
   useEffect(() => {
     if (!canTransfer) return;
@@ -159,7 +281,7 @@ export function ClientBalanceTransfersPanel({
           if (!active || controller.signal.aborted) return;
           let cached: ClientBalanceTransferOptions | null = null;
           try {
-            cached = readCached(await storage?.get(cacheKey(clientId)));
+            cached = readCached(await storage?.get(cacheKey(clientId)), currentClientName);
           } catch {
             cached = null;
           }
@@ -188,16 +310,26 @@ export function ClientBalanceTransfersPanel({
       unsubscribe();
       cancel();
     };
-  }, [clientId, canTransfer, request, storage]);
+  }, [clientId, canTransfer, currentClientName, request, storage]);
 
   const formError = useMemo(() => {
-    if (!source || !target || !Number.isSafeInteger(parsedQuantity) || parsedQuantity < 1)
+    if (
+      !source ||
+      !target ||
+      (mode === "quantity" && (!Number.isSafeInteger(parsedQuantity) || parsedQuantity < 1))
+    )
       return null;
-    if (source.serviceId === target.serviceId)
+    if (targetClientId === clientId && source.serviceId === target.serviceId)
       return "Исходная и целевая услуги должны различаться.";
+    if (mode === "amount" && (!Number.isFinite(parsedCustomAmount) || parsedCustomAmount <= 0))
+      return "Укажите сумму больше нуля.";
+    if (mode === "quantity" && amount === 0) return "Сумма превышает допустимый предел.";
+    if (amount > 999_999_999_999.99) return "Сумма превышает допустимый предел.";
+    if (mode === "amount" && !isValidTransferAmount(parsedCustomAmount))
+      return "Сумма должна быть указана с точностью до копеек.";
     if (amount > source.amount) return "На исходной услуге недостаточно положительного остатка.";
     return null;
-  }, [source, target, parsedQuantity, amount]);
+  }, [source, target, parsedQuantity, amount, mode, targetClientId, clientId, parsedCustomAmount]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,10 +338,12 @@ export function ClientBalanceTransfersPanel({
     const command: NewBalanceTransferCommand = {
       commandId,
       clientId,
+      targetClientId: targetClientId === clientId ? null : targetClientId,
       sourceServiceId: source.serviceId,
       targetServiceId: target.serviceId,
-      quantity: parsedQuantity,
-      expectedUnitPrice: target.unitPrice,
+      quantity: mode === "quantity" ? parsedQuantity : null,
+      expectedUnitPrice: mode === "quantity" ? target.unitPrice : null,
+      customAmount: mode === "amount" ? amount : null,
       comment: comment.trim() || null,
     };
     setSubmitting(true);
@@ -219,6 +353,13 @@ export function ClientBalanceTransfersPanel({
         await storage.remove(draftKey(clientId)).catch(() => undefined);
       setOpen(false);
       setQuantity("1");
+      setCustomAmount("");
+      setMode("quantity");
+      setTargetClientId(clientId);
+      setTargetClientName(currentClientName);
+      setTargetClientVerified(true);
+      setTargetServiceId("");
+      setClientQuery("");
       setComment("");
       setCommandId(uuidv7());
       if (navigator.onLine) {
@@ -242,7 +383,7 @@ export function ClientBalanceTransfersPanel({
     >
       <div className={styles.heading}>
         <h3>История переносов</h3>
-        <PaperButton onClick={() => setOpen((value) => !value)}>
+        <PaperButton onClick={() => setOpen(true)}>
           <Icon name="arrow" size={17} />
           Перенести баланс
         </PaperButton>
@@ -292,8 +433,30 @@ export function ClientBalanceTransfersPanel({
           ) : null}
         </div>
       ))}
-      {open ? (
+      <PaperDrawer
+        open={open && canTransfer}
+        title="Перенести баланс"
+        onClose={() => {
+          if (!submitting) setOpen(false);
+        }}
+      >
         <form className={styles.form} onSubmit={(event) => void submit(event)}>
+          {loading ? <LoadingState label="Загружаем баланс и переносы…" inline /> : null}
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          {queue.error ? (
+            <p className={styles.error} role="alert">
+              {queue.error}
+            </p>
+          ) : null}
+          {!online ? (
+            <p className={styles.muted}>
+              Перенос сохранится на устройстве и отправится после восстановления связи.
+            </p>
+          ) : null}
           <label htmlFor={`${formId}-source`}>
             <span>Списать с услуги</span>
             <PaperSelect
@@ -306,8 +469,46 @@ export function ClientBalanceTransfersPanel({
               onValueChange={setSourceServiceId}
             />
           </label>
+          <label htmlFor={`${formId}-target-client`}>
+            <span>Клиент-получатель</span>
+            <PaperCombobox
+              id={`${formId}-target-client`}
+              aria-label="Клиент-получатель баланса"
+              placeholder="Найти клиента"
+              value={targetClientId}
+              options={[
+                { id: clientId, name: currentClientName },
+                ...(targetClientId !== clientId
+                  ? [{ id: targetClientId, name: targetClientName }]
+                  : []),
+                ...clientOptions,
+              ]
+                .filter(
+                  (item, index, all) => all.findIndex((entry) => entry.id === item.id) === index,
+                )
+                .map((item) => ({ value: item.id, label: item.name }))}
+              onSearchChange={setClientQuery}
+              onValueChange={(id) => {
+                const selected =
+                  id === clientId
+                    ? { id: clientId, name: currentClientName }
+                    : clientOptions.find((entry) => entry.id === id);
+                if (!selected) return;
+                setTargetClientId(selected.id);
+                setTargetClientName(selected.name);
+                setTargetClientVerified(true);
+                setTargetServiceId("");
+              }}
+            />
+            {clientSearchLoading ? <span>Ищем клиентов…</span> : null}
+            {clientSearchError ? (
+              <span className={styles.error} role="alert">
+                {clientSearchError}
+              </span>
+            ) : null}
+          </label>
           <label htmlFor={`${formId}-target`}>
-            <span>Покрыть занятия услуги</span>
+            <span>Целевая услуга</span>
             <PaperSelect
               id={`${formId}-target`}
               value={target?.serviceId ?? ""}
@@ -318,20 +519,50 @@ export function ClientBalanceTransfersPanel({
               onValueChange={setTargetServiceId}
             />
           </label>
-          <label htmlFor={`${formId}-quantity`}>
-            <span>Количество занятий</span>
-            <PaperInput
-              id={`${formId}-quantity`}
-              type="number"
-              min={1}
-              step={1}
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+          <label htmlFor={`${formId}-mode`}>
+            <span>Способ расчёта</span>
+            <PaperSelect
+              id={`${formId}-mode`}
+              value={mode}
+              options={[
+                { value: "quantity", label: "Количество занятий" },
+                { value: "amount", label: "Сумма" },
+              ]}
+              onValueChange={(value) => setMode(value as "quantity" | "amount")}
             />
           </label>
+          {mode === "quantity" ? (
+            <label htmlFor={`${formId}-quantity`}>
+              <span>Количество занятий</span>
+              <PaperInput
+                id={`${formId}-quantity`}
+                type="number"
+                min={1}
+                step={1}
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+              />
+            </label>
+          ) : (
+            <label htmlFor={`${formId}-amount`}>
+              <span>Сумма переноса</span>
+              <PaperInput
+                id={`${formId}-amount`}
+                type="number"
+                min={0.01}
+                step={0.01}
+                value={customAmount}
+                onChange={(event) => setCustomAmount(event.target.value)}
+              />
+            </label>
+          )}
           <p className={styles.total} aria-live="polite">
             {target
-              ? `${parsedQuantity || 0} × ${currency.format(target.unitPrice)} = ${currency.format(amount)}`
+              ? mode === "quantity"
+                ? `${parsedQuantity || 0} × ${currency.format(target.unitPrice)} = ${currency.format(amount)}`
+                : amount > 0
+                  ? `Сумма переноса: ${currency.format(amount)}`
+                  : "Укажите сумму переноса."
               : "Выберите целевую услугу."}
             {source && target && amount > 0 && amount <= source.amount
               ? ` · остаток ${currency.format(source.amount - amount)}`
@@ -382,7 +613,7 @@ export function ClientBalanceTransfersPanel({
             </PaperButton>
           </div>
         </form>
-      ) : null}
+      </PaperDrawer>
       {clientTransfers.length ? (
         <ol className={styles.history}>
           {clientTransfers.map((transfer) => (
@@ -394,8 +625,13 @@ export function ClientBalanceTransfersPanel({
                 </time>
               </div>
               <p>
-                {transfer.quantity} занятий: {transfer.sourceServiceName} →{" "}
-                {transfer.targetServiceName}
+                {transfer.sourceClientName} · {transfer.sourceServiceName} →{" "}
+                {transfer.targetClientName} · {transfer.targetServiceName}
+              </p>
+              <p>
+                {transfer.quantity !== null
+                  ? `${transfer.quantity} занятий по ${currency.format(transfer.unitPrice ?? 0)}`
+                  : "Произвольная сумма"}
               </p>
               {transfer.comment ? <p>{transfer.comment}</p> : null}
             </li>

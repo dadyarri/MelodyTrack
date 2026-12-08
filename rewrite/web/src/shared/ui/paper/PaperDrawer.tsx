@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { type ReactNode, useId, useRef } from "react";
+import { type CSSProperties, type ReactNode, useId, useRef } from "react";
 import { Icon } from "../Icon";
 import { PaperButton } from "./PaperButton";
 import styles from "./PaperDrawer.module.css";
@@ -12,6 +12,7 @@ export function PaperDrawer({
   children,
   footer,
   className,
+  width,
   "aria-label": label,
 }: {
   open: boolean;
@@ -20,12 +21,21 @@ export function PaperDrawer({
   children: ReactNode;
   footer?: ReactNode;
   className?: string | undefined;
+  /** Preferred root width. Child drawers inherit the root's width, including on exit. */
+  width?: string | undefined;
   "aria-label"?: string;
 }) {
   const id = useId();
-  const { active, hasPrevious } = useDrawerStack(id, open);
+  const {
+    active,
+    hasPrevious,
+    depth,
+    returning,
+    width: inheritedWidth,
+  } = useDrawerStack(id, open, width);
   const covered = open && !active;
   const lastFocused = useRef<HTMLElement | null>(null);
+  const layerStyle = { "--drawer-depth": depth, "--drawer-width": inheritedWidth } as CSSProperties;
   return (
     <ParentDrawerContext.Provider value={id}>
       <Dialog.Root
@@ -39,16 +49,23 @@ export function PaperDrawer({
           <Dialog.Backdrop
             forceRender
             className={styles.backdrop}
-            {...(covered ? { hidden: true } : {})}
+            style={layerStyle}
+            data-child={hasPrevious || undefined}
+            data-covered={covered || undefined}
+            data-returning={returning || undefined}
+            {...(covered ? { hidden: false } : {})}
           />
           <Dialog.Popup
             className={[styles.drawer, className].filter(Boolean).join(" ")}
+            style={layerStyle}
+            data-covered={covered || undefined}
+            data-returning={returning || undefined}
             aria-label={label}
             initialFocus={() => (lastFocused.current?.isConnected ? lastFocused.current : true)}
             onFocusCapture={(event) => {
               if (event.currentTarget.contains(event.target)) lastFocused.current = event.target;
             }}
-            {...(covered ? { hidden: true, inert: true, finalFocus: false } : {})}
+            {...(covered ? { inert: true, "aria-hidden": true, finalFocus: false } : {})}
           >
             <header className={styles.header}>
               {hasPrevious ? (

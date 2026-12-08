@@ -282,7 +282,6 @@
   --drawer-enter-offset: -24px;
   inset-inline-start: 0;
   inset-inline-end: auto;
-  width: min(360px, 100vw);
 }
 
 .mobileNavigation {
@@ -437,16 +436,11 @@
   .workspaceContent {
     padding: 24px 20px calc(24px + var(--safe-bottom));
   }
-
-  .mobileMenu {
-    width: min(360px, 100vw);
-  }
 }
 
 .mobileMenu.mobileMenu {
   inset-inline-start: 0;
   inset-inline-end: auto;
-  width: min(360px, 100vw);
 }
 
 @media (max-width: 360px) {

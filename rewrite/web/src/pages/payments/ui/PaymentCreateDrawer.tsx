@@ -259,7 +259,7 @@ export function PaymentCreateDrawer({
       open={open}
       onClose={close}
       title="Новый платёж"
-      className={styles.editorDrawer}
+      width="560px"
       footer={
         <div className={styles.editorActions}>
           <PaperButton

@@ -151,9 +151,6 @@
   }
 }
 
-.profileDrawer {
-  width: min(480px, 100vw);
-}
 .notice {
   display: grid;
   gap: 8px;

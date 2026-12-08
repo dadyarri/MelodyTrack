@@ -4,12 +4,23 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PaperDrawer } from "./PaperDrawer";
 import { PaperDrawerStackProvider } from "./PaperDrawerStack";
 
-function Navigation({ nested = false }: { nested?: boolean }) {
+function Navigation({
+  nested = false,
+  rootWidth,
+}: {
+  nested?: boolean;
+  rootWidth?: string | undefined;
+}) {
   const [cardOpen, setCardOpen] = useState(true);
   const [editorOpen, setEditorOpen] = useState(false);
   const [thirdOpen, setThirdOpen] = useState(false);
   const editor = (
-    <PaperDrawer open={editorOpen} onClose={() => setEditorOpen(false)} title="Редактор">
+    <PaperDrawer
+      open={editorOpen}
+      onClose={() => setEditorOpen(false)}
+      title="Редактор"
+      width="640px"
+    >
       <input aria-label="Комментарий" />
       <button type="button" onClick={() => setThirdOpen(true)}>
         Подробности
@@ -18,7 +29,12 @@ function Navigation({ nested = false }: { nested?: boolean }) {
   );
   return (
     <PaperDrawerStackProvider>
-      <PaperDrawer open={cardOpen} onClose={() => setCardOpen(false)} title="Карточка">
+      <PaperDrawer
+        open={cardOpen}
+        onClose={() => setCardOpen(false)}
+        title="Карточка"
+        width={rootWidth}
+      >
         <input aria-label="Заметка" />
         <button type="button" onClick={() => setEditorOpen(true)}>
           Изменить
@@ -35,6 +51,50 @@ function Navigation({ nested = false }: { nested?: boolean }) {
 
 describe("drawer navigation", () => {
   afterEach(cleanup);
+
+  it.each([false, true])(
+    "inherits root width through all levels and restores standalone width (nested: %s)",
+    async (nested) => {
+      const view = render(<Navigation nested={nested} rootWidth="480px" />);
+      const card = await screen.findByRole("dialog", { name: "Карточка" });
+      expect(card.style.getPropertyValue("--drawer-width")).toBe("480px");
+      fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+      const editor = await screen.findByRole("dialog", { name: "Редактор" });
+      expect(editor.style.getPropertyValue("--drawer-width")).toBe("480px");
+      fireEvent.click(screen.getByRole("button", { name: "Подробности" }));
+      const details = await screen.findByRole("dialog", { name: "Детали" });
+      expect(details.style.getPropertyValue("--drawer-width")).toBe("480px");
+
+      // Changing root configuration must not reorder sibling drawers in the stack.
+      view.rerender(<Navigation nested={nested} rootWidth="520px" />);
+      await waitFor(() => expect(details.style.getPropertyValue("--drawer-width")).toBe("520px"));
+      expect(screen.getByRole("dialog", { name: "Детали" })).toBe(details);
+      fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+      const returningEditor = await screen.findByRole("dialog", { name: "Редактор" });
+      expect(returningEditor.style.getPropertyValue("--drawer-width")).toBe("520px");
+      fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+      const returningCard = await screen.findByRole("dialog", { name: "Карточка" });
+      expect(returningCard.style.getPropertyValue("--drawer-width")).toBe("520px");
+
+      view.unmount();
+      render(
+        <PaperDrawerStackProvider>
+          <PaperDrawer open title="Редактор" onClose={() => {}} width="640px">
+            Самостоятельная форма
+          </PaperDrawer>
+        </PaperDrawerStackProvider>,
+      );
+      const standalone = await screen.findByRole("dialog", { name: "Редактор" });
+      expect(standalone.style.getPropertyValue("--drawer-width")).toBe("640px");
+    },
+  );
+
+  it("inherits responsive default width rather than the child's preferred width", async () => {
+    render(<Navigation />);
+    fireEvent.click(await screen.findByRole("button", { name: "Изменить" }));
+    const editor = await screen.findByRole("dialog", { name: "Редактор" });
+    expect(editor.style.getPropertyValue("--drawer-width")).toBe("");
+  });
 
   it.each([false, true])(
     "returns from an editor without losing the card draft (nested: %s)",

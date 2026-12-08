@@ -13,12 +13,16 @@ export type BalanceTransferTarget = {
 export type ClientBalanceTransfer = {
   id: string;
   clientId: string;
+  targetClientId: string;
+  sourceClientName: string;
+  targetClientName: string;
   sourceServiceId: string;
   sourceServiceName: string;
   targetServiceId: string;
   targetServiceName: string;
-  quantity: number;
-  unitPrice: number;
+  quantity: number | null;
+  unitPrice: number | null;
+  customAmount: number | null;
   amount: number;
   transferredAt: string;
   comment: string | null;
@@ -35,7 +39,9 @@ export type NewBalanceTransferCommand = {
   clientId: string;
   sourceServiceId: string;
   targetServiceId: string;
-  quantity: number;
-  expectedUnitPrice: number;
+  targetClientId?: string | null;
+  quantity: number | null;
+  expectedUnitPrice: number | null;
+  customAmount?: number | null;
   comment: string | null;
 };

@@ -1496,7 +1496,7 @@ function ClientDirectory() {
             onClose={() => {
               if (!paymentPending) setSelected(null);
             }}
-            className={styles.profileDrawer}
+            width="480px"
           >
             {clientCardError ? <ClientNotice tone="warning" title={clientCardError} /> : null}
             {selectedCard && (
@@ -1619,6 +1619,7 @@ function ClientDirectory() {
                   <ClientBalanceTransfersPanel
                     key={`balance-transfers:${selectedCard.id}`}
                     clientId={selectedCard.id}
+                    clientName={clientName(selectedCard)}
                     canTransfer={canTransferBalance}
                     administrator={staff?.role === "administrator"}
                     queue={balanceTransfers}

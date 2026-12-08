@@ -26,9 +26,6 @@
 .muted {
   color: var(--color-muted);
 }
-.editorDrawer {
-  width: min(560px, 100vw);
-}
 .editorForm {
   display: grid;
   gap: 16px;

@@ -32,6 +32,10 @@ export interface BalanceTransferEntryResponse extends Parsable {
      */
     comment?: string | null | undefined;
     /**
+     * The customAmount property
+     */
+    customAmount?: number | null | undefined;
+    /**
      * The id property
      */
     id?: Guid | null | undefined;
@@ -40,6 +44,10 @@ export interface BalanceTransferEntryResponse extends Parsable {
      */
     quantity?: number | null | undefined;
     /**
+     * The sourceClientName property
+     */
+    sourceClientName?: string | null | undefined;
+    /**
      * The sourceServiceId property
      */
     sourceServiceId?: Guid | null | undefined;
@@ -47,6 +55,14 @@ export interface BalanceTransferEntryResponse extends Parsable {
      * The sourceServiceName property
      */
     sourceServiceName?: string | null | undefined;
+    /**
+     * The targetClientId property
+     */
+    targetClientId?: Guid | null | undefined;
+    /**
+     * The targetClientName property
+     */
+    targetClientName?: string | null | undefined;
     /**
      * The targetServiceId property
      */
@@ -803,6 +819,10 @@ export interface CreateBalanceTransferRequest extends Parsable {
      */
     comment?: string | null | undefined;
     /**
+     * The customAmount property
+     */
+    customAmount?: number | null | undefined;
+    /**
      * The expectedUnitPrice property
      */
     expectedUnitPrice?: number | null | undefined;
@@ -814,6 +834,10 @@ export interface CreateBalanceTransferRequest extends Parsable {
      * The sourceServiceId property
      */
     sourceServiceId?: Guid | null | undefined;
+    /**
+     * The targetClientId property
+     */
+    targetClientId?: Guid | null | undefined;
     /**
      * The targetServiceId property
      */
@@ -2379,10 +2403,14 @@ export function deserializeIntoBalanceTransferEntryResponse(balanceTransferEntry
         "amount": n => { balanceTransferEntryResponse.amount = n.getNumberValue(); },
         "clientId": n => { balanceTransferEntryResponse.clientId = n.getGuidValue(); },
         "comment": n => { balanceTransferEntryResponse.comment = n.getStringValue(); },
+        "customAmount": n => { balanceTransferEntryResponse.customAmount = n.getNumberValue(); },
         "id": n => { balanceTransferEntryResponse.id = n.getGuidValue(); },
         "quantity": n => { balanceTransferEntryResponse.quantity = n.getNumberValue(); },
+        "sourceClientName": n => { balanceTransferEntryResponse.sourceClientName = n.getStringValue(); },
         "sourceServiceId": n => { balanceTransferEntryResponse.sourceServiceId = n.getGuidValue(); },
         "sourceServiceName": n => { balanceTransferEntryResponse.sourceServiceName = n.getStringValue(); },
+        "targetClientId": n => { balanceTransferEntryResponse.targetClientId = n.getGuidValue(); },
+        "targetClientName": n => { balanceTransferEntryResponse.targetClientName = n.getStringValue(); },
         "targetServiceId": n => { balanceTransferEntryResponse.targetServiceId = n.getGuidValue(); },
         "targetServiceName": n => { balanceTransferEntryResponse.targetServiceName = n.getStringValue(); },
         "transferredAt": n => { balanceTransferEntryResponse.transferredAt = n.getDateValue(); },
@@ -2907,9 +2935,11 @@ export function deserializeIntoCreateBalanceTransferRequest(createBalanceTransfe
     return {
         "commandId": n => { createBalanceTransferRequest.commandId = n.getGuidValue(); },
         "comment": n => { createBalanceTransferRequest.comment = n.getStringValue(); },
+        "customAmount": n => { createBalanceTransferRequest.customAmount = n.getNumberValue(); },
         "expectedUnitPrice": n => { createBalanceTransferRequest.expectedUnitPrice = n.getNumberValue(); },
         "quantity": n => { createBalanceTransferRequest.quantity = n.getNumberValue(); },
         "sourceServiceId": n => { createBalanceTransferRequest.sourceServiceId = n.getGuidValue(); },
+        "targetClientId": n => { createBalanceTransferRequest.targetClientId = n.getGuidValue(); },
         "targetServiceId": n => { createBalanceTransferRequest.targetServiceId = n.getGuidValue(); },
     }
 }
@@ -4952,10 +4982,14 @@ export function serializeBalanceTransferEntryResponse(writer: SerializationWrite
     writer.writeNumberValue("amount", balanceTransferEntryResponse.amount);
     writer.writeGuidValue("clientId", balanceTransferEntryResponse.clientId);
     writer.writeStringValue("comment", balanceTransferEntryResponse.comment);
+    writer.writeNumberValue("customAmount", balanceTransferEntryResponse.customAmount);
     writer.writeGuidValue("id", balanceTransferEntryResponse.id);
     writer.writeNumberValue("quantity", balanceTransferEntryResponse.quantity);
+    writer.writeStringValue("sourceClientName", balanceTransferEntryResponse.sourceClientName);
     writer.writeGuidValue("sourceServiceId", balanceTransferEntryResponse.sourceServiceId);
     writer.writeStringValue("sourceServiceName", balanceTransferEntryResponse.sourceServiceName);
+    writer.writeGuidValue("targetClientId", balanceTransferEntryResponse.targetClientId);
+    writer.writeStringValue("targetClientName", balanceTransferEntryResponse.targetClientName);
     writer.writeGuidValue("targetServiceId", balanceTransferEntryResponse.targetServiceId);
     writer.writeStringValue("targetServiceName", balanceTransferEntryResponse.targetServiceName);
     writer.writeDateValue("transferredAt", balanceTransferEntryResponse.transferredAt);
@@ -5480,9 +5514,11 @@ export function serializeCreateBalanceTransferRequest(writer: SerializationWrite
     if (!createBalanceTransferRequest || isSerializingDerivedType) { return; }
     writer.writeGuidValue("commandId", createBalanceTransferRequest.commandId);
     writer.writeStringValue("comment", createBalanceTransferRequest.comment);
+    writer.writeNumberValue("customAmount", createBalanceTransferRequest.customAmount);
     writer.writeNumberValue("expectedUnitPrice", createBalanceTransferRequest.expectedUnitPrice);
     writer.writeNumberValue("quantity", createBalanceTransferRequest.quantity);
     writer.writeGuidValue("sourceServiceId", createBalanceTransferRequest.sourceServiceId);
+    writer.writeGuidValue("targetClientId", createBalanceTransferRequest.targetClientId);
     writer.writeGuidValue("targetServiceId", createBalanceTransferRequest.targetServiceId);
 }
 /**
