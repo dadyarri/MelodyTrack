@@ -17,6 +17,7 @@ public sealed class BalanceTransferStoreTests(PostgreSqlFixture fixture) : IClas
     private static readonly Guid Client = Guid.Parse("019a2c63-8c00-7000-8000-000000009942");
     private static readonly Guid Source = Guid.Parse("019a2c63-8c00-7000-8000-000000009943");
     private static readonly Guid Target = Guid.Parse("019a2c63-8c00-7000-8000-000000009944");
+    private static readonly Guid Recipient = Guid.Parse("019a2c63-8c00-7000-8000-000000009948");
 
     [Fact]
     public Task Options_AdministratorCanReadWithoutTransferComment() => WithStore(async setup =>
@@ -100,6 +101,58 @@ public sealed class BalanceTransferStoreTests(PostgreSqlFixture fixture) : IClas
     });
 
     [Fact]
+    public Task Create_CustomAmountTransfersMoneyToSameServiceForAnotherClientAndAppearsInBothHistories() => WithStore(async setup =>
+    {
+        var actor = await setup.Actor();
+        await setup.AddPayment(5000m);
+        await setup.Database.Query("INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES (@id,'Recipient','Client',CURRENT_TIMESTAMP)")
+            .WithParameter("id", Recipient).ExecuteAsync(Token);
+
+        var transferred = await setup.Service.CreateAsync(Client, Guid.NewGuid(), Source, Source, null, null,
+            "Часть остатка", actor, Token, Recipient, 2300m);
+        var sourceOptions = await setup.Service.ReadOptionsAsync(Client, actor, Token);
+        var targetOptions = await setup.Service.ReadOptionsAsync(Recipient, actor, Token);
+        var clients = await setup.Directory.ReadAsync(new(Archive: "all"), new(Reader), Token);
+
+        Assert.True(transferred.IsSuccess);
+        Assert.Null(transferred.Value.Quantity);
+        Assert.Null(transferred.Value.UnitPrice);
+        Assert.Equal(2300m, transferred.Value.CustomAmount);
+        Assert.Equal("Test Client", transferred.Value.SourceClientName);
+        Assert.Equal("Client Recipient", transferred.Value.TargetClientName);
+        Assert.Equal(2700m, Assert.Single(sourceOptions.Value.Sources).Amount);
+        Assert.Equal(2300m, Assert.Single(targetOptions.Value.Sources).Amount);
+        Assert.Equal(transferred.Value.Id, Assert.Single(sourceOptions.Value.Transfers).Id);
+        Assert.Equal(transferred.Value.Id, Assert.Single(targetOptions.Value.Transfers).Id);
+        Assert.Equal(2300m, Assert.Single(clients.Items, item => item.Id == Recipient).Balance!.Amount);
+    });
+
+    [Fact]
+    public Task Migration_BackfillsExistingTransfersAsSameClientTransfers() => WithStore(async setup =>
+    {
+        var transfer = await setup.Database.Query("""
+            SELECT target_client_id AS "TargetClientId",quantity AS "Quantity",unit_price AS "UnitPrice",
+                   custom_amount AS "CustomAmount"
+            FROM public.balance_transfers WHERE id=@id
+            """).WithParameter("id", Guid.Parse("019a2c63-8c00-7000-8000-000000009949"))
+            .GetSingleAsync<TransferBackfillRow>(Token);
+
+        Assert.Equal(Client, transfer.TargetClientId);
+        Assert.Equal(1, transfer.Quantity);
+        Assert.Equal(1000m, transfer.UnitPrice);
+        Assert.Null(transfer.CustomAmount);
+    }, async setup =>
+    {
+        await setup.Database.Query("""
+            INSERT INTO public.balance_transfers(id,client_id,source_service_id,target_service_id,quantity,unit_price,
+                amount,transferred_at,author_staff_id,protected_comment,protected_request_fingerprint)
+            VALUES (@id,@client,@source,@target,1,1000,1000,CURRENT_TIMESTAMP,@reader,NULL,'legacy-fingerprint')
+            """).WithParameter("id", Guid.Parse("019a2c63-8c00-7000-8000-000000009949"))
+            .WithParameter("client", Client).WithParameter("source", Source).WithParameter("target", Target)
+            .WithParameter("reader", Reader).ExecuteAsync(Token);
+    });
+
+    [Fact]
     public Task ConcurrentTransfers_CannotSpendTheSameSourceBalanceTwice() => WithStore(async setup =>
     {
         var actor = await setup.Actor();
@@ -115,7 +168,7 @@ public sealed class BalanceTransferStoreTests(PostgreSqlFixture fixture) : IClas
         Assert.Single(attempts, result => result.IsFailure);
     });
 
-    private async Task WithStore(Func<Setup, Task> action)
+    private async Task WithStore(Func<Setup, Task> action, Func<Setup, Task>? beforeExtension = null)
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
@@ -141,7 +194,11 @@ public sealed class BalanceTransferStoreTests(PostgreSqlFixture fixture) : IClas
             .WithParameter("source", Source).WithParameter("target", Target).ExecuteAsync(Token);
         using var protection = new PersonalDataProtector("test",
             new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
-        await action(new(database, new BalanceTransferService(new BalanceTransferStore(database, protection)), protection));
+        var setup = new Setup(database, new BalanceTransferService(new BalanceTransferStore(database, protection)), protection);
+        if (beforeExtension is not null) await beforeExtension(setup);
+        var extension = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0056_ExtendBalanceTransfers.sql"), Token);
+        await database.Query(extension).ExecuteAsync(Token);
+        await action(setup);
     }
 
     private sealed record Setup(Database Database, BalanceTransferService Service, PersonalDataProtector Protection)
@@ -168,4 +225,6 @@ public sealed class BalanceTransferStoreTests(PostgreSqlFixture fixture) : IClas
                 .WithParameter("reader", Reader).WithParameter("amount", amount).ExecuteAsync(Token);
         }
     }
+
+    private sealed record TransferBackfillRow(Guid TargetClientId, int? Quantity, decimal? UnitPrice, decimal? CustomAmount);
 }

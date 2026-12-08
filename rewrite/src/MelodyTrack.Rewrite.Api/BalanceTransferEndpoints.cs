@@ -9,9 +9,11 @@ public sealed record CreateBalanceTransferRequest(
     [property: JsonRequired] Guid CommandId,
     [property: JsonRequired] Guid SourceServiceId,
     [property: JsonRequired] Guid TargetServiceId,
-    [property: JsonRequired] int Quantity,
-    [property: JsonRequired] decimal ExpectedUnitPrice,
-    string? Comment)
+    int? Quantity,
+    decimal? ExpectedUnitPrice,
+    string? Comment,
+    Guid? TargetClientId = null,
+    decimal? CustomAmount = null)
 {
     public override string ToString() => nameof(CreateBalanceTransferRequest);
 }
@@ -24,9 +26,10 @@ public sealed record BalanceTransferTargetResponse(Guid ServiceId, string Servic
 {
     public override string ToString() => nameof(BalanceTransferTargetResponse);
 }
-public sealed record BalanceTransferEntryResponse(Guid Id, Guid ClientId, Guid SourceServiceId,
-    string SourceServiceName, Guid TargetServiceId, string TargetServiceName, int Quantity, decimal UnitPrice,
-    decimal Amount, DateTimeOffset TransferredAt, string? Comment)
+public sealed record BalanceTransferEntryResponse(Guid Id, Guid ClientId, string SourceClientName,
+    Guid SourceServiceId, string SourceServiceName, Guid TargetClientId, string TargetClientName,
+    Guid TargetServiceId, string TargetServiceName, int? Quantity, decimal? UnitPrice,
+    decimal? CustomAmount, decimal Amount, DateTimeOffset TransferredAt, string? Comment)
 {
     public override string ToString() => nameof(BalanceTransferEntryResponse);
 }
@@ -73,13 +76,14 @@ public static class BalanceTransferEndpoints
         context.Response.Headers.CacheControl = "no-store";
         var result = await service.CreateAsync(clientId, request.CommandId, request.SourceServiceId,
             request.TargetServiceId, request.Quantity, request.ExpectedUnitPrice, request.Comment,
-            current.Actor, token);
+            current.Actor, token, request.TargetClientId, request.CustomAmount);
         return result.ToHttpResult(value => TypedResults.Ok(ToResponse(value)), MapIssue);
     }
 
     private static BalanceTransferEntryResponse ToResponse(BalanceTransferEntry item) => new(item.Id,item.ClientId,
-        item.SourceServiceId,item.SourceServiceName,item.TargetServiceId,item.TargetServiceName,item.Quantity,
-        item.UnitPrice,item.Amount,item.TransferredAt,item.Comment);
+        item.SourceClientName,item.SourceServiceId,item.SourceServiceName,item.TargetClientId,item.TargetClientName,
+        item.TargetServiceId,item.TargetServiceName,item.Quantity,item.UnitPrice,item.CustomAmount,item.Amount,
+        item.TransferredAt,item.Comment);
 
     private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code,
         "Перенос баланса не выполнен. Проверьте права и актуальные данные.", issue.Field);

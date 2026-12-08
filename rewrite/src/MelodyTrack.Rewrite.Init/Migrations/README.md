@@ -189,6 +189,11 @@ receipt команд и истории решений. `0053_AddVacationNotifica
 
 `0055_AddWorkingScheduleNotifications.sql` adds the typed `workingScheduleChanged` staff notification event for future successful schedule application. The event is not emitted while application remains blocked on conflict checking.
 
+`0056_ExtendBalanceTransfers.sql` enables custom monetary amounts and transfers
+between clients. Existing transfers keep their source client as the target client;
+the migration temporarily removes the immutable trigger only for this backfill,
+then restores it. The transfer journal remains append-only after migration.
+
 ## C#-миграции
 
 Для файла `0002_UpdateClients.cs` используется обработчик с именем из файла:

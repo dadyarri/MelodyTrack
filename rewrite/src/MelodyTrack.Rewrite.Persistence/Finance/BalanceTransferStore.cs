@@ -33,7 +33,7 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
                 UNION ALL
                 SELECT t.source_service_id, -t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId
                 UNION ALL
-                SELECT t.target_service_id, t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId
+                SELECT t.target_service_id, t.amount FROM public.balance_transfers t WHERE t.target_client_id=@clientId
             )
             SELECT s.id AS "ServiceId", s.name AS "ServiceName", sum(m.amount)::numeric AS "Amount"
             FROM movements m JOIN public.services s ON s.id=m.service_id
@@ -49,13 +49,21 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
             ORDER BY s.name,s.id
             """).WithParameter("now", now).GetAllAsync<BalanceTransferTarget>(token);
         var transferRows = await transaction.Query("""
-            SELECT t.id AS "Id",t.client_id AS "ClientId",t.source_service_id AS "SourceServiceId",
+            SELECT t.id AS "Id",t.client_id AS "ClientId",
+                concat_ws(' ',NULLIF(btrim(source_client.last_name),''),NULLIF(btrim(source_client.first_name),''),NULLIF(btrim(source_client.middle_name),'')) AS "SourceClientName",
+                t.target_client_id AS "TargetClientId",
+                concat_ws(' ',NULLIF(btrim(target_client.last_name),''),NULLIF(btrim(target_client.first_name),''),NULLIF(btrim(target_client.middle_name),'')) AS "TargetClientName",
+                t.source_service_id AS "SourceServiceId",
                 source.name AS "SourceServiceName",t.target_service_id AS "TargetServiceId",
                 target.name AS "TargetServiceName",t.quantity AS "Quantity",t.unit_price AS "UnitPrice",
-                t.amount AS "Amount",t.transferred_at AS "TransferredAt",t.protected_comment AS "ProtectedComment"
+                t.custom_amount AS "CustomAmount",t.amount AS "Amount",t.transferred_at AS "TransferredAt",
+                t.protected_comment AS "ProtectedComment"
             FROM public.balance_transfers t JOIN public.services source ON source.id=t.source_service_id
             JOIN public.services target ON target.id=t.target_service_id
-            WHERE t.client_id=@clientId ORDER BY t.transferred_at DESC,t.id DESC LIMIT 20
+            JOIN public.clients source_client ON source_client.id=t.client_id
+            JOIN public.clients target_client ON target_client.id=t.target_client_id
+            WHERE t.client_id=@clientId OR t.target_client_id=@clientId
+            ORDER BY t.transferred_at DESC,t.id DESC LIMIT 20
             """).WithParameter("clientId", clientId).GetAllAsync<TransferRow>(token);
         var transfers = new List<BalanceTransferEntry>(transferRows.Count);
         foreach (var row in transferRows)
@@ -79,14 +87,20 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
         var auth = await AuthorizeWrite(transaction, command.AuthorId, now, command.Comment, token);
         if (auth.IsFailure) return auth.Error;
         var previous = await transaction.Query("""
-            SELECT transfer.id AS "Id",transfer.client_id AS "ClientId",transfer.source_service_id AS "SourceServiceId",
+            SELECT transfer.id AS "Id",transfer.client_id AS "ClientId",
+                concat_ws(' ',NULLIF(btrim(source_client.last_name),''),NULLIF(btrim(source_client.first_name),''),NULLIF(btrim(source_client.middle_name),'')) AS "SourceClientName",
+                transfer.target_client_id AS "TargetClientId",
+                concat_ws(' ',NULLIF(btrim(target_client.last_name),''),NULLIF(btrim(target_client.first_name),''),NULLIF(btrim(target_client.middle_name),'')) AS "TargetClientName",
+                transfer.source_service_id AS "SourceServiceId",
                 source.name AS "SourceServiceName",transfer.target_service_id AS "TargetServiceId",
                 target.name AS "TargetServiceName",transfer.quantity AS "Quantity",transfer.unit_price AS "UnitPrice",
-                transfer.amount AS "Amount",transfer.transferred_at AS "TransferredAt",transfer.protected_comment AS "ProtectedComment",
+                transfer.custom_amount AS "CustomAmount",transfer.amount AS "Amount",transfer.transferred_at AS "TransferredAt",transfer.protected_comment AS "ProtectedComment",
                 transfer.author_staff_id AS "AuthorId",transfer.protected_request_fingerprint AS "Fingerprint"
             FROM public.balance_transfers transfer
             JOIN public.services source ON source.id=transfer.source_service_id
-            JOIN public.services target ON target.id=transfer.target_service_id WHERE transfer.id=@id
+            JOIN public.services target ON target.id=transfer.target_service_id
+            JOIN public.clients source_client ON source_client.id=transfer.client_id
+            JOIN public.clients target_client ON target_client.id=transfer.target_client_id WHERE transfer.id=@id
             """).WithParameter("id", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(token);
         if (previous is not null)
         {
@@ -96,11 +110,15 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
             return ToEntry(previous, protection.Unprotect(previous.ProtectedComment, Context(previous.Id)));
         }
 
-        var client = await transaction.Query("""
-            SELECT id FROM public.clients WHERE id=@id FOR UPDATE
-            """).WithParameter("id", command.ClientId).GetSingleOrDefaultAsync<ClientRow>(token);
-        if (client is null) return Error(new ModelError.NotFound(), "clientId");
-        if (command.SourceServiceId == command.TargetServiceId) return Error(new ModelError.InvalidValue(), "targetServiceId");
+        var targetClientId = command.TargetClientId ?? command.ClientId;
+        var lockedClients = await transaction.Query("""
+            SELECT id FROM public.clients WHERE id=ANY(@ids) ORDER BY id FOR UPDATE
+            """).WithParameter("ids", new[] { command.ClientId, targetClientId }.Distinct().ToArray())
+            .GetAllAsync<Guid>(token);
+        if (!lockedClients.Contains(command.ClientId)) return Error(new ModelError.NotFound(), "clientId");
+        if (!lockedClients.Contains(targetClientId)) return Error(new ModelError.NotFound(), "targetClientId");
+        if (command.SourceServiceId == command.TargetServiceId && targetClientId == command.ClientId)
+            return Error(new ModelError.InvalidValue(), "targetServiceId");
 
         await transaction.Query("SELECT pg_advisory_xact_lock(hashtextextended(@key,0))")
             .WithParameter("key", "catalogue-target:service:" + command.TargetServiceId.ToString("N"))
@@ -117,12 +135,29 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
             """).WithParameter("now", now).WithParameter("id", command.TargetServiceId)
             .GetSingleOrDefaultAsync<TargetRow>(token);
         if (target is null) return Error(new ModelError.NotFound(), "targetServiceId");
-        if (target.IsArchived || target.IsConsultation || target.UnitPrice is null or <= 0)
+        if (target.IsArchived || target.IsConsultation)
             return Error(new FinanceError.MissingPrice(), "targetServiceId");
-        if (target.UnitPrice != command.ExpectedUnitPrice) return Error(new FinanceError.PriceChanged(), "expectedUnitPrice");
-        var calculatedAmount = BalanceTransferRules.CalculateAmount(command.Quantity, target.UnitPrice.Value);
-        if (calculatedAmount.IsFailure) return calculatedAmount.Error;
-        var amount = calculatedAmount.Value.Amount;
+        decimal amount;
+        if (command.CustomAmount is null)
+        {
+            if (command.Quantity is not { } quantity || command.ExpectedUnitPrice is not { } expectedPrice)
+                return Error(new ModelError.InvalidValue(), "amount");
+            if (target.UnitPrice is not { } currentPrice || currentPrice <= 0)
+                return Error(new FinanceError.MissingPrice(), "targetServiceId");
+            if (currentPrice != expectedPrice) return Error(new FinanceError.PriceChanged(), "expectedUnitPrice");
+            var calculatedAmount = BalanceTransferRules.CalculateAmount(quantity, currentPrice);
+            if (calculatedAmount.IsFailure) return calculatedAmount.Error;
+            amount = calculatedAmount.Value.Amount;
+        }
+        else
+        {
+            var custom = Money.Create(command.CustomAmount.Value);
+            if (custom.IsFailure || command.CustomAmount <= 0 || command.CustomAmount > 999999999999.99m)
+                return Error(new ModelError.InvalidValue(), "customAmount");
+            if (command.Quantity is not null || command.ExpectedUnitPrice is not null)
+                return Error(new ModelError.InvalidValue(), "amount");
+            amount = custom.Value.Amount;
+        }
         if (amount > 999999999999.99m) return Error(new ModelError.InvalidValue(), "quantity");
 
         var source = await transaction.Query("SELECT id FROM public.services WHERE id=@id FOR SHARE")
@@ -134,31 +169,39 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
                 UNION ALL
                 SELECT -t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId AND t.source_service_id=@serviceId
                 UNION ALL
-                SELECT t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId AND t.target_service_id=@serviceId
+                SELECT t.amount FROM public.balance_transfers t WHERE t.target_client_id=@clientId AND t.target_service_id=@serviceId
             ) m
             """).WithParameter("clientId", command.ClientId).WithParameter("serviceId", command.SourceServiceId)
             .GetSingleAsync<decimal>(token);
-        var available = BalanceTransferRules.EnsureAvailable(calculatedAmount.Value, sourceBalance);
+        var available = BalanceTransferRules.EnsureAvailable(Money.Create(amount).Value, sourceBalance);
         if (available.IsFailure) return available.Error;
 
         var protectedComment = protection.Protect(command.Comment, Context(command.CommandId));
         var protectedFingerprint = protection.Protect(Convert.ToBase64String(command.Fingerprint), FingerprintContext(command.CommandId));
         await transaction.Query("""
-            INSERT INTO public.balance_transfers(id,client_id,source_service_id,target_service_id,quantity,unit_price,
-                amount,transferred_at,author_staff_id,protected_comment,protected_request_fingerprint)
-            VALUES (@id,@client,@source,@target,@quantity,@price,@amount,@now,@author,@comment,@fingerprint)
+            INSERT INTO public.balance_transfers(id,client_id,target_client_id,source_service_id,target_service_id,
+                quantity,unit_price,custom_amount,amount,transferred_at,author_staff_id,protected_comment,protected_request_fingerprint)
+            VALUES (@id,@client,@targetClient,@source,@target,@quantity,@price,@customAmount,@amount,@now,@author,@comment,@fingerprint)
             """).WithParameter("id", command.CommandId).WithParameter("client", command.ClientId)
+            .WithParameter("targetClient", targetClientId)
             .WithParameter("source", command.SourceServiceId).WithParameter("target", command.TargetServiceId)
-            .WithParameter("quantity", command.Quantity).WithParameter("price", target.UnitPrice.Value)
+            .WithParameter("quantity", command.Quantity).WithParameter("price", command.CustomAmount is null ? target.UnitPrice : null)
+            .WithParameter("customAmount", command.CustomAmount)
             .WithParameter("amount", amount).WithParameter("now", now).WithParameter("author", command.AuthorId.Value)
             .WithParameter("comment", protectedComment).WithParameter("fingerprint", protectedFingerprint).ExecuteAsync(token);
         var row = await transaction.Query("""
-            SELECT t.id AS "Id",t.client_id AS "ClientId",t.source_service_id AS "SourceServiceId",
+            SELECT t.id AS "Id",t.client_id AS "ClientId",
+                concat_ws(' ',NULLIF(btrim(source_client.last_name),''),NULLIF(btrim(source_client.first_name),''),NULLIF(btrim(source_client.middle_name),'')) AS "SourceClientName",
+                t.target_client_id AS "TargetClientId",
+                concat_ws(' ',NULLIF(btrim(target_client.last_name),''),NULLIF(btrim(target_client.first_name),''),NULLIF(btrim(target_client.middle_name),'')) AS "TargetClientName",
+                t.source_service_id AS "SourceServiceId",
                 source.name AS "SourceServiceName",t.target_service_id AS "TargetServiceId",
                 target.name AS "TargetServiceName",t.quantity AS "Quantity",t.unit_price AS "UnitPrice",
-                t.amount AS "Amount",t.transferred_at AS "TransferredAt",t.protected_comment AS "ProtectedComment"
+                t.custom_amount AS "CustomAmount",t.amount AS "Amount",t.transferred_at AS "TransferredAt",t.protected_comment AS "ProtectedComment"
             FROM public.balance_transfers t JOIN public.services source ON source.id=t.source_service_id
-            JOIN public.services target ON target.id=t.target_service_id WHERE t.id=@id
+            JOIN public.services target ON target.id=t.target_service_id
+            JOIN public.clients source_client ON source_client.id=t.client_id
+            JOIN public.clients target_client ON target_client.id=t.target_client_id WHERE t.id=@id
             """).WithParameter("id", command.CommandId).GetSingleAsync<TransferRow>(token);
         await transaction.CommitAsync(token);
         return ToEntry(row, command.Comment);
@@ -201,17 +244,20 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
     private static string FingerprintContext(Guid id) => $"balance-transfers/{id:N}/fingerprint";
     private static ErrorList Error(DomainError error, string? field = null) => ErrorList.Single(error, field);
     private static BalanceTransferEntry ToEntry(TransferRow row, string? comment) => new(row.Id,row.ClientId,
-        row.SourceServiceId,row.SourceServiceName,row.TargetServiceId,row.TargetServiceName,row.Quantity,
-        row.UnitPrice,row.Amount,Utc(row.TransferredAt),comment);
+        row.SourceClientName,row.SourceServiceId,row.SourceServiceName,row.TargetClientId,row.TargetClientName,
+        row.TargetServiceId,row.TargetServiceName,row.Quantity,row.UnitPrice,row.CustomAmount,row.Amount,
+        Utc(row.TransferredAt),comment);
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc), TimeSpan.Zero);
-    private sealed record ClientRow(Guid Id);
     private sealed record TargetRow(string Name, bool IsArchived, bool IsConsultation, decimal? UnitPrice);
     private class TransferRow
     {
         public Guid Id { get; init; } public Guid ClientId { get; init; }
+        public string SourceClientName { get; init; } = ""; public Guid TargetClientId { get; init; }
+        public string TargetClientName { get; init; } = "";
         public Guid SourceServiceId { get; init; } public string SourceServiceName { get; init; } = "";
         public Guid TargetServiceId { get; init; } public string TargetServiceName { get; init; } = "";
-        public int Quantity { get; init; } public decimal UnitPrice { get; init; } public decimal Amount { get; init; }
+        public int? Quantity { get; init; } public decimal? UnitPrice { get; init; }
+        public decimal? CustomAmount { get; init; } public decimal Amount { get; init; }
         public DateTime TransferredAt { get; init; } public string? ProtectedComment { get; init; }
     }
     private sealed class ReceiptRow : TransferRow { public Guid AuthorId { get; init; } public string? Fingerprint { get; init; } }

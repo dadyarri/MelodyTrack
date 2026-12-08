@@ -58,8 +58,8 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
                     SELECT t.client_id,t.source_service_id,-t.amount FROM public.balance_transfers t
                     WHERE t.client_id=ANY(@ids)
                     UNION ALL
-                    SELECT t.client_id,t.target_service_id,t.amount FROM public.balance_transfers t
-                    WHERE t.client_id=ANY(@ids)
+                    SELECT t.target_client_id AS client_id,t.target_service_id AS service_id,t.amount FROM public.balance_transfers t
+                    WHERE t.target_client_id=ANY(@ids)
                 )
                 SELECT m.client_id AS "ClientId", m.service_id AS "ServiceId", s.name AS "ServiceName",
                        sum(m.amount)::numeric AS "Amount"
