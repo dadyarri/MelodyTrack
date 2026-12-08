@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { useStaffSession } from "@/entities/session";
+import { getWorkingSchedulesOverview } from "@/entities/working-schedules";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { PaymentOfflineProvider } from "@/features/payment-offline/model/PaymentOfflineProvider";
@@ -42,6 +43,9 @@ export default function AuthenticatedApplication(props: {
   onToggleAppearance: () => void;
 }) {
   const { staff, status, request, synchronizeIdentity } = useStaffSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [initialSetupPromptedFor, setInitialSetupPromptedFor] = useState<string | null>(null);
   useEffect(() => {
     if (status !== "authenticated") return;
     const controller = new AbortController();
@@ -55,6 +59,31 @@ export default function AuthenticatedApplication(props: {
       stop();
     };
   }, [status, request, synchronizeIdentity]);
+  useEffect(() => {
+    if (status !== "authenticated" || !staff || initialSetupPromptedFor === staff.staffId) return;
+    const controller = new AbortController();
+    request((api, signal) => getWorkingSchedulesOverview(api, signal), controller.signal)
+      .then((overview) => {
+        if (controller.signal.aborted) return;
+        setInitialSetupPromptedFor(staff.staffId);
+        if ((!overview.canPrepare && !overview.canManage) || !overview.ownNeedsInitialSetup) return;
+        if (
+          location.pathname !== "/settings" ||
+          new URLSearchParams(location.search).get("tab") !== "schedule"
+        )
+          navigate("/settings?tab=schedule", { replace: true });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [
+    status,
+    staff,
+    request,
+    initialSetupPromptedFor,
+    location.pathname,
+    location.search,
+    navigate,
+  ]);
   return (
     <PaymentOfflineProvider key={`${props.staffId}:payments`}>
       <CatalogueOfflineProvider key={props.staffId}>
@@ -96,6 +125,7 @@ export default function AuthenticatedApplication(props: {
               (grant) => grant.permission === "ownAbsenceRequests" && grant.allowed,
             ) === true
           }
+          canUseWorkingSchedules
         >
           <Suspense
             fallback={

@@ -12,7 +12,8 @@ export type StaffNotificationEventKind =
   | "appointmentMoved"
   | "appointmentCancelled"
   | "vacationRequestChanged"
-  | "vacationChanged";
+  | "vacationChanged"
+  | "workingScheduleChanged";
 
 export type StaffNotification = {
   id: string;
@@ -41,6 +42,7 @@ type Props = {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onOpenVacation?: (item: StaffNotification) => void;
+  onOpenWorkingSchedule?: (item: StaffNotification) => void;
 };
 
 function title(item: StaffNotification): string {
@@ -63,6 +65,8 @@ function title(item: StaffNotification): string {
       return "Заявка на отпуск обновлена";
     case "vacationChanged":
       return "Отпуск обновлён";
+    case "workingScheduleChanged":
+      return "График сотрудника обновлён";
   }
 }
 
@@ -107,6 +111,7 @@ export function StaffNotificationInbox({
   onMarkRead,
   onMarkAllRead,
   onOpenVacation,
+  onOpenWorkingSchedule,
 }: Props) {
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.readAt && !pendingReadIds.has(item.id)).length,
@@ -179,6 +184,17 @@ export function StaffNotificationInbox({
                           <span className={styles.unreadMark} aria-hidden="true" />
                           Непрочитанное
                         </span>
+                      ) : null}
+                      {item.eventKind === "workingScheduleChanged" && onOpenWorkingSchedule ? (
+                        <PaperButton
+                          size="small"
+                          onClick={() => {
+                            if (unread) onMarkRead(item.id);
+                            onOpenWorkingSchedule(item);
+                          }}
+                        >
+                          Открыть график
+                        </PaperButton>
                       ) : null}
                     </div>
                     {details ? <div className={styles.details}>{details}</div> : null}

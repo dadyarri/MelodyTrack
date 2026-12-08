@@ -15,6 +15,7 @@ interface TourStep {
     | "clients"
     | "payments"
     | "vacations"
+    | "working-schedules"
     | "client-sources"
     | "contact-kinds"
     | "expense-categories"
@@ -254,6 +255,27 @@ const vacationRequestSteps: TourStep[] = [
     text: "Пока заявка ожидает решения, сотрудник может исправить или отозвать её. Отклонённую заявку нужно создать заново.",
     selector: '[data-guide-target="vacation-requests"]',
     page: "vacations",
+  },
+];
+
+const workingScheduleSteps: TourStep[] = [
+  {
+    title: "Мой график",
+    text: "Здесь настраиваются часы по дням недели, выходные и отдельные даты. Заявку можно изменить или отозвать, пока она ожидает решения.",
+    selector: '[data-guide-target="working-schedules-own"]',
+    page: "working-schedules",
+  },
+  {
+    title: "Заявки на график",
+    text: "Здесь показаны ваши заявки. Суперпользователь открывает график и заявки каждого сотрудника кнопкой календаря в справочнике пользователей. Проверка конфликтов занятий пока недоступна, поэтому согласование и прямое применение выключены.",
+    selector: '[data-guide-target="working-schedules-requests"]',
+    page: "working-schedules",
+  },
+  {
+    title: "Помощь по графикам",
+    text: "Инструкция объясняет интервалы, выходные, исключения дат и перерывы.",
+    selector: '[data-guide-target="working-schedules-help"]',
+    page: "working-schedules",
   },
 ];
 
@@ -582,6 +604,7 @@ interface TrainingContextValue {
   openClientGuide: () => void;
   openPaymentGuide: () => void;
   openVacationGuide: () => void;
+  openWorkingScheduleGuide: () => void;
   openCatalogueGuide: (
     page:
       | "client-sources"
@@ -609,6 +632,7 @@ export function EmployeeTrainingProvider({
   canManageCatalogues = false,
   canUseVacations = false,
   canUseVacationRequests = false,
+  canUseWorkingSchedules = false,
   children,
 }: {
   staffId: string;
@@ -617,6 +641,7 @@ export function EmployeeTrainingProvider({
   canManageCatalogues?: boolean;
   canUseVacations?: boolean;
   canUseVacationRequests?: boolean;
+  canUseWorkingSchedules?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -628,6 +653,7 @@ export function EmployeeTrainingProvider({
       canManageCatalogues={canManageCatalogues}
       canUseVacations={canUseVacations}
       canUseVacationRequests={canUseVacationRequests}
+      canUseWorkingSchedules={canUseWorkingSchedules}
     >
       {children}
     </AccountTraining>
@@ -641,6 +667,7 @@ function AccountTraining({
   canManageCatalogues,
   canUseVacations,
   canUseVacationRequests,
+  canUseWorkingSchedules,
   children,
 }: {
   staffId: string;
@@ -649,6 +676,7 @@ function AccountTraining({
   canManageCatalogues: boolean;
   canUseVacations: boolean;
   canUseVacationRequests: boolean;
+  canUseWorkingSchedules: boolean;
   children: ReactNode;
 }) {
   const [progress, setProgress] = useState<TrainingProgress | null>(null);
@@ -661,7 +689,7 @@ function AccountTraining({
   const [resolvedCatalogueSteps, setResolvedCatalogueSteps] = useState<TourStep[] | null>(null);
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<
-    "clients" | "payments" | "vacations" | "catalogues"
+    "clients" | "payments" | "vacations" | "working-schedules" | "catalogues"
   >("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
     "client-sources" | "contact-kinds" | "expense-categories" | "rooms" | "services" | "users"
@@ -686,6 +714,7 @@ function AccountTraining({
     ...(canUsePayments ? (resolvedPaymentSteps ?? paymentSteps) : []),
     ...(canUseVacations ? vacationSteps : []),
     ...(canUseVacationRequests ? vacationRequestSteps : []),
+    ...(canUseWorkingSchedules ? workingScheduleSteps : []),
     ...(canManageCatalogues ? (resolvedCatalogueSteps ?? allCatalogueSteps) : []),
     ...settingsSteps,
   ];
@@ -775,11 +804,15 @@ function AccountTraining({
           ? "/payments"
           : step.page === "vacations"
             ? "/vacations"
-            : step.page === "settings"
-              ? "/settings"
-              : `/catalogues/${step.page}`;
-    if (location.pathname !== path) navigate(path);
-  }, [visibleGuide, step, location.pathname, navigate]);
+            : step.page === "working-schedules"
+              ? "/settings?tab=schedule"
+              : step.page === "settings"
+                ? "/settings"
+                : `/catalogues/${step.page}`;
+    const [pathname, query] = path.split("?");
+    if (location.pathname !== pathname || (query && location.search !== `?${query}`))
+      navigate(path);
+  }, [visibleGuide, step, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!visibleGuide || !canUseClientDirectory || location.pathname !== "/clients") {
@@ -1020,6 +1053,10 @@ function AccountTraining({
       setArticlePage("vacations");
       setArticleOpen(true);
     },
+    openWorkingScheduleGuide: () => {
+      setArticlePage("working-schedules");
+      setArticleOpen(true);
+    },
     openCatalogueGuide: (page) => {
       setArticlePage("catalogues");
       setCatalogueArticlePage(page);
@@ -1111,7 +1148,9 @@ function AccountTraining({
               ? "Платежи · инструкция"
               : articlePage === "vacations"
                 ? "Отпуска · инструкция"
-                : `${catalogueTitles[catalogueArticlePage]} · инструкция`
+                : articlePage === "working-schedules"
+                  ? "Графики сотрудников · инструкция"
+                  : `${catalogueTitles[catalogueArticlePage]} · инструкция`
         }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
@@ -1162,6 +1201,36 @@ function AccountTraining({
                 Если расписание ещё недоступно для предпросмотра, согласование остаётся выключенным.
                 Найденные занятия нужно отменить, перенести или изменить преподавателя до решения.
                 После этого занятия автоматически не восстанавливаются.
+              </p>
+            </section>
+          </div>
+        ) : articlePage === "working-schedules" ? (
+          <div className={styles.article}>
+            <section>
+              <h3>Дни и интервалы</h3>
+              <p>
+                Для каждого дня недели укажите один или несколько интервалов либо отметьте
+                «Выходной». Начало интервала должно быть раньше окончания в пределах одного дня.
+                Часы и перерывы настраиваются в строке своего дня. Ниже, в «Разовых изменениях»,
+                можно добавить дату с другими часами, выходным или разовым перерывом.
+              </p>
+            </section>
+            <section>
+              <h3>Перерывы и комментарий</h3>
+              <p>
+                Перерыв можно назначить на день недели или конкретную дату. Для новой или изменяемой
+                заявки нужен комментарий. Пока заявка ожидает решения, её можно изменить или
+                отозвать.
+              </p>
+            </section>
+            <section>
+              <h3>Согласование</h3>
+              <p>
+                Свой график откройте на вкладке «График» в профиле. Графики и заявки сотрудников
+                доступны суперу по кнопке календаря в справочнике пользователей. Заявки
+                рассматривает суперпользователь. Пока проверка конфликтов занятий не подключена,
+                кнопки одобрения и прямого применения недоступны. Отклонение сопровождается
+                обязательной причиной.
               </p>
             </section>
           </div>

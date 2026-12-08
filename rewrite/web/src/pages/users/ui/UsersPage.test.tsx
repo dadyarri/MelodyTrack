@@ -43,6 +43,10 @@ vi.mock("@/features/employee-training", () => ({
   useEmployeeTraining: () => ({ openCatalogueGuide: mocks.openCatalogueGuide }),
 }));
 
+vi.mock("@/widgets/working-schedules", () => ({
+  WorkingSchedulePanel: ({ staffId }: { staffId: string }) => <p>График сотрудника {staffId}</p>,
+}));
+
 vi.mock("@/entities/users/api/usersApi", () => ({
   getStaffDirectory: mocks.getStaffDirectory,
   inviteStaff: mocks.inviteStaff,
@@ -145,6 +149,15 @@ describe("UsersPage", () => {
   });
 
   afterEach(cleanup);
+
+  it("opens the selected employee schedule from the dataview row", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Рабочий график: Анна Иванова" }));
+
+    const drawer = await screen.findByRole("dialog", { name: "График: Анна Иванова" });
+    expect(within(drawer).getByText("График сотрудника staff-b")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Анна Иванова" })).toBeNull();
+  });
 
   it("waits for local storage to open before loading and caching users", async () => {
     mocks.storageStatus = "checking";

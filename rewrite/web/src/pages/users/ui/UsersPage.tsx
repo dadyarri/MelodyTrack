@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { getContactKinds } from "@/entities/catalogues/api/cataloguesApi";
 import type { ContactKind } from "@/entities/catalogues/model/catalogues";
@@ -41,6 +41,7 @@ import {
   PaperTooltip,
 } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
+import { WorkingSchedulePanel } from "@/widgets/working-schedules";
 import { StaffCardDrawer } from "./StaffCardDrawer";
 import { type StaffProfileDraft, StaffProfileDrawer } from "./StaffProfileDrawer";
 import styles from "./users.module.css";
@@ -78,6 +79,14 @@ export function UsersPage() {
   const training = useEmployeeTraining();
   const storage = useOfflineStorage();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scheduleStaffId = searchParams.get("schedule");
+  function openSchedule(staffId: string | null) {
+    const next = new URLSearchParams(searchParams);
+    if (staffId) next.set("schedule", staffId);
+    else next.delete("schedule");
+    setSearchParams(next, { replace: true });
+  }
   const [entries, setEntries] = useState<StaffDirectoryEntry[]>([]);
   const [cacheState, setCacheState] = useState<Omit<CacheRead<unknown>, "value"> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -186,6 +195,7 @@ export function UsersPage() {
     [entries, search, sort, stateFilter],
   );
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const scheduleEmployee = entries.find((entry) => entry.id === scheduleStaffId);
   const canManage =
     staff?.role === "superuser" && status === "authenticated" && !loading && !saving;
   useErrorNotification(error, { title: "Ошибка справочника пользователей" });
@@ -292,6 +302,16 @@ export function UsersPage() {
               </button>
             </PaperTooltip>
             <ContactActions entry={entry} />
+            <PaperTooltip title="Рабочий график">
+              <button
+                type="button"
+                aria-label={`Рабочий график: ${displayName}`}
+                data-guide-action="working-schedule"
+                onClick={() => openSchedule(entry.id)}
+              >
+                <Icon name="calendar" size={18} />
+              </button>
+            </PaperTooltip>
             <PaperTooltip title="Редактировать профиль">
               <span>
                 <button
@@ -475,15 +495,18 @@ export function UsersPage() {
       </div>
 
       <StaffCardDrawer
-        staff={
-          profileEditing === null
-            ? (entries.find((entry) => entry.id === selectedStaffId) ?? null)
-            : null
-        }
+        staff={entries.find((entry) => entry.id === selectedStaffId) ?? null}
         canEdit={canManage}
         onClose={() => setSelectedStaffId(null)}
         onEdit={beginProfileEditing}
       />
+      <PaperDrawer
+        title={`График: ${scheduleEmployee ? staffDisplayName(scheduleEmployee) : "сотрудник"}`}
+        open={scheduleStaffId !== null}
+        onClose={() => openSchedule(null)}
+      >
+        {scheduleStaffId && <WorkingSchedulePanel staffId={scheduleStaffId} />}
+      </PaperDrawer>
       <StaffProfileDrawer
         staff={profileEditing}
         contactKinds={contactKinds}

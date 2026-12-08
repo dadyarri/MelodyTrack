@@ -1,5 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { PersonalProfileSettings } from "@/features/edit-own-profile";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { SecuritySettings } from "@/features/manage-security";
@@ -7,6 +8,7 @@ import type { Appearance } from "@/shared/lib/appearance";
 import { Icon } from "@/shared/ui/Icon";
 import { PaperButton, PaperDialog, PaperTooltip } from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
+import { WorkingSchedulePanel } from "@/widgets/working-schedules";
 import styles from "./settings.module.css";
 
 export function SettingsPage({
@@ -18,6 +20,12 @@ export function SettingsPage({
 }) {
   const training = useEmployeeTraining();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab =
+    requestedTab === "security" || requestedTab === "preferences" || requestedTab === "schedule"
+      ? requestedTab
+      : "profile";
 
   return (
     <div className={layout.page} data-guide-target="settings-page">
@@ -33,10 +41,25 @@ export function SettingsPage({
         </PaperTooltip>
       </header>
 
-      <Tabs.Root defaultValue="profile" className={styles.tabs}>
+      <Tabs.Root
+        value={tab}
+        onValueChange={(value) => {
+          const next = new URLSearchParams(searchParams);
+          next.set("tab", String(value));
+          setSearchParams(next, { replace: true });
+        }}
+        className={styles.tabs}
+      >
         <Tabs.List className={styles.tabList} aria-label="Разделы настроек">
           <Tabs.Tab value="profile" className={styles.tab} data-guide-target="settings-profile-tab">
             Профиль
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="schedule"
+            className={styles.tab}
+            data-guide-target="settings-schedule-tab"
+          >
+            График
           </Tabs.Tab>
           <Tabs.Tab
             value="security"
@@ -51,6 +74,9 @@ export function SettingsPage({
         </Tabs.List>
         <Tabs.Panel value="profile" className={styles.panel} keepMounted>
           <PersonalProfileSettings />
+        </Tabs.Panel>
+        <Tabs.Panel value="schedule" className={styles.panel}>
+          <WorkingSchedulePanel />
         </Tabs.Panel>
         <Tabs.Panel value="security" className={styles.panel} keepMounted>
           <SecuritySettings />
@@ -90,6 +116,7 @@ export function SettingsPage({
             <p>
               На вкладке «Профиль» можно обновить свои личные данные и контакты. Средства входа и
               сеансы находятся на вкладке «Безопасность», тема и общий гайд — в «Предпочтениях».
+              Собственные рабочие часы и заявки доступны на вкладке «График».
             </p>
           </section>
           <section>

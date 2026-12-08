@@ -87,4 +87,14 @@ describe("app shell account menu", () => {
     expect(screen.queryByRole("link", { name: "Обучение" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Гайд по приложению" })).toBeDefined();
   });
+
+  it("keeps working schedules out of the main navigation", () => {
+    render(
+      <MemoryRouter>
+        <AppShell appearance="light" onToggleAppearance={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("link", { name: "Графики сотрудников" })).toBeNull();
+  });
 });

@@ -385,6 +385,14 @@ function ShellContent({
                 : `request=${encodeURIComponent(item.subjectId)}`;
             navigate(`/vacations?${query}`);
           }}
+          onOpenWorkingSchedule={(item) => {
+            setNotificationsOpen(false);
+            navigate(
+              item.subjectId === staff?.staffId
+                ? "/settings?tab=schedule"
+                : `/catalogues/users?schedule=${encodeURIComponent(item.subjectId)}`,
+            );
+          }}
         />
 
         <main id="main-content" className={styles.workspaceContent}>
