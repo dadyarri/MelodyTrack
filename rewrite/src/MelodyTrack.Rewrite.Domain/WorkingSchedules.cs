@@ -9,16 +9,13 @@ public sealed record LocalTimeWindow
     public TimeOnly StartsAt { get; }
     public TimeOnly EndsAt { get; }
 
-    public static Result<LocalTimeWindow, ErrorList> Create(TimeOnly startsAt, TimeOnly endsAt) => startsAt == endsAt
+    public static Result<LocalTimeWindow, ErrorList> Create(TimeOnly startsAt, TimeOnly endsAt) => startsAt >= endsAt
         ? ErrorList.Single(new TimeError.EmptyOrReversedInterval()) : new LocalTimeWindow(startsAt, endsAt);
 
     public Result<TimeInterval, ErrorList> OnDate(DateOnly date)
     {
-        var crossesMidnight = EndsAt < StartsAt;
-        if (crossesMidnight && date == DateOnly.MaxValue) return ErrorList.Single(new TimeError.OutOfRange());
-        var endDate = crossesMidnight ? date.AddDays(1) : date;
         var startsAt = SchoolTime.At(date, StartsAt);
-        var endsAt = SchoolTime.At(endDate, EndsAt);
+        var endsAt = SchoolTime.At(date, EndsAt);
         var validation = Validation.Collect(Validation.Check(startsAt), Validation.Check(endsAt));
         if (validation.IsFailure) return validation.Error;
         return TimeInterval.Create(startsAt.Value, endsAt.Value);
@@ -27,6 +24,12 @@ public sealed record LocalTimeWindow
 
 public sealed record WeeklyWorkingSlot(Weekday Weekday, LocalTimeWindow Window);
 public sealed record DatedBreak(DateOnly Date, LocalTimeWindow Window);
+public sealed record WorkingScheduleWindow(string StartsAt, string EndsAt);
+public sealed record WorkingScheduleDay(int Weekday, bool DayOff, IReadOnlyList<WorkingScheduleWindow> Windows);
+public sealed record WorkingScheduleException(DateOnly Date, bool DayOff, IReadOnlyList<WorkingScheduleWindow> Windows);
+public sealed record WorkingScheduleBreak(int? Weekday, DateOnly? Date, string StartsAt, string EndsAt);
+public sealed record WorkingScheduleDefinition(IReadOnlyList<WorkingScheduleDay> Days,
+    IReadOnlyList<WorkingScheduleException> Exceptions, IReadOnlyList<WorkingScheduleBreak> Breaks);
 public enum WorkingScheduleStatus { Draft, Submitted, Approved, Rejected }
 public sealed record WorkingPeriods(ImmutableArray<TimeInterval> Hours, ImmutableArray<TimeInterval> Breaks);
 

@@ -118,6 +118,10 @@ describe("rewrite API generation command", () => {
       "/api/vacations/**",
       "/api/vacation-requests",
       "/api/vacation-requests/**",
+      "/api/working-schedules",
+      "/api/working-schedules/**",
+      "/api/working-schedule-requests",
+      "/api/working-schedule-requests/**",
     ]);
     expect(calls[3]).toEqual(["normalize"]);
     expect(calls).toHaveLength(4);

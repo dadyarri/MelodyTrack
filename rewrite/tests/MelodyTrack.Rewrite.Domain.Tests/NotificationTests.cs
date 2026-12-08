@@ -50,4 +50,21 @@ public sealed class NotificationTests
 
         Assert.Equal(new NotificationEvent.VacationChanged(new(Guid(101)), Guid(102)), notification.Event);
     }
+
+    [Fact]
+    public void Create_WorkingScheduleChanged_RequiresStaffRecipientAndValidIdentifiers()
+    {
+        var recipient = new Actor.Staff(TestData.StaffId, StaffRole.Administrator);
+        var subject = new NotificationEvent.WorkingScheduleChanged(TestData.StaffId, Guid(102));
+
+        var notification = Ok(NotificationRules.Create(new(Guid(100)), recipient, subject, Utc(1, 0)));
+
+        Assert.Equal(subject, notification.Event);
+        AssertError(new ModelError.WrongOwner(), NotificationRules.Create(new(Guid(100)),
+            new Actor.Client(TestData.ClientId), subject, Utc(1, 0)));
+        AssertError(new IdentifierError.Empty(), NotificationRules.Create(new(Guid(100)), recipient,
+            new NotificationEvent.WorkingScheduleChanged(new(System.Guid.Empty), Guid(102)), Utc(1, 0)));
+        AssertError(new IdentifierError.Empty(), NotificationRules.Create(new(Guid(100)), recipient,
+            new NotificationEvent.WorkingScheduleChanged(TestData.StaffId, System.Guid.Empty), Utc(1, 0)));
+    }
 }

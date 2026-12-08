@@ -4,6 +4,20 @@
 // @ts-ignore
 import { createUntypedNodeFromDiscriminatorValue, type AdditionalDataHolder, type ApiError, type DateOnly, type Guid, type Parsable, type ParseNode, type SerializationWriter, type UntypedNode } from '@microsoft/kiota-abstractions';
 
+export interface ApplyWorkingScheduleRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+    /**
+     * The schedule property
+     */
+    schedule?: WorkingScheduleDefinition | null | undefined;
+}
 export interface BalanceTransferEntryResponse extends Parsable {
     /**
      * The amount property
@@ -755,6 +769,15 @@ export interface CorrectPaymentRequest extends Parsable {
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ApplyWorkingScheduleRequest}
+ */
+// @ts-ignore
+export function createApplyWorkingScheduleRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoApplyWorkingScheduleRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {BalanceTransferEntryResponse}
  */
 // @ts-ignore
@@ -1226,6 +1249,15 @@ export function createCreateVacationRequestFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateWorkingScheduleRequest}
+ */
+// @ts-ignore
+export function createCreateWorkingScheduleRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateWorkingScheduleRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CurrentReleaseResponse}
  */
 // @ts-ignore
@@ -1337,6 +1369,15 @@ export interface CreatedPaymentResponse extends Parsable {
 // @ts-ignore
 export function createEditVacationRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoEditVacationRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {EditWorkingScheduleRequest}
+ */
+// @ts-ignore
+export function createEditWorkingScheduleRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoEditWorkingScheduleRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1557,6 +1598,15 @@ export function createProfileContactRequestFromDiscriminatorValue(parseNode: Par
 // @ts-ignore
 export function createProfileRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoProfileRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {RejectWorkingScheduleRequest}
+ */
+// @ts-ignore
+export function createRejectWorkingScheduleRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoRejectWorkingScheduleRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2086,6 +2136,105 @@ export function createVacationSubjectOptionResponseFromDiscriminatorValue(parseN
 export function createVacationSubjectPageResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoVacationSubjectPageResponse;
 }
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleBreak}
+ */
+// @ts-ignore
+export function createWorkingScheduleBreakFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleBreak;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleDay}
+ */
+// @ts-ignore
+export function createWorkingScheduleDayFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleDay;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleDefinition}
+ */
+// @ts-ignore
+export function createWorkingScheduleDefinitionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleDefinition;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleEmployeeResponse}
+ */
+// @ts-ignore
+export function createWorkingScheduleEmployeeResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleEmployeeResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleException}
+ */
+// @ts-ignore
+export function createWorkingScheduleExceptionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleException;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleOverviewResponse}
+ */
+// @ts-ignore
+export function createWorkingScheduleOverviewResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleOverviewResponse;
+}
+export interface CreateWorkingScheduleRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The schedule property
+     */
+    schedule?: WorkingScheduleDefinition | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleRequestResponse}
+ */
+// @ts-ignore
+export function createWorkingScheduleRequestResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleRequestResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleRevisionRequest}
+ */
+// @ts-ignore
+export function createWorkingScheduleRevisionRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleRevisionRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkingScheduleWindow}
+ */
+// @ts-ignore
+export function createWorkingScheduleWindowFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkingScheduleWindow;
+}
 export interface CurrentReleaseResponse extends Parsable {
     /**
      * The codename property
@@ -2205,6 +2354,19 @@ export interface DeleteRoomRequest extends Parsable {
      * The expectedName property
      */
     expectedName?: string | null | undefined;
+}
+/**
+ * The deserialization information for the current model
+ * @param ApplyWorkingScheduleRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoApplyWorkingScheduleRequest(applyWorkingScheduleRequest: Partial<ApplyWorkingScheduleRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { applyWorkingScheduleRequest.commandId = n.getGuidValue(); },
+        "expectedRevision": n => { applyWorkingScheduleRequest.expectedRevision = n.getNumberValue(); },
+        "schedule": n => { applyWorkingScheduleRequest.schedule = n.getObjectValue<WorkingScheduleDefinition>(createWorkingScheduleDefinitionFromDiscriminatorValue); },
+    }
 }
 /**
  * The deserialization information for the current model
@@ -2877,6 +3039,20 @@ export function deserializeIntoCreateVacationRequest(createVacationRequest: Part
 }
 /**
  * The deserialization information for the current model
+ * @param CreateWorkingScheduleRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateWorkingScheduleRequest(createWorkingScheduleRequest: Partial<CreateWorkingScheduleRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { createWorkingScheduleRequest.commandId = n.getGuidValue(); },
+        "comment": n => { createWorkingScheduleRequest.comment = n.getStringValue(); },
+        "id": n => { createWorkingScheduleRequest.id = n.getGuidValue(); },
+        "schedule": n => { createWorkingScheduleRequest.schedule = n.getObjectValue<WorkingScheduleDefinition>(createWorkingScheduleDefinitionFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CurrentReleaseResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2994,6 +3170,20 @@ export function deserializeIntoEditVacationRequest(editVacationRequest: Partial<
         "endsAt": n => { editVacationRequest.endsAt = n.getDateValue(); },
         "expectedRevision": n => { editVacationRequest.expectedRevision = n.getNumberValue(); },
         "startsAt": n => { editVacationRequest.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param EditWorkingScheduleRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoEditWorkingScheduleRequest(editWorkingScheduleRequest: Partial<EditWorkingScheduleRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { editWorkingScheduleRequest.commandId = n.getGuidValue(); },
+        "comment": n => { editWorkingScheduleRequest.comment = n.getStringValue(); },
+        "expectedRevision": n => { editWorkingScheduleRequest.expectedRevision = n.getNumberValue(); },
+        "schedule": n => { editWorkingScheduleRequest.schedule = n.getObjectValue<WorkingScheduleDefinition>(createWorkingScheduleDefinitionFromDiscriminatorValue); },
     }
 }
 /**
@@ -3281,6 +3471,19 @@ export function deserializeIntoProfileRequest(profileRequest: Partial<ProfileReq
         "lastName": n => { profileRequest.lastName = n.getStringValue(); },
         "participatesInScheduling": n => { profileRequest.participatesInScheduling = n.getBooleanValue() ?? false; },
         "role": n => { profileRequest.role = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param RejectWorkingScheduleRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoRejectWorkingScheduleRequest(rejectWorkingScheduleRequest: Partial<RejectWorkingScheduleRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { rejectWorkingScheduleRequest.commandId = n.getGuidValue(); },
+        "decisionComment": n => { rejectWorkingScheduleRequest.decisionComment = n.getStringValue(); },
+        "expectedRevision": n => { rejectWorkingScheduleRequest.expectedRevision = n.getNumberValue(); },
     }
 }
 /**
@@ -3997,6 +4200,133 @@ export function deserializeIntoVacationSubjectPageResponse(vacationSubjectPageRe
         "items": n => { vacationSubjectPageResponse.items = n.getCollectionOfObjectValues<VacationSubjectOptionResponse>(createVacationSubjectOptionResponseFromDiscriminatorValue); },
     }
 }
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleBreak The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleBreak(workingScheduleBreak: Partial<WorkingScheduleBreak> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "date": n => { workingScheduleBreak.date = n.getDateOnlyValue(); },
+        "endsAt": n => { workingScheduleBreak.endsAt = n.getStringValue(); },
+        "startsAt": n => { workingScheduleBreak.startsAt = n.getStringValue(); },
+        "weekday": n => { workingScheduleBreak.weekday = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleDay The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleDay(workingScheduleDay: Partial<WorkingScheduleDay> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "dayOff": n => { workingScheduleDay.dayOff = n.getBooleanValue(); },
+        "weekday": n => { workingScheduleDay.weekday = n.getNumberValue(); },
+        "windows": n => { workingScheduleDay.windows = n.getCollectionOfObjectValues<WorkingScheduleWindow>(createWorkingScheduleWindowFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleDefinition The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleDefinition(workingScheduleDefinition: Partial<WorkingScheduleDefinition> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "breaks": n => { workingScheduleDefinition.breaks = n.getCollectionOfObjectValues<WorkingScheduleBreak>(createWorkingScheduleBreakFromDiscriminatorValue); },
+        "days": n => { workingScheduleDefinition.days = n.getCollectionOfObjectValues<WorkingScheduleDay>(createWorkingScheduleDayFromDiscriminatorValue); },
+        "exceptions": n => { workingScheduleDefinition.exceptions = n.getCollectionOfObjectValues<WorkingScheduleException>(createWorkingScheduleExceptionFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleEmployeeResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleEmployeeResponse(workingScheduleEmployeeResponse: Partial<WorkingScheduleEmployeeResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "name": n => { workingScheduleEmployeeResponse.name = n.getStringValue(); },
+        "needsInitialSetup": n => { workingScheduleEmployeeResponse.needsInitialSetup = n.getBooleanValue(); },
+        "revision": n => { workingScheduleEmployeeResponse.revision = n.getNumberValue(); },
+        "schedule": n => { workingScheduleEmployeeResponse.schedule = n.getObjectValue<WorkingScheduleDefinition>(createWorkingScheduleDefinitionFromDiscriminatorValue); },
+        "staffId": n => { workingScheduleEmployeeResponse.staffId = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleException The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleException(workingScheduleException: Partial<WorkingScheduleException> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "date": n => { workingScheduleException.date = n.getDateOnlyValue(); },
+        "dayOff": n => { workingScheduleException.dayOff = n.getBooleanValue(); },
+        "windows": n => { workingScheduleException.windows = n.getCollectionOfObjectValues<WorkingScheduleWindow>(createWorkingScheduleWindowFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleOverviewResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleOverviewResponse(workingScheduleOverviewResponse: Partial<WorkingScheduleOverviewResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "availabilityCheckAvailable": n => { workingScheduleOverviewResponse.availabilityCheckAvailable = n.getBooleanValue(); },
+        "canManage": n => { workingScheduleOverviewResponse.canManage = n.getBooleanValue(); },
+        "canPrepare": n => { workingScheduleOverviewResponse.canPrepare = n.getBooleanValue(); },
+        "employees": n => { workingScheduleOverviewResponse.employees = n.getCollectionOfObjectValues<WorkingScheduleEmployeeResponse>(createWorkingScheduleEmployeeResponseFromDiscriminatorValue); },
+        "ownNeedsInitialSetup": n => { workingScheduleOverviewResponse.ownNeedsInitialSetup = n.getBooleanValue(); },
+        "ownStaffId": n => { workingScheduleOverviewResponse.ownStaffId = n.getGuidValue(); },
+        "requests": n => { workingScheduleOverviewResponse.requests = n.getCollectionOfObjectValues<WorkingScheduleRequestResponse>(createWorkingScheduleRequestResponseFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleRequestResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleRequestResponse(workingScheduleRequestResponse: Partial<WorkingScheduleRequestResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "authorId": n => { workingScheduleRequestResponse.authorId = n.getGuidValue(); },
+        "authorName": n => { workingScheduleRequestResponse.authorName = n.getStringValue(); },
+        "comment": n => { workingScheduleRequestResponse.comment = n.getStringValue(); },
+        "decisionComment": n => { workingScheduleRequestResponse.decisionComment = n.getStringValue(); },
+        "id": n => { workingScheduleRequestResponse.id = n.getGuidValue(); },
+        "revision": n => { workingScheduleRequestResponse.revision = n.getNumberValue(); },
+        "schedule": n => { workingScheduleRequestResponse.schedule = n.getObjectValue<WorkingScheduleDefinition>(createWorkingScheduleDefinitionFromDiscriminatorValue); },
+        "state": n => { workingScheduleRequestResponse.state = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleRevisionRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleRevisionRequest(workingScheduleRevisionRequest: Partial<WorkingScheduleRevisionRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { workingScheduleRevisionRequest.commandId = n.getGuidValue(); },
+        "expectedRevision": n => { workingScheduleRevisionRequest.expectedRevision = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkingScheduleWindow The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkingScheduleWindow(workingScheduleWindow: Partial<WorkingScheduleWindow> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "endsAt": n => { workingScheduleWindow.endsAt = n.getStringValue(); },
+        "startsAt": n => { workingScheduleWindow.startsAt = n.getStringValue(); },
+    }
+}
 export interface EditVacationRequest extends Parsable {
     /**
      * The commandId property
@@ -4018,6 +4348,24 @@ export interface EditVacationRequest extends Parsable {
      * The startsAt property
      */
     startsAt?: Date | null | undefined;
+}
+export interface EditWorkingScheduleRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+    /**
+     * The schedule property
+     */
+    schedule?: WorkingScheduleDefinition | null | undefined;
 }
 export interface ExpenseCategoryArchiveRequest extends Parsable {
     /**
@@ -4407,6 +4755,20 @@ export interface ProfileRequest extends Parsable {
      */
     role?: string | null | undefined;
 }
+export interface RejectWorkingScheduleRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The decisionComment property
+     */
+    decisionComment?: string | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+}
 export interface ReleaseChanges extends Parsable {
     /**
      * The fixed property
@@ -4564,6 +4926,19 @@ export interface ScheduleServicePriceRequest extends Parsable {
      * The expectedRevision property
      */
     expectedRevision?: number | null | undefined;
+}
+/**
+ * Serializes information the current object
+ * @param ApplyWorkingScheduleRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeApplyWorkingScheduleRequest(writer: SerializationWriter, applyWorkingScheduleRequest: Partial<ApplyWorkingScheduleRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!applyWorkingScheduleRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", applyWorkingScheduleRequest.commandId);
+    writer.writeNumberValue("expectedRevision", applyWorkingScheduleRequest.expectedRevision);
+    writer.writeObjectValue<WorkingScheduleDefinition>("schedule", applyWorkingScheduleRequest.schedule, serializeWorkingScheduleDefinition);
 }
 /**
  * Serializes information the current object
@@ -5236,6 +5611,20 @@ export function serializeCreateVacationRequest(writer: SerializationWriter, crea
 }
 /**
  * Serializes information the current object
+ * @param CreateWorkingScheduleRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateWorkingScheduleRequest(writer: SerializationWriter, createWorkingScheduleRequest: Partial<CreateWorkingScheduleRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createWorkingScheduleRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", createWorkingScheduleRequest.commandId);
+    writer.writeStringValue("comment", createWorkingScheduleRequest.comment);
+    writer.writeGuidValue("id", createWorkingScheduleRequest.id);
+    writer.writeObjectValue<WorkingScheduleDefinition>("schedule", createWorkingScheduleRequest.schedule, serializeWorkingScheduleDefinition);
+}
+/**
+ * Serializes information the current object
  * @param CurrentReleaseResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -5354,6 +5743,20 @@ export function serializeEditVacationRequest(writer: SerializationWriter, editVa
     writer.writeDateValue("endsAt", editVacationRequest.endsAt);
     writer.writeNumberValue("expectedRevision", editVacationRequest.expectedRevision);
     writer.writeDateValue("startsAt", editVacationRequest.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param EditWorkingScheduleRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeEditWorkingScheduleRequest(writer: SerializationWriter, editWorkingScheduleRequest: Partial<EditWorkingScheduleRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!editWorkingScheduleRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", editWorkingScheduleRequest.commandId);
+    writer.writeStringValue("comment", editWorkingScheduleRequest.comment);
+    writer.writeNumberValue("expectedRevision", editWorkingScheduleRequest.expectedRevision);
+    writer.writeObjectValue<WorkingScheduleDefinition>("schedule", editWorkingScheduleRequest.schedule, serializeWorkingScheduleDefinition);
 }
 /**
  * Serializes information the current object
@@ -5642,6 +6045,19 @@ export function serializeProfileRequest(writer: SerializationWriter, profileRequ
     writer.writeStringValue("lastName", profileRequest.lastName);
     writer.writeBooleanValue("participatesInScheduling", profileRequest.participatesInScheduling ?? false);
     writer.writeStringValue("role", profileRequest.role);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param RejectWorkingScheduleRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeRejectWorkingScheduleRequest(writer: SerializationWriter, rejectWorkingScheduleRequest: Partial<RejectWorkingScheduleRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!rejectWorkingScheduleRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", rejectWorkingScheduleRequest.commandId);
+    writer.writeStringValue("decisionComment", rejectWorkingScheduleRequest.decisionComment);
+    writer.writeNumberValue("expectedRevision", rejectWorkingScheduleRequest.expectedRevision);
 }
 /**
  * Serializes information the current object
@@ -6358,6 +6774,133 @@ export function serializeVacationSubjectPageResponse(writer: SerializationWriter
     if (!vacationSubjectPageResponse || isSerializingDerivedType) { return; }
     writer.writeBooleanValue("hasMore", vacationSubjectPageResponse.hasMore);
     writer.writeCollectionOfObjectValues<VacationSubjectOptionResponse>("items", vacationSubjectPageResponse.items, serializeVacationSubjectOptionResponse);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleBreak The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleBreak(writer: SerializationWriter, workingScheduleBreak: Partial<WorkingScheduleBreak> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleBreak || isSerializingDerivedType) { return; }
+    writer.writeDateOnlyValue("date", workingScheduleBreak.date);
+    writer.writeStringValue("endsAt", workingScheduleBreak.endsAt);
+    writer.writeStringValue("startsAt", workingScheduleBreak.startsAt);
+    writer.writeNumberValue("weekday", workingScheduleBreak.weekday);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleDay The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleDay(writer: SerializationWriter, workingScheduleDay: Partial<WorkingScheduleDay> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleDay || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("dayOff", workingScheduleDay.dayOff);
+    writer.writeNumberValue("weekday", workingScheduleDay.weekday);
+    writer.writeCollectionOfObjectValues<WorkingScheduleWindow>("windows", workingScheduleDay.windows, serializeWorkingScheduleWindow);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleDefinition The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleDefinition(writer: SerializationWriter, workingScheduleDefinition: Partial<WorkingScheduleDefinition> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleDefinition || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<WorkingScheduleBreak>("breaks", workingScheduleDefinition.breaks, serializeWorkingScheduleBreak);
+    writer.writeCollectionOfObjectValues<WorkingScheduleDay>("days", workingScheduleDefinition.days, serializeWorkingScheduleDay);
+    writer.writeCollectionOfObjectValues<WorkingScheduleException>("exceptions", workingScheduleDefinition.exceptions, serializeWorkingScheduleException);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleEmployeeResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleEmployeeResponse(writer: SerializationWriter, workingScheduleEmployeeResponse: Partial<WorkingScheduleEmployeeResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleEmployeeResponse || isSerializingDerivedType) { return; }
+    writer.writeStringValue("name", workingScheduleEmployeeResponse.name);
+    writer.writeBooleanValue("needsInitialSetup", workingScheduleEmployeeResponse.needsInitialSetup);
+    writer.writeNumberValue("revision", workingScheduleEmployeeResponse.revision);
+    writer.writeObjectValue<WorkingScheduleDefinition>("schedule", workingScheduleEmployeeResponse.schedule, serializeWorkingScheduleDefinition);
+    writer.writeGuidValue("staffId", workingScheduleEmployeeResponse.staffId);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleException The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleException(writer: SerializationWriter, workingScheduleException: Partial<WorkingScheduleException> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleException || isSerializingDerivedType) { return; }
+    writer.writeDateOnlyValue("date", workingScheduleException.date);
+    writer.writeBooleanValue("dayOff", workingScheduleException.dayOff);
+    writer.writeCollectionOfObjectValues<WorkingScheduleWindow>("windows", workingScheduleException.windows, serializeWorkingScheduleWindow);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleOverviewResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleOverviewResponse(writer: SerializationWriter, workingScheduleOverviewResponse: Partial<WorkingScheduleOverviewResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleOverviewResponse || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("availabilityCheckAvailable", workingScheduleOverviewResponse.availabilityCheckAvailable);
+    writer.writeBooleanValue("canManage", workingScheduleOverviewResponse.canManage);
+    writer.writeBooleanValue("canPrepare", workingScheduleOverviewResponse.canPrepare);
+    writer.writeCollectionOfObjectValues<WorkingScheduleEmployeeResponse>("employees", workingScheduleOverviewResponse.employees, serializeWorkingScheduleEmployeeResponse);
+    writer.writeBooleanValue("ownNeedsInitialSetup", workingScheduleOverviewResponse.ownNeedsInitialSetup);
+    writer.writeGuidValue("ownStaffId", workingScheduleOverviewResponse.ownStaffId);
+    writer.writeCollectionOfObjectValues<WorkingScheduleRequestResponse>("requests", workingScheduleOverviewResponse.requests, serializeWorkingScheduleRequestResponse);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleRequestResponse The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleRequestResponse(writer: SerializationWriter, workingScheduleRequestResponse: Partial<WorkingScheduleRequestResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleRequestResponse || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("authorId", workingScheduleRequestResponse.authorId);
+    writer.writeStringValue("authorName", workingScheduleRequestResponse.authorName);
+    writer.writeStringValue("comment", workingScheduleRequestResponse.comment);
+    writer.writeStringValue("decisionComment", workingScheduleRequestResponse.decisionComment);
+    writer.writeGuidValue("id", workingScheduleRequestResponse.id);
+    writer.writeNumberValue("revision", workingScheduleRequestResponse.revision);
+    writer.writeObjectValue<WorkingScheduleDefinition>("schedule", workingScheduleRequestResponse.schedule, serializeWorkingScheduleDefinition);
+    writer.writeStringValue("state", workingScheduleRequestResponse.state);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleRevisionRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleRevisionRequest(writer: SerializationWriter, workingScheduleRevisionRequest: Partial<WorkingScheduleRevisionRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleRevisionRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", workingScheduleRevisionRequest.commandId);
+    writer.writeNumberValue("expectedRevision", workingScheduleRevisionRequest.expectedRevision);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkingScheduleWindow The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkingScheduleWindow(writer: SerializationWriter, workingScheduleWindow: Partial<WorkingScheduleWindow> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workingScheduleWindow || isSerializingDerivedType) { return; }
+    writer.writeStringValue("endsAt", workingScheduleWindow.endsAt);
+    writer.writeStringValue("startsAt", workingScheduleWindow.startsAt);
 }
 export interface ServiceArchiveRequest extends Parsable {
     /**
@@ -7156,6 +7699,172 @@ export interface VacationSubjectPageResponse extends Parsable {
      * The items property
      */
     items?: VacationSubjectOptionResponse[] | null | undefined;
+}
+export interface WorkingScheduleBreak extends Parsable {
+    /**
+     * The date property
+     */
+    date?: DateOnly | null | undefined;
+    /**
+     * The endsAt property
+     */
+    endsAt?: string | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: string | null | undefined;
+    /**
+     * The weekday property
+     */
+    weekday?: number | null | undefined;
+}
+export interface WorkingScheduleDay extends Parsable {
+    /**
+     * The dayOff property
+     */
+    dayOff?: boolean | null | undefined;
+    /**
+     * The weekday property
+     */
+    weekday?: number | null | undefined;
+    /**
+     * The windows property
+     */
+    windows?: WorkingScheduleWindow[] | null | undefined;
+}
+export interface WorkingScheduleDefinition extends Parsable {
+    /**
+     * The breaks property
+     */
+    breaks?: WorkingScheduleBreak[] | null | undefined;
+    /**
+     * The days property
+     */
+    days?: WorkingScheduleDay[] | null | undefined;
+    /**
+     * The exceptions property
+     */
+    exceptions?: WorkingScheduleException[] | null | undefined;
+}
+export interface WorkingScheduleEmployeeResponse extends Parsable {
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+    /**
+     * The needsInitialSetup property
+     */
+    needsInitialSetup?: boolean | null | undefined;
+    /**
+     * The revision property
+     */
+    revision?: number | null | undefined;
+    /**
+     * The schedule property
+     */
+    schedule?: WorkingScheduleDefinition | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+}
+export interface WorkingScheduleException extends Parsable {
+    /**
+     * The date property
+     */
+    date?: DateOnly | null | undefined;
+    /**
+     * The dayOff property
+     */
+    dayOff?: boolean | null | undefined;
+    /**
+     * The windows property
+     */
+    windows?: WorkingScheduleWindow[] | null | undefined;
+}
+export interface WorkingScheduleOverviewResponse extends Parsable {
+    /**
+     * The availabilityCheckAvailable property
+     */
+    availabilityCheckAvailable?: boolean | null | undefined;
+    /**
+     * The canManage property
+     */
+    canManage?: boolean | null | undefined;
+    /**
+     * The canPrepare property
+     */
+    canPrepare?: boolean | null | undefined;
+    /**
+     * The employees property
+     */
+    employees?: WorkingScheduleEmployeeResponse[] | null | undefined;
+    /**
+     * The ownNeedsInitialSetup property
+     */
+    ownNeedsInitialSetup?: boolean | null | undefined;
+    /**
+     * The ownStaffId property
+     */
+    ownStaffId?: Guid | null | undefined;
+    /**
+     * The requests property
+     */
+    requests?: WorkingScheduleRequestResponse[] | null | undefined;
+}
+export interface WorkingScheduleRequestResponse extends Parsable {
+    /**
+     * The authorId property
+     */
+    authorId?: Guid | null | undefined;
+    /**
+     * The authorName property
+     */
+    authorName?: string | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The decisionComment property
+     */
+    decisionComment?: string | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The revision property
+     */
+    revision?: number | null | undefined;
+    /**
+     * The schedule property
+     */
+    schedule?: WorkingScheduleDefinition | null | undefined;
+    /**
+     * The state property
+     */
+    state?: string | null | undefined;
+}
+export interface WorkingScheduleRevisionRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The expectedRevision property
+     */
+    expectedRevision?: number | null | undefined;
+}
+export interface WorkingScheduleWindow extends Parsable {
+    /**
+     * The endsAt property
+     */
+    endsAt?: string | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: string | null | undefined;
 }
 /* tslint:enable */
 /* eslint-enable */

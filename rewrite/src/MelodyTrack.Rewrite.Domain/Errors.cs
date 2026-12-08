@@ -78,6 +78,7 @@ public closed record WorkingScheduleError(string Code) : DomainError(Code)
     public sealed record Forbidden() : WorkingScheduleError("working_schedule.forbidden");
     public sealed record ConflictingAppointments() : WorkingScheduleError("working_schedule.conflicting_appointments");
     public sealed record ConflictingSeries() : WorkingScheduleError("working_schedule.conflicting_series");
+    public sealed record DecisionRequired() : WorkingScheduleError("working_schedule.decision_required");
     public sealed record InvalidTime(TimeError Error) : WorkingScheduleError("working_schedule.invalid_time");
 }
 

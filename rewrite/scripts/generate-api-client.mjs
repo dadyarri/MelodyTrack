@@ -58,6 +58,10 @@ run([
   "--include-path", "/api/vacations/**",
   "--include-path", "/api/vacation-requests",
   "--include-path", "/api/vacation-requests/**",
+  "--include-path", "/api/working-schedules",
+  "--include-path", "/api/working-schedules/**",
+  "--include-path", "/api/working-schedule-requests",
+  "--include-path", "/api/working-schedule-requests/**",
 ]);
 const normalization = spawnSync(process.execPath, ["web/scripts/normalize-kiota-optionals.ts"], {
   cwd: root,

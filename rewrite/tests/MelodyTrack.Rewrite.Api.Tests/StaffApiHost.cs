@@ -40,6 +40,43 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
     internal Clock Time { get; } = clock;
     internal LoginState Logins { get; } = logins;
 
+    internal static async Task<StaffApiHost> StartWorkingSchedulesAsync(Actor.Staff actor,
+        IWorkingSchedulesStore schedules, CancellationToken cancellationToken)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        var access = new AccessState(actor);
+        var tokens = new TokenState();
+        var logins = new LoginState();
+        var clock = new Clock(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
+        builder.Services.AddRewriteExceptionHandling();
+        builder.Services.AddSingleton<ICurrentStaffAccess>(access);
+        builder.Services.AddSingleton<IStaffAccessTokenStore>(tokens);
+        builder.Services.AddSingleton<TimeProvider>(clock);
+        builder.Services.AddSingleton<IWorkingSchedulesStore>(schedules);
+        builder.Services.AddSingleton<WorkingSchedulesService>();
+        builder.Services.AddBrowserAccess();
+        builder.Services.AddSingleton<IBrowserAccessStore, BrowserState>();
+        builder.Services.AddStaffAuthentication();
+        var app = builder.Build();
+        app.UseRewriteExceptionHandling();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapWorkingScheduleEndpoints();
+        try
+        {
+            await app.StartAsync(cancellationToken);
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            return new(app, new HttpClient { BaseAddress = new Uri(address) }, access, tokens, clock, logins);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+    }
+
     internal static async Task<StaffApiHost> StartAsync(Actor.Staff actor, CancellationToken cancellationToken,
         NotesState? notes = null, ExpenseState? expenses = null, DateTimeOffset? now = null,
         IClientDirectoryStore? directory = null, IClientCardsStore? cards = null,

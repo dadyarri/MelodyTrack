@@ -64,11 +64,12 @@ public sealed class WorkingScheduleTests
         Assert.Contains(Period(Utc(5, 15), Utc(5, 16)), periods.Breaks);
         Assert.Contains(Period(Utc(5, 17), Utc(5, 18)), periods.Breaks);
     }
-    [Fact]
-    public void PeriodsOn_AfterOvernightShift_IncludesPreviousDaysWindow()
+    [Theory]
+    [InlineData(23, 2)]
+    [InlineData(12, 12)]
+    public void LocalTimeWindow_ReversedOrEmptyRange_IsRejected(int start, int end)
     {
-        var periods = Ok(Approve(Schedule([new(Weekday.Monday, Window(23, 2))])).PeriodsOn(Date(6)));
-        Assert.True(Period(Utc(5, 22), Utc(5, 23)).IsCoveredBy(periods.Hours));
+        AssertError(new TimeError.EmptyOrReversedInterval(), LocalTimeWindow.Create(new(start, 0), new(end, 0)));
     }
     [Fact]
     public void PeriodsOn_DayAfterRegularShift_DoesNotIncludeFinishedPreviousDaysWindow()

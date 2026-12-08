@@ -140,6 +140,41 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
                 .WithParameter("id", id.Value).GetSingleAsync<long>(Token));
         });
 
+    [Fact]
+    public Task WorkingScheduleNotificationUpgrade_PreservesExistingEventsAndScopesNewEventToRecipient() =>
+        WithNotifications(async (database, store, publisher) =>
+        {
+            var vacationMigration = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
+                "Schema", "0053_AddVacationNotifications.sql"), Token);
+            await database.Query(vacationMigration).ExecuteAsync(Token);
+            var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+            var vacationId = Guid.NewGuid();
+            Assert.True((await Publish(publisher, database, vacationId, Staff(Owner),
+                new NotificationEvent.VacationChanged(new(Guid.NewGuid()), Guid.NewGuid()), now)).IsSuccess);
+
+            var migration = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
+                "Schema", "0055_AddWorkingScheduleNotifications.sql"), Token);
+            await database.Query(migration).ExecuteAsync(Token);
+            var notificationId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            var subject = new NotificationEvent.WorkingScheduleChanged(Owner, commandId);
+            Assert.True((await Publish(publisher, database, notificationId, Staff(Owner), subject, now)).IsSuccess);
+            Assert.True((await Publish(publisher, database, notificationId, Staff(Owner), subject, now)).IsSuccess);
+
+            var inbox = await store.ReadAsync(Owner, Token);
+
+            Assert.Equal(2, inbox.Count);
+            Assert.Contains(inbox, item => item.Id == vacationId && item.EventKind == "vacationChanged");
+            var notification = Assert.Single(inbox, item => item.Id == notificationId);
+            Assert.Equal("workingScheduleChanged", notification.EventKind);
+            Assert.Equal(Owner.Value, notification.SubjectId);
+            Assert.Equal(commandId, notification.RelatedId);
+            Assert.Null(notification.PreviousStart);
+            Assert.Null(notification.CurrentStart);
+            Assert.Empty(notification.TopicIds);
+            Assert.Empty(await store.ReadAsync(Other, Token));
+        });
+
     private async Task WithNotifications(Func<Database, StaffNotificationsStore, NotificationPublisher, Task> scenario)
     {
         var connectionString = await fixture.CreateDatabaseAsync(Token);

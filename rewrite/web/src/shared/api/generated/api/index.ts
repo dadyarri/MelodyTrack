@@ -20,6 +20,10 @@ import { type VacationRequestsRequestBuilder, VacationRequestsRequestBuilderNavi
 // @ts-ignore
 import { type VacationsRequestBuilder, VacationsRequestBuilderNavigationMetadata, VacationsRequestBuilderRequestsMetadata } from './vacations/index.js';
 // @ts-ignore
+import { type WorkingScheduleRequestsRequestBuilder, WorkingScheduleRequestsRequestBuilderNavigationMetadata, WorkingScheduleRequestsRequestBuilderRequestsMetadata } from './workingScheduleRequests/index.js';
+// @ts-ignore
+import { type WorkingSchedulesRequestBuilder, WorkingSchedulesRequestBuilderNavigationMetadata, WorkingSchedulesRequestBuilderRequestsMetadata } from './workingSchedules/index.js';
+// @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
 
 /**
@@ -62,6 +66,14 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      * The vacations property
      */
     get vacations(): VacationsRequestBuilder;
+    /**
+     * The workingScheduleRequests property
+     */
+    get workingScheduleRequests(): WorkingScheduleRequestsRequestBuilder;
+    /**
+     * The workingSchedules property
+     */
+    get workingSchedules(): WorkingSchedulesRequestBuilder;
 }
 /**
  * Uri template for the request builder.
@@ -103,6 +115,14 @@ export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiReques
     vacations: {
         requestsMetadata: VacationsRequestBuilderRequestsMetadata,
         navigationMetadata: VacationsRequestBuilderNavigationMetadata,
+    },
+    workingScheduleRequests: {
+        requestsMetadata: WorkingScheduleRequestsRequestBuilderRequestsMetadata,
+        navigationMetadata: WorkingScheduleRequestsRequestBuilderNavigationMetadata,
+    },
+    workingSchedules: {
+        requestsMetadata: WorkingSchedulesRequestBuilderRequestsMetadata,
+        navigationMetadata: WorkingSchedulesRequestBuilderNavigationMetadata,
     },
 };
 /* tslint:enable */

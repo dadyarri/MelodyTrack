@@ -185,6 +185,10 @@ receipt команд и истории решений. `0053_AddVacationNotifica
 уведомления, сохраняя прежние записи. Эти шаги не импортируют реальные данные.
 Контракт и ограничения интеграции расписания — [отпуска](../../../docs/vacations.md).
 
+`0054_CreateWorkingSchedules.sql` adds persistent schedule definitions, one-pending-request-per-staff uniqueness, immutable command receipts and append-only request history. It grants `working_schedule_prepare` by default to administrators and teachers while preserving personal overrides. Applying schedules remains unavailable until appointment and series conflict checks exist; this step does not import or apply schedules.
+
+`0055_AddWorkingScheduleNotifications.sql` adds the typed `workingScheduleChanged` staff notification event for future successful schedule application. The event is not emitted while application remains blocked on conflict checking.
+
 ## C#-миграции
 
 Для файла `0002_UpdateClients.cs` используется обработчик с именем из файла:

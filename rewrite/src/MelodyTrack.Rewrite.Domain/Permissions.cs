@@ -61,6 +61,7 @@ public static class InitialPermissionPolicies
         if (role is not (StaffRole.Administrator or StaffRole.Teacher)) return new(grants.ToImmutable());
         Allow(StaffPermission.ClientNotesRead);
         Allow(StaffPermission.OwnAbsenceRequests, PermissionDataScope.Own);
+        Allow(StaffPermission.WorkingSchedulePrepare, PermissionDataScope.Own);
         Allow(StaffPermission.ClientAbsences);
         Allow(StaffPermission.TrainingRead, PermissionDataScope.Own);
         Allow(StaffPermission.TrainingProgress, PermissionDataScope.Own);
@@ -77,7 +78,6 @@ public static class InitialPermissionPolicies
         {
             Allow(StaffPermission.ClientsRead, PermissionDataScope.Own);
             Allow(StaffPermission.ScheduleRead, PermissionDataScope.Own);
-            Allow(StaffPermission.WorkingSchedulePrepare, PermissionDataScope.Own);
         }
         return new(grants.ToImmutable());
     }

@@ -19,10 +19,10 @@ public sealed class SchoolTimeTests
     [Fact]
     public void SameMonth_UtcMonthBoundary_UsesSchoolMonth() => Assert.True(SchoolTime.SameMonth(Utc(31, 22), new(2026, 2, 1, 1, 0, 0, TimeSpan.Zero)));
     [Fact]
-    public void OnDate_OvernightWindow_EndsOnNextLocalDate()
+    public void OnDate_WorkingWindow_StaysOnSameLocalDate()
     {
-        var interval = Ok(Window(23, 2).OnDate(Date(5)));
-        Assert.Equal(Utc(5, 20), interval.StartsAt);
-        Assert.Equal(Utc(5, 23), interval.EndsAt);
+        var interval = Ok(Window(20, 23).OnDate(Date(5)));
+        Assert.Equal(Utc(5, 17), interval.StartsAt);
+        Assert.Equal(Utc(5, 20), interval.EndsAt);
     }
 }
