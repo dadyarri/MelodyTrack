@@ -267,12 +267,19 @@ public sealed class PaymentCreationStoreTests(PostgreSqlFixture fixture) : IClas
             "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql",
             "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
             "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql",
-            "0043_AllowFiveMinuteServiceDurations.sql", "0046_RemoveServiceDurationUpperLimit.sql"
+            "0043_AllowFiveMinuteServiceDurations.sql", "0046_RemoveServiceDurationUpperLimit.sql",
+            "0048_AddBalanceTransferPermission.sql", "0049_CreateBalanceTransfers.sql",
+            "0056_ExtendBalanceTransfers.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
         }
+        await database.Query("""
+            CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, service_id uuid NOT NULL);
+            CREATE TABLE public.calendar_results(meeting_id uuid NOT NULL, client_id uuid NOT NULL, amount numeric NOT NULL);
+            CREATE VIEW public.calendar_active_results AS SELECT * FROM public.calendar_results;
+            """).ExecuteAsync(Token);
 
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role) VALUES (@author,'superuser'),(@otherAuthor,'superuser');

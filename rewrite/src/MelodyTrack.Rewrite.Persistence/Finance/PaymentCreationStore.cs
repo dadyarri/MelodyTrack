@@ -86,6 +86,27 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
             StaffPermission.PaymentRecord, [paidAt], cancellationToken,
             requiredDataScope: PermissionDataScope.Available);
         if (finalAuthorization.IsFailure) return finalAuthorization.Error;
+
+        var serviceBalance = await transaction.Query("""
+            SELECT coalesce(sum(m.amount),0)::numeric FROM (
+                SELECT p.amount FROM public.payments p
+                WHERE p.client_id=@clientId AND p.service_id=@serviceId AND NOT p.is_deleted
+                UNION ALL
+                SELECT -transfer.amount FROM public.balance_transfers transfer
+                WHERE transfer.client_id=@clientId AND transfer.source_service_id=@serviceId
+                UNION ALL
+                SELECT transfer.amount FROM public.balance_transfers transfer
+                WHERE transfer.target_client_id=@clientId AND transfer.target_service_id=@serviceId
+                UNION ALL
+                SELECT -result.amount FROM public.calendar_active_results result
+                JOIN public.calendar_meetings meeting ON meeting.id=result.meeting_id
+                WHERE result.client_id=@clientId AND meeting.service_id=@serviceId
+            ) m
+            """).WithParameter("clientId", command.ClientId.Value)
+            .WithParameter("serviceId", command.Values.ServiceId.Value).GetSingleAsync<decimal>(cancellationToken);
+        if (serviceBalance < 0)
+            return ErrorList.Single(new FinanceError.ExistingDebt(), "serviceId");
+
         var payments = new List<Payment>();
         // Unknown imported payment conditions cannot be restored as domain payments. Their recorded amount
         // remains available to balance reads; current creation rules need only known payment terms.
