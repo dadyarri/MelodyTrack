@@ -28,7 +28,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
 
         var page = await setup.Service.ReadPaymentsAsync(new("Test Client", null, null, new DateOnly(2026, 1, 1),
             new DateOnly(2026, 1, 1), [new(PaymentSortField.PaidAt, PaymentSortDirection.Ascending)], 1, 1), actor, Token);
-        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
 
         Assert.True(page.IsSuccess);
         Assert.Equal(1, page.Value.TotalCount);
@@ -49,7 +49,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             .WithParameter("id", Service).ExecuteAsync(Token);
         var actor = (await setup.Policies.ResolveAsync(new StaffId(Reader), Token)).Value;
         var options = await setup.Service.ReadOptionsAsync(actor, Token);
-        var imported = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+        var imported = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
         Assert.True(options.IsSuccess);
         Assert.Equal(Service, Assert.Single(options.Value.Services).Id);
         var balance = Assert.Single(imported.Items).Balance!;
@@ -76,7 +76,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         var forbidden = await setup.Service.ReadOptionsAsync(limited, Token);
         Assert.True(forbidden.IsFailure);
         Assert.IsType<OperationError.Forbidden>(forbidden.Error);
-        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+        var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
         Assert.Null(Assert.Single(clients.Items).Balance);
     });
 
@@ -85,7 +85,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     {
         return WithStore(async setup =>
         {
-            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
             var balance = Assert.Single(result.Items).Balance!;
             Assert.Equal(0m, balance.Amount);
             Assert.Empty(balance.Services);
@@ -103,7 +103,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             var result = await setup.Service.ReadOptionsAsync(staleActor, Token);
             Assert.True(result.IsFailure);
             Assert.IsType<OperationError.Forbidden>(result.Error);
-            var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            var clients = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
             Assert.Null(Assert.Single(clients.Items).Balance);
         });
     }
@@ -140,7 +140,7 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             await setup.AddUnknownPayment(Guid.Parse("019a2c63-8c00-7000-8000-000000009931"));
             await setup.Database.Query("DELETE FROM public.client_card_commands WHERE client_id=@id")
                 .WithParameter("id", Client).ExecuteAsync(Token);
-            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token);
+            var result = await setup.Directory.ReadAsync(new(), new(Reader), Token, false);
             var balance = Assert.Single(result.Items).Balance!;
             Assert.Equal(15m, balance.Amount);
             Assert.Equal(15m, Assert.Single(balance.Services).Amount);
@@ -160,6 +160,16 @@ public sealed class FinanceReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
         }
+        await database.Query("""
+            ALTER TABLE public.balance_transfers ADD COLUMN target_unit_price_snapshot numeric(12,2);
+            CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, service_id uuid NOT NULL);
+            CREATE TABLE public.calendar_results(id uuid PRIMARY KEY, meeting_id uuid NOT NULL, client_id uuid NOT NULL, amount numeric NOT NULL);
+            CREATE TABLE public.calendar_result_allocations(result_id uuid NOT NULL, source_kind text NOT NULL, source_id uuid NOT NULL, amount numeric NOT NULL);
+            CREATE VIEW public.calendar_active_results AS SELECT * FROM public.calendar_results;
+            """).ExecuteAsync(Token);
+        var snapshots = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema",
+            "0063_SnapshotBalanceTransferSources.sql"), Token);
+        await database.Query(snapshots).ExecuteAsync(Token);
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role) VALUES (@reader,'superuser');
             INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES (@client,'Client','Test',CURRENT_TIMESTAMP);

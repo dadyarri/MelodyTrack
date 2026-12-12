@@ -34,6 +34,9 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
                 SELECT t.source_service_id, -t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId
                 UNION ALL
                 SELECT t.target_service_id, t.amount FROM public.balance_transfers t WHERE t.target_client_id=@clientId
+                UNION ALL
+                SELECT m.service_id, -result.amount FROM public.calendar_active_results result
+                JOIN public.calendar_meetings m ON m.id=result.meeting_id WHERE result.client_id=@clientId
             )
             SELECT s.id AS "ServiceId", s.name AS "ServiceName", sum(m.amount)::numeric AS "Amount"
             FROM movements m JOIN public.services s ON s.id=m.service_id
@@ -137,15 +140,15 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
         if (target is null) return Error(new ModelError.NotFound(), "targetServiceId");
         if (target.IsArchived || target.IsConsultation)
             return Error(new FinanceError.MissingPrice(), "targetServiceId");
+        if (target.UnitPrice is not { } targetUnitPrice || targetUnitPrice <= 0)
+            return Error(new FinanceError.MissingPrice(), "targetServiceId");
         decimal amount;
         if (command.CustomAmount is null)
         {
             if (command.Quantity is not { } quantity || command.ExpectedUnitPrice is not { } expectedPrice)
                 return Error(new ModelError.InvalidValue(), "amount");
-            if (target.UnitPrice is not { } currentPrice || currentPrice <= 0)
-                return Error(new FinanceError.MissingPrice(), "targetServiceId");
-            if (currentPrice != expectedPrice) return Error(new FinanceError.PriceChanged(), "expectedUnitPrice");
-            var calculatedAmount = BalanceTransferRules.CalculateAmount(quantity, currentPrice);
+            if (targetUnitPrice != expectedPrice) return Error(new FinanceError.PriceChanged(), "expectedUnitPrice");
+            var calculatedAmount = BalanceTransferRules.CalculateAmount(quantity, targetUnitPrice);
             if (calculatedAmount.IsFailure) return calculatedAmount.Error;
             amount = calculatedAmount.Value.Amount;
         }
@@ -170,25 +173,54 @@ public sealed class BalanceTransferStore(Database database, PersonalDataProtecto
                 SELECT -t.amount FROM public.balance_transfers t WHERE t.client_id=@clientId AND t.source_service_id=@serviceId
                 UNION ALL
                 SELECT t.amount FROM public.balance_transfers t WHERE t.target_client_id=@clientId AND t.target_service_id=@serviceId
+                UNION ALL
+                SELECT -result.amount FROM public.calendar_active_results result
+                JOIN public.calendar_meetings m ON m.id=result.meeting_id
+                WHERE result.client_id=@clientId AND m.service_id=@serviceId
             ) m
             """).WithParameter("clientId", command.ClientId).WithParameter("serviceId", command.SourceServiceId)
             .GetSingleAsync<decimal>(token);
         var available = BalanceTransferRules.EnsureAvailable(Money.Create(amount).Value, sourceBalance);
         if (available.IsFailure) return available.Error;
 
+        var fundingSources = await FundingSourceReader.ReadAvailableAsync(transaction, command.ClientId,
+            command.SourceServiceId, now, token);
+        var fundingAllocations = FundingSourceReader.Allocate(fundingSources, amount);
+        if (fundingAllocations.Count == 0)
+            return Error(new FinanceError.InsufficientBalance(), "sourceServiceId");
+
         var protectedComment = protection.Protect(command.Comment, Context(command.CommandId));
         var protectedFingerprint = protection.Protect(Convert.ToBase64String(command.Fingerprint), FingerprintContext(command.CommandId));
         await transaction.Query("""
             INSERT INTO public.balance_transfers(id,client_id,target_client_id,source_service_id,target_service_id,
-                quantity,unit_price,custom_amount,amount,transferred_at,author_staff_id,protected_comment,protected_request_fingerprint)
-            VALUES (@id,@client,@targetClient,@source,@target,@quantity,@price,@customAmount,@amount,@now,@author,@comment,@fingerprint)
+                quantity,unit_price,custom_amount,amount,transferred_at,author_staff_id,protected_comment,protected_request_fingerprint,
+                target_unit_price_snapshot)
+            VALUES (@id,@client,@targetClient,@source,@target,@quantity,@price,@customAmount,@amount,@now,@author,@comment,@fingerprint,
+                @targetUnitPrice)
             """).WithParameter("id", command.CommandId).WithParameter("client", command.ClientId)
             .WithParameter("targetClient", targetClientId)
             .WithParameter("source", command.SourceServiceId).WithParameter("target", command.TargetServiceId)
             .WithParameter("quantity", command.Quantity).WithParameter("price", command.CustomAmount is null ? target.UnitPrice : null)
             .WithParameter("customAmount", command.CustomAmount)
             .WithParameter("amount", amount).WithParameter("now", now).WithParameter("author", command.AuthorId.Value)
+            .WithParameter("targetUnitPrice", targetUnitPrice)
             .WithParameter("comment", protectedComment).WithParameter("fingerprint", protectedFingerprint).ExecuteAsync(token);
+        await transaction.Query("""
+            INSERT INTO public.balance_transfer_source_snapshots(transfer_id,unattributed_amount)
+            VALUES (@transferId,0)
+            """).WithParameter("transferId", command.CommandId).ExecuteAsync(token);
+        for (var index = 0; index < fundingAllocations.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var allocation = fundingAllocations[index];
+            await transaction.Query("""
+                INSERT INTO public.balance_transfer_source_allocations(transfer_id,ordinal,source_kind,source_id,amount,unit_price)
+                VALUES (@transferId,@ordinal,@kind,@sourceId,@amount,@unitPrice)
+                """).WithParameter("transferId", command.CommandId).WithParameter("ordinal", index)
+                .WithParameter("kind", allocation.Kind).WithParameter("sourceId", allocation.Id)
+                .WithParameter("amount", allocation.Amount).WithParameter("unitPrice", allocation.UnitPrice)
+                .ExecuteAsync(token);
+        }
         var row = await transaction.Query("""
             SELECT t.id AS "Id",t.client_id AS "ClientId",
                 concat_ws(' ',NULLIF(btrim(source_client.last_name),''),NULLIF(btrim(source_client.first_name),''),NULLIF(btrim(source_client.middle_name),'')) AS "SourceClientName",

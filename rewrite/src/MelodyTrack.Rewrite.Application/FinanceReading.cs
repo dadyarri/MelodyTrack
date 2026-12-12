@@ -87,7 +87,21 @@ public sealed record PaymentHistoryServiceOption(Guid Id, string Name);
 public sealed record PaymentHistoryOptions(IReadOnlyList<PaymentHistoryServiceOption> Services);
 /// <summary>Balance for one service.</summary>
 /// <param name="ServiceId">Service ID.</param><param name="ServiceName">Current service name.</param><param name="Amount">Balance for this service.</param>
-public sealed record ServiceFinancialBalance(Guid ServiceId, string ServiceName, decimal Amount);
+public sealed record ServiceFinancialBalance(Guid ServiceId, string ServiceName, decimal Amount)
+{
+    /// <summary>Fully covered appointments under the available FIFO tariffs, or null when coverage is unknown.</summary>
+    public long? CoveredAppointments { get; init; }
+    /// <summary>Positive money left after the fully covered appointments, or null when coverage is unknown.</summary>
+    public decimal? Remainder { get; init; }
+    /// <summary>Money needed to cover the next appointment when funds are insufficient; zero for exact coverage.</summary>
+    public decimal? TopUpAmount { get; init; }
+    /// <summary>Whether coverage uses a saved tariff differing from the current service price; null if unknown.</summary>
+    public bool? UsesPreviousPrice { get; init; }
+    /// <summary>Fully covered appointments priced at the current service price; null if unknown.</summary>
+    public long? CurrentPriceAppointments { get; init; }
+    /// <summary>Fully covered appointments priced at saved tariffs differing from the current price; null if unknown.</summary>
+    public long? PreviousPriceAppointments { get; init; }
+}
 /// <summary>Balance from the client's currently recorded operations.</summary>
 /// <param name="Amount">Total balance.</param><param name="Services">Per-service balances.</param>
 public sealed record ClientFinancialBalance(decimal Amount,
