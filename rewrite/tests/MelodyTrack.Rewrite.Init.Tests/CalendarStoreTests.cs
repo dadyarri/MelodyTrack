@@ -1,0 +1,502 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using MelodyTrack.Rewrite.Application;
+using MelodyTrack.Rewrite.Domain;
+using MelodyTrack.Rewrite.Persistence;
+using MelodyTrack.Rewrite.Persistence.Catalogues;
+using MelodyTrack.Rewrite.Persistence.Notifications;
+using MelodyTrack.Rewrite.Persistence.Security;
+using MelodyTrack.Rewrite.Persistence.WorkingSchedules;
+using Npgsql;
+using Xunit;
+
+namespace MelodyTrack.Rewrite.Init.Tests;
+
+public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+    private static readonly StaffId Author = new(Guid.Parse("019a2c63-8c00-7000-8000-000000000701"));
+    private static readonly Guid Staff = Guid.Parse("019a2c63-8c00-7000-8000-000000000702");
+    private static readonly Guid OtherStaff = Guid.Parse("019a2c63-8c00-7000-8000-000000000703");
+    private static readonly Guid Service = Guid.Parse("019a2c63-8c00-7000-8000-000000000704");
+    private static readonly Guid ClientA = Guid.Parse("019a2c63-8c00-7000-8000-000000000705");
+    private static readonly Guid ClientB = Guid.Parse("019a2c63-8c00-7000-8000-000000000706");
+    private static readonly Guid ClientC = Guid.Parse("019a2c63-8c00-7000-8000-000000000707");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Read_StaffWithoutProfileNameUsesLoginInMeetingsAndOptions(bool allStaff)
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        await setup.Database.Query("""
+            UPDATE public.staff_access_state SET first_name=NULL,last_name=NULL WHERE staff_id=@staff;
+            INSERT INTO public.staff_credentials(staff_id,login,normalized_login)
+            VALUES (@staff,'calendar-teacher','CALENDAR-TEACHER');
+            """).WithParameter("staff", Staff).ExecuteAsync(Token);
+        var store = Store(setup.Database);
+        var start = FutureStart();
+        var created = await store.CreateAsync(Command(Guid.NewGuid(), [ClientA], start), Author, Token);
+        Assert.True(created.IsSuccess);
+
+        var calendar = await store.ReadAsync(new CalendarFilter(start, start.AddHours(2)), new(Staff), allStaff, Token);
+        var appointment = await store.ReadOneAsync(created.Value.Id, new(Staff), allStaff, Token);
+        var options = await store.ReadOptionsAsync(new(Staff), true, allStaff, allStaff, true, ClientA,
+            null, null, Token);
+
+        Assert.Equal("calendar-teacher", Assert.Single(calendar.Appointments).StaffName);
+        Assert.NotNull(appointment);
+        Assert.Equal("calendar-teacher", appointment.StaffName);
+        Assert.Equal("calendar-teacher", Assert.Single(options.Staff, item => item.Id == Staff).Name);
+        Assert.Equal("calendar-teacher", Assert.Single(options.FilterStaff, item => item.Id == Staff).Name);
+        Assert.Equal("calendar-teacher", Assert.Single(options.RecentStaff).Name);
+    }
+
+    [Fact]
+    public async Task Read_SelectedStaffReturnsWorkingHoursMinusActiveVacationWithinAuthorizedRange()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var start = FutureStart();
+        await setup.Database.Query("""
+            INSERT INTO public.vacations(id,subject_type,staff_id,starts_at,ends_at)
+            VALUES (@id,'staff',@staff,@starts,@ends)
+            """).WithParameter("id", Guid.NewGuid()).WithParameter("staff", Staff)
+            .WithParameter("starts", start).WithParameter("ends", start.AddHours(1)).ExecuteAsync(Token);
+        var range = new CalendarFilter(start.AddHours(-2), start.AddHours(3));
+        var store = Store(setup.Database);
+
+        var selected = await store.ReadAsync(range with { StaffId = Staff, ClientId = ClientA }, new(Staff), false, Token);
+        var availability = Assert.IsType<CalendarStaffAvailabilityEntry>(selected.StaffAvailability);
+
+        Assert.Equal(Staff, availability.StaffId);
+        Assert.True(availability.HasSchedule);
+        Assert.Equal(start, Assert.Single(availability.Vacations).StartsAt);
+        Assert.Equal(new[] { new CalendarWorkingIntervalEntry(range.StartsAt, start),
+            new CalendarWorkingIntervalEntry(start.AddHours(1), range.EndsAt) }, availability.WorkingHours);
+        Assert.Null((await store.ReadAsync(range, new(Staff), false, Token)).StaffAvailability);
+        Assert.Null((await store.ReadAsync(range with { StaffId = Staff }, new(OtherStaff), false, Token)).StaffAvailability);
+        Assert.NotNull((await store.ReadAsync(range with { StaffId = Staff }, Author, true, Token)).StaffAvailability);
+    }
+
+    [Fact]
+    public async Task Read_UsesSharedWeeklyRangeAcrossAvailableStaffSchedulesAndMeetingsRegardlessOfFilters()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var store = Store(setup.Database);
+        var monday = MondayOf(SchoolTime.Date(FutureStart()));
+        var weekStartsAt = SchoolTime.At(monday, TimeOnly.MinValue).Value;
+        var weekEndsAt = SchoolTime.At(monday.AddDays(7), TimeOnly.MinValue).Value;
+
+        // The meeting remains readable after its teacher's schedule is narrowed.
+        var lateMeeting = SchoolTime.At(monday.AddDays(1), new TimeOnly(22, 0)).Value;
+        Assert.True((await store.CreateAsync(Command(Guid.NewGuid(), [ClientA], lateMeeting,
+            staffId: OtherStaff), Author, Token)).IsSuccess);
+        await SetScheduleAsync(setup.Database, Staff, "07:00", "09:00");
+        await SetScheduleAsync(setup.Database, OtherStaff, "20:00", "22:00");
+        var range = new CalendarFilter(weekStartsAt, weekEndsAt);
+        var beforeVacation = await store.ReadAsync(range, Author, true, Token);
+        Assert.Equal((7, 23), (beforeVacation.FirstHour, beforeVacation.LastHour));
+        await setup.Database.Query("""
+            INSERT INTO public.vacations(id,subject_type,staff_id,starts_at,ends_at)
+            VALUES (@id,'staff',@staff,@starts,@ends)
+            """).WithParameter("id", Guid.NewGuid()).WithParameter("staff", Staff)
+            .WithParameter("starts", weekStartsAt).WithParameter("ends", weekEndsAt).ExecuteAsync(Token);
+
+        var shared = await store.ReadAsync(range, Author, true, Token);
+        var filtered = await store.ReadAsync(range with
+        {
+            StaffId = Staff,
+            ClientId = ClientB,
+            ServiceId = Guid.NewGuid(),
+            RoomId = Guid.NewGuid()
+        }, Author, true, Token);
+        var ownScope = await store.ReadAsync(range, new(Staff), false, Token);
+
+        Assert.Equal((10, 23), (shared.FirstHour, shared.LastHour));
+        Assert.Equal((shared.FirstHour, shared.LastHour), (filtered.FirstHour, filtered.LastHour));
+        Assert.Empty(filtered.Appointments);
+        Assert.Equal((10, 21), (ownScope.FirstHour, ownScope.LastHour));
+        Assert.Empty(ownScope.Appointments);
+    }
+
+    [Fact]
+    public async Task ApplySchedule_WithExistingMeeting_SavesCompatibleHoursAndRejectsConflictingHours()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        Assert.True((await Store(setup.Database).CreateAsync(
+            Command(Guid.NewGuid(), [ClientA], FutureStart()), Author, Token)).IsSuccess);
+        using var protector = new PersonalDataProtector("test",
+            new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
+        var schedules = new WorkingSchedulesStore(setup.Database, protector, new NotificationPublisher());
+        var compatible = new WorkingScheduleDefinition(Enumerable.Range(0, 7)
+            .Select(day => new WorkingScheduleDay(day, false, [new("14:00", "17:00")])).ToArray(), [], []);
+        var conflicting = new WorkingScheduleDefinition(Enumerable.Range(0, 7)
+            .Select(day => new WorkingScheduleDay(day, false, [new("09:00", "12:00")])).ToArray(), [], []);
+        var revision = await setup.Database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
+            .WithParameter("staff", Staff).GetSingleAsync<long>(Token);
+
+        var applied = await schedules.ExecuteAsync(new WorkingScheduleCommand(Guid.NewGuid(), Author,
+            WorkingScheduleCommandKind.ApplyDirect, Staff, revision, compatible, null, null), Token);
+        var rejected = await schedules.ExecuteAsync(new WorkingScheduleCommand(Guid.NewGuid(), Author,
+            WorkingScheduleCommandKind.ApplyDirect, Staff, revision + 1, conflicting, null, null), Token);
+
+        Assert.True(applied.IsSuccess);
+        Assert.True(rejected.IsFailure);
+        Assert.Contains(rejected.Error.Issues, issue => issue.Error is WorkingScheduleError.ConflictingAppointments);
+        var persisted = await setup.Database.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@staff")
+            .WithParameter("staff", Staff).GetSingleAsync<string>(Token);
+        var saved = JsonSerializer.Deserialize<WorkingScheduleDefinition>(persisted,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.All(saved.Days, day => Assert.Equal("14:00", Assert.Single(day.Windows).StartsAt));
+        Assert.Equal(revision + 1, await setup.Database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
+            .WithParameter("staff", Staff).GetSingleAsync<long>(Token));
+    }
+
+    [Fact]
+    public async Task Create_TwoClients_ReadByEitherParticipantKeepsTheWholeMeetingAndSelectedVacation()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var room = await CreateRoomAsync(setup.Database);
+        var startsAt = FutureStart();
+        var store = Store(setup.Database);
+        var command = Command(Guid.NewGuid(), [ClientA, ClientB], startsAt, room);
+        var created = await store.CreateAsync(command, Author, Token);
+        Assert.True(created.IsSuccess);
+        var vacationId = Guid.NewGuid();
+        await setup.Database.Query("""
+            INSERT INTO public.vacations(id,subject_type,client_id,starts_at,ends_at)
+            VALUES (@id,'client',@client,@starts,@ends)
+            """).WithParameter("id", vacationId).WithParameter("client", ClientA)
+            .WithParameter("starts", startsAt.AddDays(2)).WithParameter("ends", startsAt.AddDays(3))
+            .ExecuteAsync(Token);
+        var filterRange = new CalendarFilter(startsAt.AddDays(-1), startsAt.AddDays(4));
+        var forFirstClient = await store.ReadAsync(filterRange with { ClientId = ClientA }, new(Staff), false, Token);
+        var forSecondClient = await store.ReadAsync(filterRange with { ClientId = ClientB }, new(Staff), false, Token);
+        var unfiltered = await store.ReadAsync(filterRange, new(Staff), false, Token);
+
+        Assert.Equal(new[] { ClientA, ClientB }, Assert.Single(forFirstClient.Appointments).Participants
+            .Select(participant => participant.ClientId).Order());
+        Assert.Equal(new[] { ClientA, ClientB }, Assert.Single(forSecondClient.Appointments).Participants
+            .Select(participant => participant.ClientId).Order());
+        Assert.Equal(vacationId, Assert.Single(forFirstClient.ClientVacations).Id);
+        Assert.Empty(forSecondClient.ClientVacations);
+        Assert.Equal(created.Value.Id, Assert.Single(unfiltered.Appointments).Id);
+        Assert.Empty(unfiltered.ClientVacations);
+        var audit = await setup.Database.Query("""
+            SELECT changed_fields::text FROM public.calendar_audit_entries WHERE command_id=@id
+            """).WithParameter("id", command.CommandId).GetSingleAsync<string>(Token);
+        Assert.Contains("startsAt", audit, StringComparison.Ordinal);
+        Assert.Contains("clientIds", audit, StringComparison.Ordinal);
+        Assert.Contains(ClientA.ToString(), audit, StringComparison.Ordinal);
+        Assert.Contains(ClientB.ToString(), audit, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_WithEitherAuthorAndReplay_DoesNotPublishNotifications(bool selfAuthored)
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var store = Store(setup.Database);
+        var command = Command(Guid.NewGuid(), [ClientA], FutureStart());
+        var author = selfAuthored ? new StaffId(Staff) : Author;
+        if (selfAuthored)
+            await setup.Database.Query("""
+                INSERT INTO public.staff_permission_override(staff_id,permission,allowed,data_scope,time_scope)
+                VALUES (@staff,'schedule_plan',true,'own','any')
+                """).WithParameter("staff", Staff).ExecuteAsync(Token);
+
+        var created = await store.CreateAsync(command, author, Token);
+        var replayed = await store.CreateAsync(command, author, Token);
+
+        Assert.True(created.IsSuccess);
+        Assert.True(replayed.IsSuccess);
+        Assert.Equal(created.Value.Id, replayed.Value.Id);
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.notifications")
+            .GetSingleAsync<long>(Token));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReadOptions_OptionalHistoryBoundsKeepClientSuggestions(bool hasStart, bool hasEnd)
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var startsAt = FutureStart();
+        var room = await CreateRoomAsync(setup.Database);
+        var store = Store(setup.Database);
+        Assert.True((await store.CreateAsync(Command(Guid.NewGuid(), [ClientA], startsAt, room), Author, Token)).IsSuccess);
+
+        var options = await store.ReadOptionsAsync(new(Staff), false, false, false, true, ClientA,
+            hasStart ? startsAt.AddDays(-1) : null, hasEnd ? startsAt.AddDays(1) : null, Token);
+
+        Assert.Equal(Staff, Assert.Single(options.RecentStaff).Id);
+        Assert.Equal(ClientA, Assert.Single(options.FilterClients).Id);
+        Assert.Equal(Service, Assert.Single(options.FilterServices).Id);
+        Assert.Equal(room, Assert.Single(options.FilterRooms).Id);
+    }
+
+    [Fact]
+    public async Task Create_OverlappingResourceConflicts_AndExactAdjacencyIsAllowed()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var room = await CreateRoomAsync(setup.Database);
+        var startsAt = FutureStart();
+        var store = Store(setup.Database);
+        Assert.True((await store.CreateAsync(Command(Guid.NewGuid(), [ClientA], startsAt, room), Author, Token)).IsSuccess);
+
+        var staffConflict = await store.CreateAsync(Command(Guid.NewGuid(), [ClientB], startsAt, null, Staff), Author, Token);
+        var clientConflict = await store.CreateAsync(Command(Guid.NewGuid(), [ClientA], startsAt, null, OtherStaff), Author, Token);
+        var roomConflict = await store.CreateAsync(Command(Guid.NewGuid(), [ClientC], startsAt, room, OtherStaff), Author, Token);
+        var adjacent = await store.CreateAsync(Command(Guid.NewGuid(), [ClientB], startsAt.AddHours(1), room, Staff), Author, Token);
+
+        AssertConflict(staffConflict, "staff");
+        AssertConflict(clientConflict, "client");
+        AssertConflict(roomConflict, "room");
+        Assert.True(adjacent.IsSuccess);
+        Assert.Equal(2L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meetings")
+            .GetSingleAsync<long>(Token));
+    }
+
+    [Fact]
+    public async Task Create_ReplayAfterRoomArchiveReturnsTheOriginalReceipt()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var room = await CreateRoomAsync(setup.Database);
+        var command = Command(Guid.NewGuid(), [ClientA, ClientB], FutureStart(), room);
+        var store = Store(setup.Database);
+
+        var first = await store.CreateAsync(command, Author, Token);
+        Assert.True(first.IsSuccess);
+        var archiveCommandId = Guid.NewGuid();
+        var archive = await new RoomsStore(setup.Database).ArchiveAsync(
+            RoomCommand(archiveCommandId, room, "room.archive"), new RoomExpectedState("Test room", null, false), Token);
+        var replay = await store.CreateAsync(command with { ClientIds = [ClientB, ClientA] }, Author, Token);
+        var changedPayload = await store.CreateAsync(command with { RoomId = null }, Author, Token);
+        var live = await store.ReadOneAsync(first.Value.Id, new(Staff), false, Token);
+
+        Assert.True(archive.IsSuccess);
+        Assert.True(replay.IsSuccess);
+        Assert.Equal(first.Value.Id, replay.Value.Id);
+        Assert.Equal(first.Value.StartsAt, replay.Value.StartsAt);
+        Assert.Equal(room, replay.Value.RoomId);
+        Assert.Equal(first.Value.Participants.OrderBy(item => item.ClientId),
+            replay.Value.Participants.OrderBy(item => item.ClientId));
+        Assert.Null(live?.RoomId);
+        Assert.True(changedPayload.IsFailure);
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meetings")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(2L, await setup.Database.Query("SELECT count(*) FROM public.calendar_audit_entries")
+            .GetSingleAsync<long>(Token));
+        var detachAudit = await setup.Database.Query("""
+            SELECT operation AS "Operation", catalogue_command_id AS "CommandId", changed_fields::text AS "Fields"
+            FROM public.calendar_audit_entries WHERE meeting_id=@meeting AND operation='appointment.room_detach'
+            """).WithParameter("meeting", first.Value.Id).GetSingleAsync<DetachAuditRow>(Token);
+        Assert.Equal("appointment.room_detach", detachAudit.Operation);
+        Assert.Equal(archiveCommandId, detachAudit.CommandId);
+        Assert.Contains("roomId", detachAudit.Fields, StringComparison.Ordinal);
+        Assert.Contains(room.ToString(), detachAudit.Fields, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Delete_LastParticipant_RejectsCommitAndKeepsTheParticipant()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var created = await Store(setup.Database).CreateAsync(Command(Guid.NewGuid(), [ClientA], FutureStart()), Author, Token);
+        Assert.True(created.IsSuccess);
+
+        await using (var tx = await setup.Database.BeginTransactionAsync(Token))
+        {
+            await tx.Query("DELETE FROM public.calendar_meeting_participants WHERE meeting_id=@meeting")
+                .WithParameter("meeting", created.Value.Id).ExecuteAsync(Token);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => tx.CommitAsync(Token));
+            Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+            Assert.Equal("calendar_participant_count", error.ConstraintName);
+        }
+
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meeting_participants WHERE meeting_id=@meeting")
+            .WithParameter("meeting", created.Value.Id).GetSingleAsync<long>(Token));
+    }
+
+    [Fact]
+    public async Task Create_AuditTriggerFailureRollsBackMeetingParticipantsReceiptAndNotification()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        await setup.Database.Query("""
+            CREATE FUNCTION public.reject_calendar_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic audit failure'; END; $$;
+            CREATE TRIGGER reject_calendar_audit BEFORE INSERT ON public.calendar_audit_entries
+                FOR EACH ROW EXECUTE FUNCTION public.reject_calendar_audit();
+            """).ExecuteAsync(Token);
+        var command = Command(Guid.NewGuid(), [ClientA, ClientB], FutureStart());
+
+        await Assert.ThrowsAsync<PostgresException>(() => Store(setup.Database).CreateAsync(command, Author, Token));
+
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meetings")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meeting_participants")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.calendar_commands")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.calendar_audit_entries")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.notifications")
+            .GetSingleAsync<long>(Token));
+    }
+
+    [Fact]
+    public async Task Create_FutureAppointmentPreventsServiceArchive()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var command = Command(Guid.NewGuid(), [ClientA], FutureStart());
+        Assert.True((await Store(setup.Database).CreateAsync(command, Author, Token)).IsSuccess);
+
+        var archive = await new ServicesCatalogueStore(setup.Database).ArchiveAsync(
+            new ServiceCatalogueCommand(Guid.NewGuid(), Author, "service.archive", Service,
+                SHA256.HashData(Encoding.UTF8.GetBytes("archive-service"))), 1, Token);
+
+        Assert.True(archive.IsFailure);
+        Assert.Contains(archive.Error.Issues, issue => issue.Error is CatalogueError.FutureAppointmentsExist);
+        Assert.False(await setup.Database.Query("SELECT is_archived FROM public.services WHERE id=@id")
+            .WithParameter("id", Service).GetSingleAsync<bool>(Token));
+        Assert.Equal(0L, await setup.Database.Query("SELECT count(*) FROM public.catalogue_commands WHERE operation='service.archive'")
+            .GetSingleAsync<long>(Token));
+    }
+
+    [Fact]
+    public async Task Create_ConcurrentCommandsForTheSameClient_CannotBothReserveTheInterval()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var startsAt = FutureStart();
+        var store = Store(setup.Database);
+        var first = Command(Guid.NewGuid(), [ClientA], startsAt, staffId: Staff);
+        var second = Command(Guid.NewGuid(), [ClientA], startsAt, staffId: OtherStaff);
+
+        var results = await Task.WhenAll(store.CreateAsync(first, Author, Token),
+            store.CreateAsync(second, Author, Token));
+
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.Single(results, result => result.IsFailure);
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.calendar_meetings")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.calendar_commands")
+            .GetSingleAsync<long>(Token));
+    }
+
+    private async Task<DatabaseSetup> CreateDatabaseAsync()
+    {
+        var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
+        var database = new Database(dataSource);
+        foreach (var migration in new[]
+        {
+            "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql",
+            "0006_CreateExpenses.sql", "0008_CreateStaffPermissions.sql",
+            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0019_TrackContactKindUse.sql",
+            "0020_TrackExpenseCategoryUse.sql", "0022_CreateStaffProfiles.sql", "0023_CreateServicesCatalogue.sql",
+            "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0026_AddServiceCatalogueCommands.sql",
+            "0028_EnableServiceRestore.sql", "0042_ArchiveExpenseCategories.sql", "0043_AllowFiveMinuteServiceDurations.sql",
+            "0044_ArchiveClientSources.sql", "0045_EnableServiceArchive.sql", "0046_RemoveServiceDurationUpperLimit.sql",
+            "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql",
+            "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
+            "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
+            "0058_FixCalendarParticipantValidation.sql"
+        })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+            await database.Query(sql).ExecuteAsync(Token);
+        }
+
+        await database.Query("""
+            INSERT INTO public.staff_access_state(staff_id,role,first_name,last_name,participates_in_scheduling)
+            VALUES (@author,'superuser','Test','Author',true),
+                   (@staff,'teacher','Test','Teacher',true),
+                   (@other_staff,'teacher','Other','Teacher',true);
+            INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES
+                (@client_a,'Client','Alpha',clock_timestamp()),
+                (@client_b,'Client','Beta',clock_timestamp()),
+                (@client_c,'Client','Gamma',clock_timestamp());
+            INSERT INTO public.services(id,name,duration_minutes,is_consultation)
+                VALUES (@service,'Lesson',60,false);
+            INSERT INTO public.working_schedules(staff_id,schedule)
+            SELECT staff_id, @schedule::jsonb FROM public.staff_access_state
+            WHERE staff_id IN (@staff,@other_staff);
+            """).WithParameter("author", Author.Value).WithParameter("staff", Staff).WithParameter("other_staff", OtherStaff)
+            .WithParameter("client_a", ClientA).WithParameter("client_b", ClientB).WithParameter("client_c", ClientC)
+            .WithParameter("service", Service).WithParameter("schedule", ScheduleJson()).ExecuteAsync(Token);
+        return new(database, dataSource);
+    }
+
+    private static async Task<Guid> CreateRoomAsync(Database database)
+    {
+        var id = Guid.NewGuid();
+        var result = await new RoomsStore(database).CreateAsync(RoomCommand(Guid.NewGuid(), id, "room.create"),
+            "Test room", null, Token);
+        Assert.True(result.IsSuccess);
+        return id;
+    }
+
+    private static CalendarStore Store(Database database) => new(database);
+
+    private static CreateCalendarAppointment Command(Guid commandId, IReadOnlyList<Guid> clients,
+        DateTimeOffset startsAt, Guid? roomId = null, Guid? staffId = null) =>
+        new(commandId, clients, Service, staffId ?? Staff, roomId, startsAt);
+
+    private static RoomCommand RoomCommand(Guid commandId, Guid roomId, string operation) =>
+        new(commandId, Author, operation, roomId, SHA256.HashData(Encoding.UTF8.GetBytes(operation + roomId)));
+
+    private static DateTimeOffset FutureStart() => AtNoon(DateTimeOffset.UtcNow.AddDays(14));
+    private static DateTimeOffset PastStart() => AtNoon(DateTimeOffset.UtcNow.AddDays(-14));
+    private static DateTimeOffset AtNoon(DateTimeOffset value) =>
+        new(value.Year, value.Month, value.Day, 12, 0, 0, TimeSpan.Zero);
+
+    private static string ScheduleJson()
+    {
+        return ScheduleJson("00:00", "23:59");
+    }
+
+    private static string ScheduleJson(string startsAt, string endsAt)
+    {
+        var days = Enumerable.Range(0, 7).Select(weekday => new WorkingScheduleDay(weekday, false,
+            [new WorkingScheduleWindow(startsAt, endsAt)])).ToArray();
+        var schedule = new WorkingScheduleDefinition(days, [], []);
+        return JsonSerializer.Serialize(schedule, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    }
+
+    private static async Task SetScheduleAsync(Database database, Guid staffId, string startsAt, string endsAt) =>
+        await database.Query("UPDATE public.working_schedules SET schedule=@schedule::jsonb WHERE staff_id=@staff")
+            .WithParameter("schedule", ScheduleJson(startsAt, endsAt)).WithParameter("staff", staffId).ExecuteAsync(Token);
+
+    private static DateOnly MondayOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+    private static void AssertConflict(CSharpFunctionalExtensions.Result<CreatedCalendarAppointment, ErrorList> result,
+        string resource)
+    {
+        Assert.True(result.IsFailure);
+        Assert.Contains(result.Error.Issues, issue => issue.Error is AvailabilityError.Conflict conflict
+            && conflict.Resource == resource);
+    }
+
+    private sealed record DatabaseSetup(Database Database, NpgsqlDataSource DataSource);
+    private sealed class DetachAuditRow
+    {
+        public string Operation { get; set; } = "";
+        public Guid? CommandId { get; set; }
+        public string Fields { get; set; } = "";
+    }
+}

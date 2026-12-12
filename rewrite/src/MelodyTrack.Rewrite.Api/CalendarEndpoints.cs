@@ -1,0 +1,158 @@
+using System.Text.Json.Serialization;
+using MelodyTrack.Rewrite.Application;
+using MelodyTrack.Rewrite.Domain;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+
+namespace MelodyTrack.Rewrite.Api;
+
+public sealed record CreateCalendarAppointmentRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] IReadOnlyList<Guid> ClientIds,
+    [property: JsonRequired] Guid ServiceId,
+    [property: JsonRequired] Guid StaffId,
+    Guid? RoomId,
+    [property: JsonRequired] DateTimeOffset StartsAt);
+
+public sealed record CalendarAppointmentResponse(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
+    Guid StaffId, string StaffName, Guid ServiceId, string ServiceName, Guid? RoomId, string? RoomName,
+    IReadOnlyList<CalendarParticipantResponse> Participants)
+{
+    public bool IsConsultation { get; init; }
+}
+public sealed record CalendarVacationResponse(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+public sealed record CalendarListResponse(IReadOnlyList<CalendarAppointmentResponse> Appointments,
+    IReadOnlyList<CalendarVacationResponse> ClientVacations, CalendarStaffAvailabilityEntry? StaffAvailability)
+{
+    public int FirstHour { get; init; }
+    public int LastHour { get; init; }
+}
+public sealed record CalendarParticipantResponse(Guid ClientId, string ClientName, string Status);
+public sealed record CreatedCalendarAppointmentResponse(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
+    int DurationMinutes, Guid StaffId, Guid ServiceId, Guid? RoomId,
+    IReadOnlyList<CreatedCalendarParticipantResponse> Participants);
+public sealed record CreatedCalendarParticipantResponse(Guid ClientId, string Status);
+public sealed record SaveCalendarResultsRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] IReadOnlyList<CalendarParticipantResult> Participants,
+    string? Comment = null);
+
+public static class CalendarEndpoints
+{
+    public static IEndpointRouteBuilder MapCalendarEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/calendar").RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.ScheduleRead));
+        Describe(group.MapGet("", ReadAsync).WithName("GetCalendar"));
+        Describe(group.MapGet("/appointments/{id:guid}", ReadOneAsync).WithName("GetCalendarAppointment"));
+        Describe(group.MapGet("/options", ReadOptionsAsync).WithName("GetCalendarOptions"));
+        Describe(endpoints.MapPost("/api/calendar/appointments", CreateAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("CreateCalendarAppointment"));
+        Describe(endpoints.MapPost("/api/calendar/appointments/{id:guid}/results", SaveResultsAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.AppointmentResults))
+            .WithName("SaveCalendarResults"));
+        return endpoints;
+    }
+
+    private static RouteHandlerBuilder Describe(RouteHandlerBuilder endpoint) => endpoint
+        .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict);
+
+    private static async Task<Results<Ok<CalendarListResponse>, ProblemHttpResult>> ReadAsync(
+        HttpContext context, CurrentStaff current, CalendarService service, DateTimeOffset startsAt,
+        DateTimeOffset endsAt, Guid? clientId, Guid? staffId, Guid? serviceId, Guid? roomId,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var result = await service.ReadAsync(current.Actor,
+            new CalendarFilter(startsAt, endsAt, clientId, staffId, serviceId, roomId), cancellationToken);
+        return result.ToHttpResult(read => TypedResults.Ok(new CalendarListResponse(
+            read.Appointments.Select(MapAppointment).ToArray(),
+            read.ClientVacations.Select(item => new CalendarVacationResponse(item.Id, item.StartsAt, item.EndsAt)).ToArray(),
+            read.StaffAvailability)
+        {
+            FirstHour = read.FirstHour,
+            LastHour = read.LastHour
+        }), MapIssue);
+    }
+
+    private static async Task<Results<Ok<CalendarOptionsEntry>, ProblemHttpResult>> ReadOptionsAsync(
+        HttpContext context, CurrentStaff current, CalendarService service, Guid? clientId,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return (await service.ReadOptionsAsync(current.Actor, clientId, cancellationToken))
+            .ToHttpResult(TypedResults.Ok, MapIssue);
+    }
+
+    private static async Task<Results<Ok<CalendarAppointmentResponse>, ProblemHttpResult>> ReadOneAsync(
+        HttpContext context, Guid id, CurrentStaff current, CalendarService service,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return (await service.ReadOneAsync(id, current.Actor, cancellationToken))
+            .ToHttpResult(item => TypedResults.Ok(MapAppointment(item)), MapIssue);
+    }
+
+    private static async Task<Results<Created<CreatedCalendarAppointmentResponse>, ProblemHttpResult>> CreateAsync(
+        [FromBody] CreateCalendarAppointmentRequest request, CurrentStaff current,
+        CalendarService service, CancellationToken cancellationToken)
+    {
+        var result = await service.CreateAsync(new CreateCalendarAppointment(request.CommandId,
+            request.ClientIds, request.ServiceId, request.StaffId, request.RoomId, request.StartsAt),
+            current.Actor, cancellationToken);
+        return result.ToHttpResult(created => TypedResults.Created((string?)null,
+            new CreatedCalendarAppointmentResponse(created.Id, created.StartsAt, created.EndsAt,
+                created.DurationMinutes, created.StaffId, created.ServiceId, created.RoomId,
+                created.Participants.Select(item => new CreatedCalendarParticipantResponse(item.ClientId,
+                    Status(item.Status))).ToArray())), MapIssue);
+    }
+
+    private static string Status(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Scheduled => "scheduled", AppointmentStatus.Completed => "completed",
+        AppointmentStatus.Burned => "burned", AppointmentStatus.Cancelled => "cancelled",
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
+    private static async Task<Results<Ok<SavedCalendarResults>, ProblemHttpResult>> SaveResultsAsync(
+        Guid id, [FromBody] SaveCalendarResultsRequest request, CurrentStaff current,
+        CalendarResultsService service, CancellationToken cancellationToken)
+        => (await service.SaveAsync(new SaveCalendarResults(request.CommandId, id, request.Participants, request.Comment),
+            current.Actor, cancellationToken)).ToHttpResult(TypedResults.Ok, MapIssue);
+
+    private static CalendarAppointmentResponse MapAppointment(CalendarAppointmentEntry item) =>
+        new(item.Id, item.StartsAt, item.EndsAt, item.StaffId, item.StaffName, item.ServiceId,
+            item.ServiceName, item.RoomId, item.RoomName, item.Participants.Select(participant =>
+                new CalendarParticipantResponse(participant.ClientId, participant.ClientName,
+                    Status(participant.Status))).ToArray()) { IsConsultation = item.IsConsultation };
+
+    private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code, issue.Error switch
+    {
+        AvailabilityError.ScheduleUnavailable => "У преподавателя нет утверждённого графика на выбранное время.",
+        AvailabilityError.Conflict conflict => conflict.Resource switch
+        {
+            "outsideWorkingHours" => "Время находится вне графика преподавателя.",
+            "break" => "В выбранное время у преподавателя перерыв.",
+            "staffVacation" => "У преподавателя отпуск в выбранное время.",
+            "clientVacation" => "У клиента отпуск в выбранное время.",
+            "client" => "У клиента уже есть занятие в выбранное время.",
+            "staff" => "У преподавателя уже есть занятие в выбранное время.",
+            "room" => "Помещение уже занято в выбранное время.",
+            _ => "Выбранное время недоступно."
+        },
+        BookingError.ClientArchived => "Архивного клиента нельзя записать на занятие.",
+        BookingError.ServiceArchived => "Архивную услугу нельзя назначить новому занятию.",
+        BookingError.StaffUnavailable => "Преподаватель недоступен для расписания.",
+        BookingError.RoomArchived => "Архивное помещение нельзя назначить новому занятию.",
+        AppointmentError.OutsideEditableMonth => "Администратор может создать запись только в текущем календарном дне или будущем.",
+        AppointmentError.ResultInFuture => "Изменить статус занятия можно только после его окончания.",
+        AppointmentError.InvalidState => "Результат занятия уже изменён. Обновите календарь.",
+        CatalogueError.Required when issue.Field == "comment" => "Укажите причину исправления результата.",
+        FinanceError.MissingPrice => "Для услуги не задана цена на начало занятия.",
+        FinanceError.AmbiguousCoverage => "Не удалось однозначно определить порядок оплат. Обратитесь к администратору.",
+        CalendarError.IdempotencyConflict => "Эта команда уже использована с другими данными. Обновите календарь.",
+        _ => "Проверьте данные занятия и права доступа."
+    }, issue.Field);
+}
