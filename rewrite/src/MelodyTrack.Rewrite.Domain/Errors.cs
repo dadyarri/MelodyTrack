@@ -105,6 +105,17 @@ public closed record BookingError(string Code) : DomainError(Code)
     public sealed record RoomArchived() : BookingError("booking.room_archived");
 }
 
+public closed record AvailabilityError(string Code) : DomainError(Code)
+{
+    public sealed record Conflict(string Resource) : AvailabilityError("calendar.availability_conflict");
+    public sealed record ScheduleUnavailable() : AvailabilityError("calendar.schedule_unavailable");
+}
+
+public closed record CalendarError(string Code) : DomainError(Code)
+{
+    public sealed record IdempotencyConflict() : CalendarError("calendar.idempotency_conflict");
+}
+
 public closed record SeriesConflictError(string Code) : DomainError(Code)
 {
     public sealed record Forbidden() : SeriesConflictError("series_conflict.forbidden");

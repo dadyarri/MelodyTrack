@@ -450,7 +450,11 @@ public sealed class VacationsStoreTests(PostgreSqlFixture fixture) : IClassFixtu
         foreach (var migration in new[]
         {
             "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
-            "0022_CreateStaffProfiles.sql", "0051_CreateNotifications.sql", "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql"
+            "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql", "0023_CreateServicesCatalogue.sql", "0026_AddServiceCatalogueCommands.sql",
+            "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql",
+            "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
+            "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
+            "0058_FixCalendarParticipantValidation.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

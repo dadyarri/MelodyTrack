@@ -11,8 +11,8 @@ public sealed record ServicePriceEntry(DateTimeOffset EffectiveFrom, decimal Amo
 public sealed record ServiceCatalogueEntry(Guid Id, string Name, string? PublicName, int DurationMinutes,
     bool IsConsultation, bool IsArchived, long Revision, IReadOnlyList<ServicePriceEntry> Prices)
 {
-    public bool CanArchive => !IsArchived;
-    public string? ArchiveBlockedReason => null;
+    public bool CanArchive { get; init; } = !IsArchived;
+    public string? ArchiveBlockedReason { get; init; }
 }
 
 public sealed record ServiceCatalogueCommand(Guid Id, StaffId AuthorId, string Operation,

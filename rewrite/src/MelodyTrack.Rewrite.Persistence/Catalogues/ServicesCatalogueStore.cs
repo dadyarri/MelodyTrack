@@ -18,12 +18,22 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
         if (replay.IsFailure) return replay.Error;
         if (replay.Value) return UnitResult.Success<ErrorList>();
 
+        await SchedulingLocks.AcquireAsync(tx, [("service", command.TargetId)], cancellationToken);
         var state = await tx.Query("""
             SELECT is_archived AS "IsArchived", revision AS "Revision"
             FROM public.services WHERE id=@id FOR UPDATE
             """).WithParameter("id", command.TargetId).GetSingleOrDefaultAsync<ArchiveStateRow>(cancellationToken);
         if (state is null) return NotFound();
         if (state.Revision != expectedRevision || state.IsArchived) return Conflict();
+        var hasFutureAppointments = await tx.Query("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.calendar_meetings meeting
+                WHERE meeting.service_id=@id AND meeting.starts_at >= clock_timestamp()
+                  AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
+                      WHERE participant.meeting_id=meeting.id AND participant.status IN ('scheduled','completed'))
+            )
+            """).WithParameter("id", command.TargetId).GetSingleAsync<bool>(cancellationToken);
+        if (hasFutureAppointments) return ErrorList.Single(new CatalogueError.FutureAppointmentsExist());
         await tx.Query("UPDATE public.services SET is_archived=true, revision=revision+1 WHERE id=@id")
             .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -60,6 +70,11 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
             SELECT service.id AS "Id", service.name AS "Name", service.public_name AS "PublicName",
                 service.duration_minutes AS "DurationMinutes", service.is_consultation AS "IsConsultation",
                 service.is_archived AS "IsArchived", service.revision AS "Revision",
+                EXISTS (SELECT 1 FROM public.calendar_meetings meeting
+                    WHERE meeting.service_id=service.id AND meeting.starts_at >= clock_timestamp()
+                      AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
+                          WHERE participant.meeting_id=meeting.id AND participant.status IN ('scheduled','completed')))
+                    AS "HasFutureAppointments",
                 price.effective_from AS "EffectiveFrom", price.amount AS "Amount"
             FROM public.services service
             LEFT JOIN public.service_prices price ON price.service_id = service.id
@@ -71,7 +86,12 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
             var prices = group.Where(row => row.EffectiveFrom.HasValue)
                 .Select(row => new ServicePriceEntry(new DateTimeOffset(row.EffectiveFrom!.Value, TimeSpan.Zero), row.Amount!.Value)).ToArray();
             return new ServiceCatalogueEntry(service.Id, service.Name, service.PublicName, service.DurationMinutes,
-                service.IsConsultation, service.IsArchived, service.Revision, prices);
+                service.IsConsultation, service.IsArchived, service.Revision, prices)
+            {
+                CanArchive = !service.IsArchived && !service.HasFutureAppointments,
+                ArchiveBlockedReason = service.HasFutureAppointments
+                    ? "Сначала отмените будущие занятия этой услуги." : null
+            };
         }).ToArray();
     }
 
@@ -244,5 +264,5 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
     private sealed record ServiceRow(Guid Id, string Name, int DurationMinutes, bool IsConsultation, long Revision);
     private sealed record PriceRow(DateTime EffectiveFrom, decimal Amount);
     private sealed record ServicePriceRow(Guid Id, string Name, string? PublicName, int DurationMinutes,
-        bool IsConsultation, bool IsArchived, long Revision, DateTime? EffectiveFrom, decimal? Amount);
+        bool IsConsultation, bool IsArchived, long Revision, bool HasFutureAppointments, DateTime? EffectiveFrom, decimal? Amount);
 }

@@ -133,6 +133,7 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
         var durationMigration = Assert.Single(await MigrationHistory.GetPendingAsync(connection, steps, Token));
         Assert.Equal(46L, durationMigration.Version);
         await MigrationRunner.ApplyAsync(connection, durationMigration, NullLogger.Instance, Token);
+        await ApplyCalendarSchemaAsync(database);
         var service = new ServicesCatalogueService(new ServicesCatalogueStore(database), TimeProvider.System);
         var actor = new Actor.Staff(Author, StaffRole.Superuser, InitialPermissionPolicies.ForRole(StaffRole.Superuser));
         var replay = await service.CreateAsync(commandId, id, "Piano", null, 60, false, 100m, actor, Token);
@@ -362,10 +363,27 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);
         }
+        await ApplyCalendarSchemaAsync(database);
         if (seedAuthor)
             await database.Query("INSERT INTO public.staff_access_state(staff_id,role) VALUES (@id,'superuser')")
                 .WithParameter("id", Author.Value).ExecuteAsync(Token);
         return new(database, dataSource);
+    }
+
+    private static async Task ApplyCalendarSchemaAsync(Database database)
+    {
+        foreach (var migration in new[]
+        {
+            "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql",
+            "0051_CreateNotifications.sql", "0052_CreateVacations.sql",
+            "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
+            "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
+            "0058_FixCalendarParticipantValidation.sql"
+        })
+        {
+            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+            await database.Query(sql).ExecuteAsync(Token);
+        }
     }
 
     private static ServiceCatalogueCommand Command(Guid id, Guid target, string operation, string payload) =>

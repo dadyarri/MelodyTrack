@@ -39,7 +39,7 @@ public sealed class WorkingScheduleEndpointsTests
         Assert.Equal(StaffApiHost.Staff.Value, overview.OwnStaffId);
         Assert.True(overview.CanPrepare);
         Assert.False(overview.CanManage);
-        Assert.False(overview.AvailabilityCheckAvailable);
+        Assert.True(overview.AvailabilityCheckAvailable);
         Assert.True(overview.OwnNeedsInitialSetup);
         Assert.Equal(StaffApiHost.Staff.Value, Assert.Single(overview.Employees).StaffId);
     }

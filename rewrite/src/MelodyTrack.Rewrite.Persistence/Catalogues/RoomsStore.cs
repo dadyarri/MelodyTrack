@@ -28,6 +28,7 @@ public sealed class RoomsStore(Database database) : IRoomsStore
         var replay = await ReplayAsync(tx, command, cancellationToken);
         if (replay.IsFailure) return replay.Error;
         if (replay.Value) return UnitResult.Success<ErrorList>();
+        await SchedulingLocks.AcquireAsync(tx, [("room", command.TargetId)], cancellationToken);
         await LockTargetAsync(tx, command.TargetId, cancellationToken);
         var exists = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.rooms WHERE id=@id)")
             .WithParameter("id", command.TargetId).GetSingleAsync<bool>(cancellationToken);
@@ -59,6 +60,7 @@ public sealed class RoomsStore(Database database) : IRoomsStore
         var replay = await ReplayAsync(tx, command, cancellationToken);
         if (replay.IsFailure) return replay.Error;
         if (replay.Value) return UnitResult.Success<ErrorList>();
+        await SchedulingLocks.AcquireAsync(tx, [("room", command.TargetId)], cancellationToken);
         var current = await ReadStateAsync(tx, command.TargetId, cancellationToken);
         if (current is null) return NotFound();
         if (!Matches(current, expected)) return Conflict();
@@ -86,6 +88,7 @@ public sealed class RoomsStore(Database database) : IRoomsStore
         var replay = await ReplayAsync(tx, command, cancellationToken);
         if (replay.IsFailure) return replay.Error;
         if (replay.Value) return UnitResult.Success<ErrorList>();
+        await SchedulingLocks.AcquireAsync(tx, [("room", command.TargetId)], cancellationToken);
         var current = await ReadStateAsync(tx, command.TargetId, cancellationToken);
         if (current is null) return NotFound();
         if (!Matches(current, expected)) return Conflict();
@@ -124,11 +127,32 @@ public sealed class RoomsStore(Database database) : IRoomsStore
         var replay = await ReplayAsync(tx, command, cancellationToken);
         if (replay.IsFailure) return replay.Error;
         if (replay.Value) return UnitResult.Success<ErrorList>();
+        await SchedulingLocks.AcquireAsync(tx, [("room", command.TargetId)], cancellationToken);
         var current = await ReadStateAsync(tx, command.TargetId, cancellationToken);
         if (current is null) return NotFound();
         if (!Matches(current, expected) || current.IsArchived == archived) return Conflict();
         await SaveCommandAsync(tx, command, cancellationToken);
         await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
+        if (archived)
+        {
+            var futureMeetings = await tx.Query("""
+                SELECT m.id FROM public.calendar_meetings m
+                WHERE m.room_id=@room AND m.starts_at >= clock_timestamp()
+                  AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants p
+                    WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
+                ORDER BY m.id FOR UPDATE
+                """).WithParameter("room", command.TargetId).GetAllAsync<Guid>(cancellationToken);
+            if (futureMeetings.Count > 0)
+            {
+                await tx.Query("""
+                    SELECT set_config('melodytrack.calendar.author_id', @author, true),
+                           set_config('melodytrack.calendar.command_id', @command, true)
+                    """).WithParameter("author", command.AuthorId.Value.ToString("D"))
+                    .WithParameter("command", command.Id.ToString("D")).ExecuteAsync(cancellationToken);
+                await tx.Query("UPDATE public.calendar_meetings SET room_id=NULL WHERE room_id=@room AND id=ANY(@ids)")
+                    .WithParameter("room", command.TargetId).WithParameter("ids", futureMeetings).ExecuteAsync(cancellationToken);
+            }
+        }
         try
         {
             await UpdateRowAsync(tx, command.TargetId, changed.Value.Name, changed.Value.Comment,

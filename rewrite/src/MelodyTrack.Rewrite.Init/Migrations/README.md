@@ -9,13 +9,50 @@ sticky usage protection and the first shared change-audit foundation. Audit trig
 require transaction-local staff or explicit Init/background context and a matching
 command receipt. The shared journal stores only structured fields; room comments are
 represented by a change marker and never copied. Reasons are limited to technical
-codes, not free text. Scheduling references are not present yet; D-275 assignment
-removal and historical-use tracking must be connected with the scheduling tables.
+codes, not free text. D-275 assignment removal and historical-use tracking are
+connected to the calendar tables by `0057_CreateCalendarMeetings.sql`.
 
 `0051_CreateNotifications.sql` adds typed, recipient-scoped notifications for staff
 and clients, with per-recipient read state and deterministic inbox indexes. It stores
 event identifiers and relevant schedule times, not display text or copied personal
 data. Producers must write through the source operation's transaction.
+
+`0057_CreateCalendarMeetings.sql` creates shared meetings with one or two independent
+client participants, immutable creation receipts and trigger-backed audit entries.
+The same step enables working-schedule application history; schedule and vacation
+writers coordinate with booking through shared transaction advisory locks.
+
+`0058_FixCalendarParticipantValidation.sql` fixes deferred participant validation
+for the different meeting and participant trigger record shapes. It preserves
+the one-or-two-participant constraint and existing data.
+
+`0059_AddWorkingScheduleRequestNotifications.sql` adds `workingScheduleRequestCreated`
+to the notification event constraints. Existing notifications are preserved;
+new schedule requests publish to superuser inboxes in the source transaction.
+Historical requests are not backfilled.
+
+`0060_CreateCalendarResults.sql` adds immutable first participant results,
+funding allocations, protected command receipts and trigger-backed audit entries.
+Participant status changes require matching results; one command can mark both
+participants atomically. Incoming balance transfers gain a destination tariff
+snapshot. Existing amounts and result-free meetings are preserved.
+
+`0061_UpdateCalendarResults.sql` allows cancellation with zero charge and new
+result commands without comments, and validates imported payment tariffs through
+their historical price when the payment has no tariff snapshot. Existing protected
+comments, receipts, results, funding allocations (including `covers_debt`) and audit
+entries are preserved. The applied bytes of `0060` remain unchanged.
+
+`0062_AddCalendarResultCorrections.sql` adds append-only result reversals and
+an active-result view. Corrections retain the original funding facts and audit,
+restore their reserve and record a retraction audit event. Participant state must
+match its active result; a replacement must belong to the same correction command.
+
+`0063_SnapshotBalanceTransferSources.sql` records immutable FIFO source allocations
+for outgoing balance transfers. Existing transfers snapshot their current
+distribution, retaining an explicit unattributed remainder when current funds
+cannot cover the historical amount. Available balances and tariffs are preserved;
+result corrections do not redistribute these transfers.
 
 Предметные миграции должны обеспечивать обновление с предыдущей версии с сохранением данных и истории; обратная совместимость схемы не требуется. Создание новой пустой схемы не заменяет перенос. Требования и состояние локальной неизменяемой фикстуры описаны в [плане переноса](../../../docs/data-migration.md). Миграции никогда не выполняются на исходной локальной `melodytrack`: для тестов используются отдельные копии.
 
@@ -185,14 +222,21 @@ receipt команд и истории решений. `0053_AddVacationNotifica
 уведомления, сохраняя прежние записи. Эти шаги не импортируют реальные данные.
 Контракт и ограничения интеграции расписания — [отпуска](../../../docs/vacations.md).
 
-`0054_CreateWorkingSchedules.sql` adds persistent schedule definitions, one-pending-request-per-staff uniqueness, immutable command receipts and append-only request history. It grants `working_schedule_prepare` by default to administrators and teachers while preserving personal overrides. Applying schedules remains unavailable until appointment and series conflict checks exist; this step does not import or apply schedules.
+`0054_CreateWorkingSchedules.sql` adds persistent schedule definitions, one-pending-request-per-staff uniqueness, immutable command receipts and append-only request history. It grants `working_schedule_prepare` by default to administrators and teachers while preserving personal overrides. `0057_CreateCalendarMeetings.sql` enables application after checking stored future meetings; series checks remain outside this storage slice.
 
-`0055_AddWorkingScheduleNotifications.sql` adds the typed `workingScheduleChanged` staff notification event for future successful schedule application. The event is not emitted while application remains blocked on conflict checking.
+`0055_AddWorkingScheduleNotifications.sql` adds the typed `workingScheduleChanged` staff notification event for successful schedule application. The event is written transactionally with an applied schedule.
 
 `0056_ExtendBalanceTransfers.sql` enables custom monetary amounts and transfers
 between clients. Existing transfers keep their source client as the target client;
 the migration temporarily removes the immutable trigger only for this backfill,
 then restores it. The transfer journal remains append-only after migration.
+
+`0063_SnapshotBalanceTransferSources.sql` records the FIFO payment/transfer sources
+and source tariffs consumed by outgoing transfers. Existing transfers are assigned
+using the available FIFO lots at upgrade time; any amount without a source remains
+explicitly unattributed, preserving the current balance clamp without inventing a
+funding lot. New transfer receipts must persist a complete source snapshot in the
+same transaction. Snapshot rows are append-only and validated against their transfer.
 
 ## C#-миграции
 

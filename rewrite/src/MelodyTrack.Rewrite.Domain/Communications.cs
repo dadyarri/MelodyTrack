@@ -14,6 +14,7 @@ public closed record NotificationEvent
     public sealed record VacationRequestChanged(VacationRequestId RequestId, Guid CommandId) : NotificationEvent;
     public sealed record VacationChanged(VacationId VacationId, Guid CommandId) : NotificationEvent;
     public sealed record WorkingScheduleChanged(StaffId StaffId, Guid CommandId) : NotificationEvent;
+    public sealed record WorkingScheduleRequestCreated(StaffId StaffId, Guid RequestId) : NotificationEvent;
 
     internal UnitResult<ErrorList> Validate() => this switch
     {
@@ -30,7 +31,9 @@ public closed record NotificationEvent
         VacationChanged vacation => Validation.Collect(Validation.Identifier(vacation.VacationId.Value, "vacationId"),
             Validation.Identifier(vacation.CommandId, "commandId")),
         WorkingScheduleChanged schedule => Validation.Collect(Validation.Identifier(schedule.StaffId.Value, "staffId"),
-            Validation.Identifier(schedule.CommandId, "commandId"))
+            Validation.Identifier(schedule.CommandId, "commandId")),
+        WorkingScheduleRequestCreated request => Validation.Collect(Validation.Identifier(request.StaffId.Value, "staffId"),
+            Validation.Identifier(request.RequestId, "requestId"))
     };
 }
 

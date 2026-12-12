@@ -174,6 +174,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (vacation.IsFailure) return vacation.Error;
         await LockSubjectAsync(tx, subject, cancellationToken);
         if (await HasOverlapAsync(tx, subject, period.Value, null, cancellationToken)) return Conflict();
+        if (await HasCalendarConflictAsync(tx, subject, period.Value, cancellationToken))
+            return Error(new AbsenceError.ConflictingAppointments());
         await LockEntityAsync(tx, "vacation", command.TargetId, cancellationToken);
         if (await ExistsAsync(tx, "public.vacations", "id", command.TargetId, cancellationToken)) return Conflict();
         var protectedComment = protector.Protect(vacation.Value.Comment, VacationContext(command.TargetId, "comment"));
@@ -206,6 +208,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (period.IsFailure) return period.Error;
         await LockSubjectAsync(tx, current.Subject, cancellationToken);
         if (await HasOverlapAsync(tx, current.Subject, period.Value, current.Id.Value, cancellationToken)) return Conflict();
+        if (await HasCalendarConflictAsync(tx, current.Subject, period.Value, cancellationToken))
+            return Error(new AbsenceError.ConflictingAppointments());
         var restoredCurrent = VacationRules.Restore(current.Id, current.Subject, current.Period, null, current.Comment);
         if (restoredCurrent.IsFailure) return restoredCurrent.Error;
         var changed = VacationRules.ChangePeriod(restoredCurrent.Value, period.Value);
@@ -374,6 +378,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (created.IsFailure) return created.Error;
         await LockSubjectAsync(tx, current.Subject, cancellationToken);
         if (await HasOverlapAsync(tx, current.Subject, period.Value, null, cancellationToken)) return Conflict();
+        if (await HasCalendarConflictAsync(tx, current.Subject, period.Value, cancellationToken))
+            return Error(new AbsenceError.ConflictingAppointments());
         await LockEntityAsync(tx, "vacation", vacationId, cancellationToken);
         if (await ExistsAsync(tx, "public.vacations", "id", vacationId, cancellationToken)) return Conflict();
         await InsertApprovedVacationAsync(tx, command, created.Value, cancellationToken);
@@ -420,6 +426,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (!deletion)
         {
             if (await HasOverlapAsync(tx, target.Subject, period.Value, target.Id.Value, cancellationToken)) return Conflict();
+            if (await HasCalendarConflictAsync(tx, target.Subject, period.Value, cancellationToken))
+                return Error(new AbsenceError.ConflictingAppointments());
         }
         var updatedTarget = await tx.Query("""
             UPDATE public.vacations SET starts_at=@start,ends_at=@end,is_deleted=@deleted,revision=revision+1,
@@ -652,14 +660,13 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
     private static async Task LockSubjectAsync(DatabaseTransaction tx, VacationSubject subject,
         CancellationToken cancellationToken)
     {
-        var key = subject switch
+        var resource = subject switch
         {
-            VacationSubject.Client client => $"client:{client.Id.Value:D}",
-            VacationSubject.Staff staff => $"staff:{staff.Id.Value:D}",
+            VacationSubject.Client client => ("client", client.Id.Value),
+            VacationSubject.Staff staff => ("staff", staff.Id.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(subject))
         };
-        await tx.Query("SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))")
-            .WithParameter("key", key).ExecuteAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [resource], cancellationToken);
     }
 
     private static async Task LockEntityAsync(DatabaseTransaction tx, string entity, Guid id,
@@ -686,6 +693,26 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
                 AND starts_at < @end AND @start < ends_at)
             """).WithParameter("kind", kind).WithParameter("subject", subjectId)
             .WithParameter("exclude", excludedId).WithParameter("start", period.StartsAt).WithParameter("end", period.EndsAt)
+            .GetSingleAsync<bool>(cancellationToken);
+    }
+
+    private static async Task<bool> HasCalendarConflictAsync(DatabaseTransaction tx, VacationSubject subject,
+        TimeInterval period, CancellationToken cancellationToken)
+    {
+        var (kind, subjectId) = subject switch
+        {
+            VacationSubject.Client client => ("client", client.Id.Value),
+            VacationSubject.Staff staff => ("staff", staff.Id.Value),
+            _ => throw new ArgumentOutOfRangeException(nameof(subject))
+        };
+        return await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m
+              JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
+              WHERE m.starts_at < @end AND m.starts_at + m.duration_minutes * interval '1 minute' > @start
+                AND p.status IN ('scheduled','completed')
+                AND CASE WHEN @kind='staff' THEN m.staff_id=@subject ELSE p.client_id=@subject END)
+            """).WithParameter("kind", kind).WithParameter("subject", subjectId)
+            .WithParameter("start", period.StartsAt).WithParameter("end", period.EndsAt)
             .GetSingleAsync<bool>(cancellationToken);
     }
 

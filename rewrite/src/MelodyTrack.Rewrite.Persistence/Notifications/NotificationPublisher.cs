@@ -71,6 +71,8 @@ public sealed class NotificationPublisher
             value.CommandId),
         NotificationEvent.WorkingScheduleChanged value => new("workingScheduleChanged", value.StaffId.Value,
             value.CommandId),
+        NotificationEvent.WorkingScheduleRequestCreated value => new("workingScheduleRequestCreated", value.StaffId.Value,
+            value.RequestId),
         _ => throw new ArgumentOutOfRangeException(nameof(subject))
     };
 

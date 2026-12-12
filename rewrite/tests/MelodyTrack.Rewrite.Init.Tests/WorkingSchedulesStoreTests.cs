@@ -1,6 +1,7 @@
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Persistence;
+using MelodyTrack.Rewrite.Persistence.Notifications;
 using MelodyTrack.Rewrite.Persistence.Security;
 using MelodyTrack.Rewrite.Persistence.WorkingSchedules;
 using Npgsql;
@@ -21,6 +22,67 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
             day == 0 ? [new(start, end), new("09:00", "12:00")] : [])).ToArray(),
         [new(new DateOnly(2026, 12, 12), true, [])],
         [new(0, null, "22:00", "22:30"), new(null, new DateOnly(2026, 12, 13), "12:00", "13:00")]);
+
+    [Fact]
+    public Task CreateRequest_NotifiesEachSuperuserOnceAndKeepsOtherInboxesPrivate() => WithStore(async (store, database) =>
+    {
+        var secondSuper = new StaffId(Guid.NewGuid());
+        await database.Query("""
+            INSERT INTO public.staff_access_state(staff_id,role,first_name,last_name)
+            VALUES (@id,'superuser','Synthetic','Manager')
+            """).WithParameter("id", secondSuper.Value).ExecuteAsync(Token);
+        var requestId = Guid.NewGuid();
+        var command = Command(Guid.NewGuid(), Teacher, WorkingScheduleCommandKind.CreateRequest,
+            requestId, schedule: Schedule(), comment: "synthetic private request");
+
+        Assert.True((await store.ExecuteAsync(command, Token)).IsSuccess);
+        Assert.True((await store.ExecuteAsync(command, Token)).IsSuccess);
+
+        var inbox = new StaffNotificationsStore(database);
+        foreach (var recipient in new[] { Super, secondSuper })
+        {
+            var notification = Assert.Single(await inbox.ReadAsync(recipient, Token));
+            Assert.Equal("workingScheduleRequestCreated", notification.EventKind);
+            Assert.Equal(Teacher.Value, notification.SubjectId);
+            Assert.Equal(requestId, notification.RelatedId);
+            Assert.Null(notification.ReadAt);
+        }
+        Assert.Empty(await inbox.ReadAsync(Teacher, Token));
+        Assert.Empty(await inbox.ReadAsync(Administrator, Token));
+        Assert.Empty(await inbox.ReadAsync(OtherTeacher, Token));
+    });
+
+    [Fact]
+    public Task CreateRequest_NotificationFailureRollsBackRequestReceiptAndHistory() => WithStore(async (store, database) =>
+    {
+        await database.Query("""
+            CREATE FUNCTION public.fail_schedule_notification() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.event_kind = 'workingScheduleRequestCreated' THEN
+                    RAISE EXCEPTION 'test notification failure';
+                END IF;
+                RETURN NEW;
+            END;
+            $$;
+            CREATE TRIGGER trg_fail_schedule_notification BEFORE INSERT ON public.notifications
+            FOR EACH ROW EXECUTE FUNCTION public.fail_schedule_notification();
+            """).ExecuteAsync(Token);
+        var requestId = Guid.NewGuid();
+        var command = Command(Guid.NewGuid(), Teacher, WorkingScheduleCommandKind.CreateRequest,
+            requestId, schedule: Schedule(), comment: "synthetic rollback request");
+
+        var failure = await Record.ExceptionAsync(async () => await store.ExecuteAsync(command, Token));
+
+        Assert.Equal("P0001", Assert.IsType<PostgresException>(failure).SqlState);
+        Assert.Equal(0, await database.Query("SELECT count(*) FROM public.working_schedule_requests")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0, await database.Query("SELECT count(*) FROM public.working_schedule_commands")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0, await database.Query("SELECT count(*) FROM public.working_schedule_history")
+            .GetSingleAsync<long>(Token));
+        Assert.Equal(0, await database.Query("SELECT count(*) FROM public.notifications")
+            .GetSingleAsync<long>(Token));
+    });
 
     [Fact]
     public Task RequestCommands_ProtectCommentsAndKeepAppendOnlyHistory() => WithStore(async (store, database) =>
@@ -48,7 +110,7 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
     });
 
     [Fact]
-    public Task ApproveAndDirectApply_ReturnDecisionRequiredWithoutReceiptsOrStateChanges() => WithStore(async (store, database) =>
+    public Task ApproveAndDirectApply_NoCalendarConflicts_PersistSchedulesAndReceipts() => WithStore(async (store, database) =>
     {
         var requestId = Guid.NewGuid();
         Assert.True((await store.ExecuteAsync(Command(Guid.NewGuid(), Teacher,
@@ -60,12 +122,12 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
         var direct = await store.ExecuteAsync(Command(Guid.NewGuid(), Super,
             WorkingScheduleCommandKind.ApplyDirect, OtherTeacher.Value, 0, Schedule()), Token);
 
-        Assert.Contains(approval.Error.Issues, issue => issue.Error is WorkingScheduleError.DecisionRequired);
-        Assert.Contains(direct.Error.Issues, issue => issue.Error is WorkingScheduleError.DecisionRequired);
-        Assert.Equal(receiptCount, await database.Query("SELECT count(*) FROM public.working_schedule_commands").GetSingleAsync<long>(Token));
-        Assert.Equal("pending", await database.Query("SELECT state FROM public.working_schedule_requests WHERE id=@id")
+        Assert.True(approval.IsSuccess);
+        Assert.True(direct.IsSuccess);
+        Assert.Equal(receiptCount + 2, await database.Query("SELECT count(*) FROM public.working_schedule_commands").GetSingleAsync<long>(Token));
+        Assert.Equal("approved", await database.Query("SELECT state FROM public.working_schedule_requests WHERE id=@id")
             .WithParameter("id", requestId).GetSingleAsync<string>(Token));
-        Assert.Equal(0, await database.Query("SELECT count(*) FROM public.working_schedules").GetSingleAsync<long>(Token));
+        Assert.Equal(2, await database.Query("SELECT count(*) FROM public.working_schedules").GetSingleAsync<long>(Token));
     });
 
     [Fact]
@@ -154,8 +216,11 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
         foreach (var migration in new[]
         {
             "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0022_CreateStaffProfiles.sql",
-            "0051_CreateNotifications.sql", "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql",
-            "0054_CreateWorkingSchedules.sql", "0055_AddWorkingScheduleNotifications.sql"
+            "0019_TrackContactKindUse.sql", "0023_CreateServicesCatalogue.sql", "0026_AddServiceCatalogueCommands.sql", "0031_EnableStaffParticipation.sql",
+            "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql", "0052_CreateVacations.sql",
+            "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql", "0055_AddWorkingScheduleNotifications.sql",
+            "0057_CreateCalendarMeetings.sql", "0058_FixCalendarParticipantValidation.sql",
+            "0059_AddWorkingScheduleRequestNotifications.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
@@ -169,7 +234,8 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
             .WithParameter("other", OtherTeacher.Value).WithParameter("super", Super.Value).ExecuteAsync(Token);
         using var protector = new PersonalDataProtector("test",
             new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
-        await scenario(new WorkingSchedulesStore(database, protector), database);
+        await scenario(new WorkingSchedulesStore(database, protector,
+            new MelodyTrack.Rewrite.Persistence.Notifications.NotificationPublisher()), database);
     }
 
     private static WorkingScheduleCommand Command(Guid commandId, StaffId author, WorkingScheduleCommandKind kind,
