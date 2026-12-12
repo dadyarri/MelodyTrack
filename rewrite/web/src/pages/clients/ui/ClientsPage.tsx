@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { useBlocker } from "react-router";
+import { Link, useBlocker } from "react-router";
 import {
   clientName,
   type DirectoryClient,
@@ -65,6 +65,12 @@ const dateFormat = new Intl.DateTimeFormat("ru-RU", {
 });
 const birthdayFormat = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", dateStyle: "medium" });
 const balanceMoneyFormat = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
+const balanceDetailMoneyFormat = new Intl.NumberFormat("ru-RU", {
+  style: "currency",
+  currency: "RUB",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 
 function ClientNotice({
   title,
@@ -114,11 +120,13 @@ function Contact({ contact }: { contact: DirectoryContact }) {
 function QuickActions({
   client,
   canWrite,
+  canReadSchedule,
   onOpen,
   onEdit,
 }: {
   client: DirectoryClient;
   canWrite: boolean;
+  canReadSchedule: boolean;
   onOpen: () => void;
   onEdit: () => void;
 }) {
@@ -142,6 +150,15 @@ function QuickActions({
           <Icon name="edit" size={18} />
         </button>
       ) : null}
+      {canReadSchedule ? (
+        <Link
+          to={`/calendar?client=${encodeURIComponent(client.id)}`}
+          aria-label={`Расписание: ${clientName(client)}`}
+          title="Расписание"
+        >
+          <Icon name="calendar" size={18} />
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -157,7 +174,9 @@ function UnknownValue({ label }: { label: string }) {
 function directorySort(value: string): DataViewSort[] {
   return value.split(",").flatMap((part) => {
     const [key, direction] = part.split(":");
-    return (key === "name" || key === "status") && (direction === "asc" || direction === "desc")
+    return key !== undefined &&
+      ["name", "status", "lastAttended", "nextAppointment"].includes(key) &&
+      (direction === "asc" || direction === "desc")
       ? [{ key, direction }]
       : [];
   });
@@ -341,7 +360,9 @@ function ClientDirectory() {
   });
   const permission = staff?.permissions.find((entry) => entry.permission === "clientsRead");
   const allowed = permission?.allowed === true;
-  const supportedScope = permission?.dataScope === "available" && permission.timeScope === "any";
+  const supportedScope =
+    (permission?.dataScope === "available" || permission?.dataScope === "own") &&
+    permission.timeScope === "any";
   const canWrite =
     allowed &&
     supportedScope &&
@@ -354,6 +375,9 @@ function ClientDirectory() {
     permissionAllowed(staff, "clientNotesWrite", "available", ["any", "today", "currentMonth"]);
   canReadNotesRef.current = canReadNotes;
   const canReadPayments = permissionAllowed(staff, "financeRead", "available", ["any"]);
+  const canReadSchedule =
+    staff?.permissions.some((grant) => grant.permission === "scheduleRead" && grant.allowed) ===
+    true;
   const canTransferBalance =
     canReadPayments &&
     permissionAllowed(staff, "balanceTransfer", "available", ["any", "today", "currentMonth"]);
@@ -1175,15 +1199,39 @@ function ClientDirectory() {
         key: "lastAttended",
         title: "Последняя запись",
         sortable: true,
-        sortDisabledReason: "Сортировка недоступна: данные о записях ещё не подключены",
-        render: () => <UnknownValue label="Нет данных о последнем посещении" />,
+        render: (client) =>
+          canReadSchedule && client.lastAttendedAt && client.lastAttendedAppointmentId ? (
+            <Link
+              className={styles["directory-name"]}
+              to={`/calendar?appointment=${encodeURIComponent(client.lastAttendedAppointmentId)}`}
+              aria-label={`Последняя запись: ${clientName(client)}, ${dateFormat.format(new Date(client.lastAttendedAt))}`}
+            >
+              {dateFormat.format(new Date(client.lastAttendedAt))}
+            </Link>
+          ) : (
+            <UnknownValue
+              label={canReadSchedule ? "Нет последнего посещения" : "Нет доступа к расписанию"}
+            />
+          ),
       },
       {
         key: "nextAppointment",
         title: "Следующая запись",
         sortable: true,
-        sortDisabledReason: "Сортировка недоступна: данные о записях ещё не подключены",
-        render: () => <UnknownValue label="Нет данных о ближайшей записи" />,
+        render: (client) =>
+          canReadSchedule && client.nextAppointmentAt && client.nextAppointmentId ? (
+            <Link
+              className={styles["directory-name"]}
+              to={`/calendar?appointment=${encodeURIComponent(client.nextAppointmentId)}`}
+              aria-label={`Следующая запись: ${clientName(client)}, ${dateFormat.format(new Date(client.nextAppointmentAt))}`}
+            >
+              {dateFormat.format(new Date(client.nextAppointmentAt))}
+            </Link>
+          ) : (
+            <UnknownValue
+              label={canReadSchedule ? "Нет ближайшей записи" : "Нет доступа к расписанию"}
+            />
+          ),
       },
       {
         key: "balance",
@@ -1228,20 +1276,40 @@ function ClientDirectory() {
               : balance.amount < 0
                 ? styles.balanceNegative
                 : styles.balanceNeutral;
+          const services = balance.services.filter((service) => service.amount !== 0);
           return (
             <PaperTooltip
               title={
                 <div className={styles.balanceDetails}>
-                  {balance.services.length ? (
-                    balance.services.map((service) => (
+                  {services.length ? (
+                    services.map((service) => (
                       <div key={service.serviceId}>
                         <span>{service.serviceName}</span>
-                        <strong>{balanceMoneyFormat.format(service.amount)}</strong>
+                        <strong>
+                          {balanceDetailMoneyFormat.format(service.amount)}
+                          {service.coveredAppointments != null && service.topUpAmount != null
+                            ? ` (${
+                                service.usesPreviousPrice &&
+                                service.previousPriceAppointments != null &&
+                                service.currentPriceAppointments != null
+                                  ? `${service.previousPriceAppointments}* + ${service.currentPriceAppointments}`
+                                  : service.coveredAppointments
+                              }${service.topUpAmount ? `, ${balanceDetailMoneyFormat.format(service.topUpAmount)}` : ""})`
+                            : ""}
+                        </strong>
                       </div>
                     ))
                   ) : (
                     <span>Нет остатка по услугам</span>
                   )}
+                  {services.some(
+                    (service) =>
+                      service.usesPreviousPrice &&
+                      service.previousPriceAppointments != null &&
+                      service.currentPriceAppointments != null &&
+                      service.coveredAppointments != null &&
+                      service.topUpAmount != null,
+                  ) && <small className={styles.balancePriceNote}>* По прежней цене</small>}
                 </div>
               }
             >
@@ -1264,6 +1332,7 @@ function ClientDirectory() {
           <QuickActions
             client={client}
             canWrite={canWrite}
+            canReadSchedule={canReadSchedule}
             onOpen={() => setSelected(client)}
             onEdit={() => beginEdit(client)}
           />
@@ -1276,7 +1345,10 @@ function ClientDirectory() {
   const cardCacheState = selected ? cacheStates[cardCacheKey(selected.id)] : undefined;
   useOfflineNotifications({
     snapshots:
-      allowed && supportedScope && offlineStorage?.status !== "blocked"
+      allowed &&
+      supportedScope &&
+      permission?.dataScope === "available" &&
+      offlineStorage?.status !== "blocked"
         ? [
             {
               label: "Список",
@@ -1288,7 +1360,7 @@ function ClientDirectory() {
           ]
         : [],
   });
-  if (offlineStorage?.status === "blocked")
+  if (offlineStorage?.status === "blocked" && permission?.dataScope === "available")
     return <ClientNotice title="Локальные данные закрыты. Войдите в аккаунт заново." />;
   const serverCardChanged = Boolean(
     editorMode === "edit" &&
@@ -1389,11 +1461,7 @@ function ClientDirectory() {
       ) : !supportedScope ? (
         <ClientNotice
           tone="info"
-          title={
-            permission?.dataScope === "own"
-              ? "Список своих клиентов станет доступен после подключения расписания"
-              : "Список недоступен с текущим ограничением доступа по времени"
-          }
+          title="Список недоступен с текущим ограничением доступа по времени"
         />
       ) : (
         <>

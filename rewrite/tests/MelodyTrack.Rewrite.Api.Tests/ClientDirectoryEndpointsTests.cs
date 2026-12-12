@@ -52,7 +52,8 @@ public sealed class ClientDirectoryEndpointsTests
                     new DateOnly(2000, 2, 29), null, null, false,
                     new DateTimeOffset(2026, 11, 1, 21, 0, 0, TimeSpan.Zero), [])
                 {
-                    Balance = new(42.50m, [new(Guid.Parse("019a2c63-8c00-7000-8000-000000000002"), "Lesson", 42.50m)])
+                    Balance = new(42.50m, [new(Guid.Parse("019a2c63-8c00-7000-8000-000000000002"), "Lesson", 42.50m)
+                    { CoveredAppointments = 2, Remainder = 2.50m, TopUpAmount = 17.50m }])
                 }
             ], 1, 10, 1, 1)
         };
@@ -72,6 +73,9 @@ public sealed class ClientDirectoryEndpointsTests
         var balance = entry.GetProperty("balance");
         Assert.Equal(42.50m, balance.GetProperty("amount").GetDecimal());
         Assert.Equal("Lesson", balance.GetProperty("services")[0].GetProperty("serviceName").GetString());
+        Assert.Equal(2, balance.GetProperty("services")[0].GetProperty("coveredAppointments").GetInt64());
+        Assert.Equal(2.50m, balance.GetProperty("services")[0].GetProperty("remainder").GetDecimal());
+        Assert.Equal(17.50m, balance.GetProperty("services")[0].GetProperty("topUpAmount").GetDecimal());
     }
 
     [Fact]
@@ -122,7 +126,7 @@ public sealed class ClientDirectoryEndpointsTests
     [Theory]
     [InlineData("/api/clients")]
     [InlineData("/api/clients/options")]
-    public async Task Read_OwnScope_DeniesInsteadOfWideningOrReturningEmpty(string path)
+    public async Task Read_OwnScope_RequestsScopedDataFromStore(string path)
     {
         var store = new Store();
         await using var host = await StaffApiHost.StartAsync(Actor(StaffRole.Teacher), Token, directory: store);
@@ -130,8 +134,9 @@ public sealed class ClientDirectoryEndpointsTests
 
         using var response = await host.Client.GetAsync(path, Token);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(0, store.Reads);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(store.Reads > 0);
+        if (path == "/api/clients") Assert.True(store.OwnClientsOnly);
     }
 
     [Fact]
@@ -185,12 +190,14 @@ public sealed class ClientDirectoryEndpointsTests
         internal ClientDirectoryQuery? LastQuery;
         internal ClientDirectoryPage? PageResult;
         internal ClientDirectoryOptions? OptionsResult;
+        internal bool OwnClientsOnly;
         public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool ownClientsOnly)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
             LastQuery = query;
+            OwnClientsOnly = ownClientsOnly;
             return Task.FromResult(PageResult ?? new ClientDirectoryPage([], query.Page, query.PageSize, 0, 0));
         }
         public Task<ClientDirectoryOptions> ReadOptionsAsync(CancellationToken cancellationToken)

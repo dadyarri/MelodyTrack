@@ -43,7 +43,8 @@ public sealed record ClientCardCommandResult(ClientCard? Client, bool HasDuplica
 
 public interface IClientCardsStore
 {
-    Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken);
+    Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken,
+        StaffId readerId, bool ownClientsOnly);
     Task<Result<ClientCardCommandResult, ErrorList>> CreateAsync(Guid commandId, StaffId authorId, ClientId clientId,
         ClientCardValues values, byte[] requestFingerprint, DateTimeOffset now, CancellationToken cancellationToken);
     Task<Result<ClientCardCommandResult, ErrorList>> UpdateAsync(Guid commandId, StaffId authorId, ClientId clientId,
@@ -60,8 +61,9 @@ public sealed class ClientCardsService(IClientCardsStore store)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (clientId.Value == Guid.Empty) return new OperationError.Validation(ErrorList.Single(new IdentifierError.Empty(), "clientId"));
-        if (!CanRead(actor)) return new OperationError.Forbidden();
-        var result = await store.ReadAsync(clientId, cancellationToken);
+        if (actor is not Actor.Staff staff || !TryReadScope(actor, out var ownClientsOnly))
+            return new OperationError.Forbidden();
+        var result = await store.ReadAsync(clientId, cancellationToken, staff.Id, ownClientsOnly);
         return result.IsSuccess ? result.Value : ToOperationError(result.Error);
     }
 
@@ -143,9 +145,18 @@ public sealed class ClientCardsService(IClientCardsStore store)
         return errors.ToResult();
     }
 
-    private static bool CanRead(Actor actor) => actor is Actor.Staff { Permissions: { } permissions }
-        && actor.Validate().IsSuccess && permissions.For(StaffPermission.ClientsRead) is
-            { Allowed: true, DataScope: PermissionDataScope.Available, TimeScope: PermissionTimeScope.Any };
+    private static bool TryReadScope(Actor actor, out bool ownClientsOnly)
+    {
+        ownClientsOnly = false;
+        if (actor is not Actor.Staff { Permissions: { } permissions } || actor.Validate().IsFailure)
+            return false;
+        var grant = permissions.For(StaffPermission.ClientsRead);
+        if (!grant.Allowed || grant.TimeScope != PermissionTimeScope.Any
+            || grant.DataScope is not (PermissionDataScope.Available or PermissionDataScope.Own))
+            return false;
+        ownClientsOnly = grant.DataScope == PermissionDataScope.Own;
+        return true;
+    }
 
     private static bool CanWrite(Actor actor, DateTimeOffset now) => actor is Actor.Staff { Permissions: { } permissions }
         && actor.Validate().IsSuccess && actor.HasPermission(StaffPermission.ClientsWrite, recordAt: now, now: now)

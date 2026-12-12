@@ -403,7 +403,8 @@ internal sealed class StaffApiHost(WebApplication application, HttpClient client
     internal sealed class CardStoreState : IClientCardsStore
     {
         internal bool HasDuplicates { get; init; }
-        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken) =>
+        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken,
+            StaffId readerId, bool ownClientsOnly) =>
             Task.FromResult(Result.Failure<ClientCard, ErrorList>(ErrorList.Single(new ModelError.NotFound(), "clientId")));
         public Task<Result<ClientCardCommandResult, ErrorList>> CreateAsync(Guid commandId, StaffId authorId, ClientId clientId,
             ClientCardValues values, byte[] requestFingerprint, DateTimeOffset now, CancellationToken cancellationToken) =>

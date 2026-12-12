@@ -54,7 +54,40 @@ describe("client directory response", () => {
       createdAt: "2026-10-10T22:00:00.000Z",
     });
     expect(value.items[0]?.balance).toBeNull();
+    expect(value.items[0]?.lastAttendedAt).toBeNull();
+    expect(value.items[0]?.nextAppointmentAt).toBeNull();
     expect(value.items[0]).not.toHaveProperty("lifecycle");
+  });
+
+  it("reads appointment dates from HTTP and cached snapshots and rejects invalid dates", () => {
+    const item = {
+      id: "client-a",
+      firstName: "Анна",
+      lastName: "Учебная",
+      birthdate: null,
+      createdAt: "2026-10-10T22:00:00Z",
+      isArchived: false,
+      contacts: [],
+      lastAttendedAt: new Date("2026-12-01T09:00:00Z"),
+      lastAttendedAppointmentId: "meeting-a",
+      nextAppointmentAt: "2026-12-20T09:00:00Z",
+      nextAppointmentId: "meeting-b",
+    };
+    const page = { items: [item], page: 1, pageSize: 10, totalCount: 1, totalPages: 1 };
+    const result = readDirectoryPage(page);
+    expect(result.items[0]).toMatchObject({
+      lastAttendedAt: "2026-12-01T09:00:00.000Z",
+      lastAttendedAppointmentId: "meeting-a",
+      nextAppointmentAt: "2026-12-20T09:00:00Z",
+      nextAppointmentId: "meeting-b",
+    });
+    expect(readDirectoryPage(result)).toEqual(result);
+    expect(() =>
+      readDirectoryPage({ ...page, items: [{ ...item, nextAppointmentAt: "bad" }] }),
+    ).toThrow();
+    expect(() =>
+      readDirectoryPage({ ...page, items: [{ ...item, lastAttendedAt: new Date("bad") }] }),
+    ).toThrow();
   });
 
   it("keeps the live balance in memory but removes it from a directory cache snapshot", () => {
@@ -73,7 +106,19 @@ describe("client directory response", () => {
           contacts: [],
           balance: {
             amount: 1200,
-            services: [{ serviceId: "service-a", serviceName: "Гитара", amount: 1200 }],
+            services: [
+              {
+                serviceId: "service-a",
+                serviceName: "Гитара",
+                amount: 1200,
+                coveredAppointments: 1,
+                remainder: 200,
+                topUpAmount: 800,
+                usesPreviousPrice: true,
+                currentPriceAppointments: 0,
+                previousPriceAppointments: 1,
+              },
+            ],
           },
         },
       ],
@@ -84,6 +129,14 @@ describe("client directory response", () => {
     });
 
     expect(page.items[0]?.balance?.amount).toBe(1200);
+    expect(page.items[0]?.balance?.services[0]).toMatchObject({
+      coveredAppointments: 1,
+      remainder: 200,
+      topUpAmount: 800,
+      usesPreviousPrice: true,
+      currentPriceAppointments: 0,
+      previousPriceAppointments: 1,
+    });
     expect(directoryPageWithoutBalances(page).items[0]?.balance).toBeNull();
   });
 

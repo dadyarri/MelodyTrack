@@ -12,10 +12,23 @@ namespace MelodyTrack.Rewrite.Persistence.Clients;
 public sealed class ClientCardsStore(Database database, ClientDataProtection protection) : IClientCardsStore
 {
     /// <summary>Reads a client card and its protected contacts from one consistent snapshot.</summary>
-    public async Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken)
+    public async Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken,
+        StaffId readerId, bool ownClientsOnly)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
         await transaction.Query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY").ExecuteAsync(cancellationToken);
+        if (ownClientsOnly)
+        {
+            var isOwnClient = await transaction.Query("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.calendar_meeting_participants participant
+                    JOIN public.calendar_meetings meeting ON meeting.id = participant.meeting_id
+                    WHERE participant.client_id = @clientId AND meeting.staff_id = @readerId)
+                """).WithParameter("clientId", clientId.Value)
+                .WithParameter("readerId", readerId.Value).GetSingleAsync<bool>(cancellationToken);
+            if (!isOwnClient) return ErrorList.Single(new ModelError.NotFound(), "clientId");
+        }
         var card = await ReadCardAsync(transaction, clientId, cancellationToken);
         if (card.IsSuccess) await transaction.CommitAsync(cancellationToken);
         return card;

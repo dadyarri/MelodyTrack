@@ -36,7 +36,21 @@ export function useClientServerCache() {
   const get = storage?.get;
   const put = storage?.put;
   const revoke = storage?.revokeClientAccess;
-  const ready = storage?.status === "unlocked" && storage.staffId === staff?.staffId;
+  const scheduleGrant = staff?.permissions.find((grant) => grant.permission === "scheduleRead");
+  const schedulePolicy = scheduleGrant?.allowed ? JSON.stringify(scheduleGrant) : null;
+  const scheduleTimeScope = scheduleGrant?.timeScope;
+  // Own-client membership is checked on the server. Never reuse an unrestricted
+  // snapshot after a policy reduction or after the scheduling relation changes.
+  const ready =
+    storage?.status === "unlocked" &&
+    storage.staffId === staff?.staffId &&
+    staff?.permissions.some(
+      (grant) =>
+        grant.permission === "clientsRead" &&
+        grant.allowed &&
+        grant.dataScope === "available" &&
+        grant.timeScope === "any",
+    ) === true;
   const canReadFinance =
     staff?.permissions.some(
       (grant) =>
@@ -62,9 +76,22 @@ export function useClientServerCache() {
       const requestStartedAt = Date.now();
       let result: CacheRead<T>;
       try {
+        // Calendar summaries must not survive a reduction of schedule access or
+        // a Moscow day/month boundary under a time-limited grant.
+        const today = new Date(Date.now() + 10_800_000).toISOString().slice(0, 10);
+        const period =
+          scheduleTimeScope === "today"
+            ? today
+            : scheduleTimeScope === "currentMonth"
+              ? today.slice(0, 7)
+              : "any";
+        const storageKey =
+          key.startsWith("server-cache:clients:page:") && schedulePolicy
+            ? `${key}:schedule:${schedulePolicy}:${period}`
+            : key;
         result = await readWithServerCache(
           ready && get && put ? { get, put } : null,
-          key,
+          storageKey,
           load,
           read,
           signal,
@@ -96,7 +123,7 @@ export function useClientServerCache() {
       }
       return result.value;
     },
-    [ready, get, put, revoke],
+    [ready, get, put, revoke, schedulePolicy, scheduleTimeScope],
   );
   const directory = useCallback(
     (query: DirectoryQuery, signal: AbortSignal) => {

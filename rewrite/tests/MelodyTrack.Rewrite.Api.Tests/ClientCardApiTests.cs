@@ -136,7 +136,8 @@ public sealed class ClientCardApiTests
         internal ClientCardValues? Values;
         internal ClientCardExpectedState? Expected;
 
-        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken) =>
+        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken,
+            StaffId readerId, bool ownClientsOnly) =>
             Task.FromResult(Result.Success<ClientCard, ErrorList>(Card));
 
         public Task<Result<ClientCardCommandResult, ErrorList>> CreateAsync(Guid commandId, StaffId authorId,

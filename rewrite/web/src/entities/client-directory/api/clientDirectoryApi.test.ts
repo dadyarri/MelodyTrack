@@ -68,7 +68,20 @@ describe("client directory API decoding", () => {
       initialDirectoryQuery,
     );
 
-    expect(result.items[0]?.balance).toEqual(balance);
+    expect(result.items[0]?.balance).toEqual(
+      balance && {
+        ...balance,
+        services: balance.services.map((service) => ({
+          ...service,
+          coveredAppointments: null,
+          remainder: null,
+          topUpAmount: null,
+          usesPreviousPrice: null,
+          currentPriceAppointments: null,
+          previousPriceAppointments: null,
+        })),
+      },
+    );
   });
 
   it("reads a successful JSON response through Kiota with empty optional text", async () => {

@@ -16,7 +16,17 @@ export type DirectoryContact = {
 };
 export type DirectoryBalance = {
   amount: number;
-  services: { serviceId: string; serviceName: string; amount: number }[];
+  services: {
+    serviceId: string;
+    serviceName: string;
+    amount: number;
+    coveredAppointments?: number | null;
+    remainder?: number | null;
+    topUpAmount?: number | null;
+    usesPreviousPrice?: boolean | null;
+    currentPriceAppointments?: number | null;
+    previousPriceAppointments?: number | null;
+  }[];
 };
 export type DirectoryClient = {
   id: string;
@@ -30,6 +40,10 @@ export type DirectoryClient = {
   createdAt: string;
   contacts: DirectoryContact[];
   balance: DirectoryBalance | null;
+  lastAttendedAt?: string | null;
+  lastAttendedAppointmentId?: string | null;
+  nextAppointmentAt?: string | null;
+  nextAppointmentId?: string | null;
 };
 export type DirectoryPage = {
   items: DirectoryClient[];
@@ -103,10 +117,57 @@ function balance(value: unknown): DirectoryBalance | null {
         !Number.isFinite(service.amount)
       )
         throw invalidResponse("clients.items[].balance.services[]");
+      if (
+        service.remainder != null &&
+        (typeof service.remainder !== "number" ||
+          !Number.isFinite(service.remainder) ||
+          service.remainder < 0)
+      )
+        throw invalidResponse("clients.items[].balance.services[].remainder");
+      if (
+        service.topUpAmount != null &&
+        (typeof service.topUpAmount !== "number" ||
+          !Number.isFinite(service.topUpAmount) ||
+          service.topUpAmount < 0)
+      )
+        throw invalidResponse("clients.items[].balance.services[].topUpAmount");
       return {
         serviceId: text(service.serviceId, "clients.items[].balance.services[].serviceId"),
         serviceName: text(service.serviceName, "clients.items[].balance.services[].serviceName"),
         amount: service.amount,
+        coveredAppointments:
+          service.coveredAppointments == null
+            ? null
+            : number(
+                service.coveredAppointments,
+                0,
+                "clients.items[].balance.services[].coveredAppointments",
+              ),
+        remainder: service.remainder ?? null,
+        topUpAmount: service.topUpAmount ?? null,
+        usesPreviousPrice:
+          service.usesPreviousPrice == null
+            ? null
+            : boolean(
+                service.usesPreviousPrice,
+                "clients.items[].balance.services[].usesPreviousPrice",
+              ),
+        currentPriceAppointments:
+          service.currentPriceAppointments == null
+            ? null
+            : number(
+                service.currentPriceAppointments,
+                0,
+                "clients.items[].balance.services[].currentPriceAppointments",
+              ),
+        previousPriceAppointments:
+          service.previousPriceAppointments == null
+            ? null
+            : number(
+                service.previousPriceAppointments,
+                0,
+                "clients.items[].balance.services[].previousPriceAppointments",
+              ),
       };
     }),
   };
@@ -116,6 +177,14 @@ function date(value: unknown): string | null {
   const result = value instanceof DateOnly ? value.toString() : value;
   if (typeof result !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(result))
     throw invalidResponse("clients.items[].birthdate");
+  return result;
+}
+function appointmentTime(value: unknown, location: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date && !Number.isFinite(value.getTime())) throw invalidResponse(location);
+  const result = value instanceof Date ? value.toISOString() : value;
+  if (typeof result !== "string" || !Number.isFinite(Date.parse(result)))
+    throw invalidResponse(location);
   return result;
 }
 function format(value: unknown, location: string): DirectoryContact["format"] {
@@ -152,6 +221,16 @@ export function readDirectoryPage(value: unknown): DirectoryPage {
       isArchived: boolean(item.isArchived, "clients.items[].isArchived"),
       createdAt,
       balance: balance(item.balance),
+      lastAttendedAt: appointmentTime(item.lastAttendedAt, "clients.items[].lastAttendedAt"),
+      lastAttendedAppointmentId: optionalText(
+        item.lastAttendedAppointmentId,
+        "clients.items[].lastAttendedAppointmentId",
+      ),
+      nextAppointmentAt: appointmentTime(
+        item.nextAppointmentAt,
+        "clients.items[].nextAppointmentAt",
+      ),
+      nextAppointmentId: optionalText(item.nextAppointmentId, "clients.items[].nextAppointmentId"),
       contacts: item.contacts.map((entry: unknown): DirectoryContact => {
         if (!isObject(entry)) throw invalidResponse("clients.items[].contacts[]");
         const contactFormat = format(entry.format, "clients.items[].contacts[].format");

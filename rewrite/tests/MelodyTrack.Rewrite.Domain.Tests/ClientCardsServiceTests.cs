@@ -50,6 +50,21 @@ public sealed class ClientCardsServiceTests
     }
 
     [Fact]
+    public async Task Read_OwnClientsGrant_PassesStaffScopeToStore()
+    {
+        var store = new Store();
+        var reader = new Actor.Staff(Staff, StaffRole.Teacher,
+            new(ImmutableDictionary<StaffPermission, PermissionGrant>.Empty.Add(StaffPermission.ClientsRead,
+                new(true, PermissionDataScope.Own, PermissionTimeScope.Any))));
+
+        var result = await new ClientCardsService(store).ReadAsync(Client, reader, Token);
+
+        Assert.IsType<OperationError.NotFound>(result.Error);
+        Assert.Equal(Staff, store.ReaderId);
+        Assert.True(store.OwnClientsOnly);
+    }
+
+    [Fact]
     public async Task Create_MissingSource_RejectsBeforePersistence()
     {
         var store = new Store();
@@ -160,9 +175,16 @@ public sealed class ClientCardsServiceTests
         public ClientCardValues? Values { get; private set; }
         public ClientCardExpectedState? Expected { get; private set; }
         public bool UpdateConflict { get; init; }
+        public StaffId ReaderId { get; private set; }
+        public bool OwnClientsOnly { get; private set; }
 
-        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken) =>
-            Task.FromResult(Result.Failure<ClientCard, ErrorList>(ErrorList.Single(new ModelError.NotFound())));
+        public Task<Result<ClientCard, ErrorList>> ReadAsync(ClientId clientId, CancellationToken cancellationToken,
+            StaffId readerId, bool ownClientsOnly)
+        {
+            ReaderId = readerId;
+            OwnClientsOnly = ownClientsOnly;
+            return Task.FromResult(Result.Failure<ClientCard, ErrorList>(ErrorList.Single(new ModelError.NotFound())));
+        }
 
         public Task<Result<ClientCardCommandResult, ErrorList>> CreateAsync(Guid commandId, StaffId authorId,
             ClientId clientId, ClientCardValues values, byte[] requestFingerprint, DateTimeOffset now,

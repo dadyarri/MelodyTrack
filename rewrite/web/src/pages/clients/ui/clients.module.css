@@ -40,6 +40,7 @@
   font: inherit;
   font-weight: 500;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .directory-name:hover {
@@ -85,6 +86,9 @@
   display: flex;
   justify-content: space-between;
   gap: 18px;
+}
+.balancePriceNote {
+  opacity: 0.75;
 }
 .directory-contact {
   display: flex;

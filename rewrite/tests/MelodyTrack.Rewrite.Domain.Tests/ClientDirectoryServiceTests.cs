@@ -13,7 +13,7 @@ public sealed class ClientDirectoryServiceTests
 
     [Theory]
     [InlineData(false, PermissionDataScope.Available, PermissionTimeScope.Any)]
-    [InlineData(true, PermissionDataScope.Own, PermissionTimeScope.Any)]
+    [InlineData(true, PermissionDataScope.Own, PermissionTimeScope.Today)]
     [InlineData(true, PermissionDataScope.Available, PermissionTimeScope.Today)]
     public async Task Read_UnsupportedGrant_DeniesBeforeReadingStore(bool allowed, PermissionDataScope scope, PermissionTimeScope time)
     {
@@ -43,6 +43,53 @@ public sealed class ClientDirectoryServiceTests
         Assert.Equal(query with { Q = "Synthetic" }, store.LastQuery);
         Assert.Equal(1, store.Reads);
         Assert.Equal(actor.Id, store.ReaderId);
+    }
+
+    [Fact]
+    public async Task Read_OwnClientsGrant_PassesOwnerScopeToStore()
+    {
+        var store = new Store();
+        var actor = new Actor.Staff(new(Guid.NewGuid()), StaffRole.Teacher,
+            new(ImmutableDictionary<StaffPermission, PermissionGrant>.Empty.Add(StaffPermission.ClientsRead,
+                new(true, PermissionDataScope.Own, PermissionTimeScope.Any))));
+
+        var result = await new ClientDirectoryService(store).ReadAsync(new(), actor, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(actor.Id, store.ReaderId);
+        Assert.True(store.OwnClientsOnly);
+    }
+
+    [Fact]
+    public async Task Read_ScheduleGrant_PassesItsOwnScopeAndMoscowTimeBounds()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var today = SchoolTime.Date(now);
+        var starts = SchoolTime.At(today, TimeOnly.MinValue).Value;
+        var ends = SchoolTime.At(today.AddDays(1), TimeOnly.MinValue).Value;
+        var actor = new Actor.Staff(new(Guid.NewGuid()), StaffRole.Teacher,
+            new(ImmutableDictionary<StaffPermission, PermissionGrant>.Empty
+                .Add(StaffPermission.ClientsRead, new(true, PermissionDataScope.Own, PermissionTimeScope.Any))
+                .Add(StaffPermission.ScheduleRead, new(true, PermissionDataScope.Own, PermissionTimeScope.Today))));
+        var store = new Store();
+
+        var result = await new ClientDirectoryService(store).ReadAsync(new(), actor, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new ClientDirectoryScheduleScope(PermissionDataScope.Own, PermissionTimeScope.Today, starts, ends),
+            store.LastQuery!.ScheduleScope);
+    }
+
+    [Fact]
+    public async Task Read_WithoutScheduleGrant_LeavesAppointmentColumnsUnavailable()
+    {
+        var store = new Store();
+        var actor = Actor(new(true, PermissionDataScope.Available, PermissionTimeScope.Any));
+
+        var result = await new ClientDirectoryService(store).ReadAsync(new(), actor, Token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(store.LastQuery!.ScheduleScope);
     }
 
     [Theory]
@@ -95,12 +142,21 @@ public sealed class ClientDirectoryServiceTests
     [InlineData("active", "name:asc,", 10)]
     [InlineData("active", "name:asc,name:desc", 10)]
     [InlineData("active", "name:asc,createdAt:desc,birthdate:asc,source:asc,status:asc,name:asc", 10)]
+    [InlineData("active", "lastAttended:sideways", 10)]
     [InlineData("active", "balance:asc", 10)]
     public void Validate_InvalidQuery_RejectsValues(string archive, string sort, int pageSize)
     {
         var query = new ClientDirectoryQuery(Archive: archive, Sort: sort, PageSize: pageSize);
 
         Assert.True(query.Validate().IsFailure);
+    }
+
+    [Fact]
+    public void Validate_AllSupportedSorts_AcceptsAppointmentColumns()
+    {
+        var query = new ClientDirectoryQuery(Sort: "name:asc,status:asc,createdAt:asc,birthdate:asc,source:asc,lastAttended:desc,nextAppointment:asc");
+
+        Assert.True(query.Validate().IsSuccess);
     }
 
     [Theory]
@@ -182,14 +238,16 @@ public sealed class ClientDirectoryServiceTests
         internal int Reads;
         internal ClientDirectoryQuery? LastQuery;
         internal StaffId ReaderId;
+        internal bool OwnClientsOnly;
         internal IReadOnlyList<ClientDirectoryEntry> Items = [];
         public Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool ownClientsOnly)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
             LastQuery = query;
             ReaderId = readerId;
+            OwnClientsOnly = ownClientsOnly;
             return Task.FromResult(new ClientDirectoryPage(Items, query.Page, query.PageSize, Items.Count, Items.Count == 0 ? 0 : 1));
         }
         public Task<ClientDirectoryOptions> ReadOptionsAsync(CancellationToken cancellationToken)
@@ -204,7 +262,7 @@ public sealed class ClientDirectoryServiceTests
     {
         internal TaskCompletionSource<CancellationToken> Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<ClientDirectoryPage> ReadAsync(ClientDirectoryQuery query, StaffId readerId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool ownClientsOnly)
         {
             Received.TrySetResult(cancellationToken);
             await Task.Delay(Timeout.Infinite, cancellationToken);

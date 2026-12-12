@@ -85,6 +85,8 @@ const ids = {
   phoneKind: "40000000-0000-4000-8000-000000000001",
   emailKind: "40000000-0000-4000-8000-000000000002",
   linkKind: "40000000-0000-4000-8000-000000000003",
+  lastAppointment: "50000000-0000-4000-8000-000000000001",
+  nextAppointment: "50000000-0000-4000-8000-000000000002",
 };
 
 const client = {
@@ -497,6 +499,116 @@ describe("client directory page", () => {
     expect(screen.queryByText("Тестова Обновлённая")).toBeNull();
   });
 
+  it("does not reuse appointment summaries after schedule access is reduced", async () => {
+    const records = new Map<string, unknown>();
+    const scheduledClient = {
+      ...client,
+      nextAppointmentAt: "2026-12-20T09:00:00Z",
+      nextAppointmentId: ids.nextAppointment,
+    };
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      jsonResponse(
+        new URL(String(input)).pathname.endsWith("/options")
+          ? { sources: [], contactKinds: [] }
+          : page([scheduledClient]),
+      ),
+    );
+    mocks.storage = {
+      staffId: "staff-a",
+      status: "unlocked",
+      error: null,
+      get: vi.fn(async (key: string) => records.get(key)),
+      put: vi.fn(async (key: string, value: unknown) => {
+        records.set(key, value);
+      }),
+      remove: vi.fn(),
+      authenticate: vi.fn(),
+      clear: vi.fn(),
+      logout: vi.fn(),
+      revokeClientAccess: vi.fn(),
+      configureClientWriteAccess: vi.fn(),
+    };
+    mocks.permissions.push({
+      permission: "scheduleRead",
+      allowed: true,
+      dataScope: "available",
+      timeScope: "any",
+    });
+    const first = render(<ClientsPage />);
+    await screen.findByRole("link", { name: /^Следующая запись:/ });
+    await waitFor(() =>
+      expect([...records.keys()].some((key) => key.includes(":schedule:"))).toBe(true),
+    );
+    first.unmount();
+    mocks.permissions = [
+      { permission: "clientsRead", allowed: true, dataScope: "available", timeScope: "any" },
+    ];
+    vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<ClientsPage />);
+    await screen.findByRole("button", { name: "Повторить" });
+    expect(screen.queryByText("Тестова Анна")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Расписание:/ })).toBeNull();
+  });
+
+  it("links appointment summaries and the client calendar and sends appointment sorting to HTTP", async () => {
+    mocks.permissions.push({
+      permission: "scheduleRead",
+      allowed: true,
+      dataScope: "available",
+      timeScope: "any",
+    });
+    const scheduledClient = {
+      ...client,
+      lastAttendedAt: "2026-12-01T09:00:00Z",
+      lastAttendedAppointmentId: ids.lastAppointment,
+      nextAppointmentAt: "2026-12-20T09:00:00Z",
+      nextAppointmentId: ids.nextAppointment,
+    };
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      return new Response(
+        JSON.stringify(
+          url.pathname.endsWith("/options")
+            ? { sources: [], contactKinds: [] }
+            : page(
+                [scheduledClient],
+                Number(url.searchParams.get("page") ?? 1),
+                Number(url.searchParams.get("pageSize") ?? 10),
+              ),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    render(<ClientsPage />);
+    expect(
+      (await screen.findByRole("link", { name: /^Последняя запись:/ })).getAttribute("href"),
+    ).toBe(`/calendar?appointment=${ids.lastAppointment}`);
+    expect(screen.getByRole("link", { name: /^Следующая запись:/ }).getAttribute("href")).toBe(
+      `/calendar?appointment=${ids.nextAppointment}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Расписание: Тестова Анна" }).getAttribute("href"),
+    ).toBe(`/calendar?client=${ids.client}`);
+    fireEvent.click(screen.getByRole("button", { name: "Сортировка: Последняя запись" }));
+    await waitFor(() =>
+      expect(
+        requestUrls(fetchMock).some((url) =>
+          url.searchParams.get("sort")?.includes("lastAttended:asc"),
+        ),
+      ).toBe(true),
+    );
+    await screen.findByRole("link", { name: /^Следующая запись:/ });
+    fireEvent.click(screen.getByRole("button", { name: "Сортировка: Следующая запись" }));
+    await waitFor(() =>
+      expect(
+        requestUrls(fetchMock).some((url) =>
+          url.searchParams.get("sort")?.includes("nextAppointment:asc"),
+        ),
+      ).toBe(true),
+    );
+  });
+
   it("connects filters, multi-sort, paging, and client details to generated HTTP", async () => {
     const fetchMock = vi.mocked(fetch);
     render(<ClientsPage />);
@@ -740,14 +852,48 @@ describe("client directory page", () => {
 
     denied.unmount();
     mocks.permissions = [
-      { permission: "clientsRead", allowed: true, dataScope: "own", timeScope: "any" },
+      { permission: "clientsRead", allowed: true, dataScope: "available", timeScope: "today" },
     ];
     render(<ClientsPage />);
     expect(
-      screen.getByText("Список своих клиентов станет доступен после подключения расписания"),
+      screen.getByText("Список недоступен с текущим ограничением доступа по времени"),
     ).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each(["blocked", "unlocked"] as const)(
+    "reads own clients from the server with %s local storage without using its snapshots",
+    async (status) => {
+      mocks.permissions = [
+        { permission: "clientsRead", allowed: true, dataScope: "own", timeScope: "any" },
+      ];
+      const get = vi.fn().mockResolvedValue(undefined);
+      const put = vi.fn();
+      mocks.storage = {
+        staffId: "staff-a",
+        status,
+        error: status === "blocked" ? "Local access revoked" : null,
+        get,
+        put,
+        remove: vi.fn(),
+        authenticate: vi.fn(),
+        clear: vi.fn(),
+        logout: vi.fn(),
+        revokeClientAccess: vi.fn(),
+        configureClientWriteAccess: vi.fn(),
+      };
+
+      render(<ClientsPage />);
+
+      expect(
+        await screen.findByRole("button", { name: "Открыть карточку: Тестова Анна" }),
+      ).toBeTruthy();
+      expect(screen.queryByText("Локальные данные закрыты. Войдите в аккаунт заново.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Новый клиент" })).toBeNull();
+      expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^server-cache:clients:/));
+      expect(put).not.toHaveBeenCalled();
+    },
+  );
 });
 
 function requestUrls(fetchMock: { mock: { calls: Parameters<typeof fetch>[] } }) {

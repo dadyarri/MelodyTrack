@@ -106,9 +106,21 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
         CancellationToken cancellationToken)
     {
         await using var transaction = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(transaction, [("staff", staffId.Value)], cancellationToken);
         var currentRole = await transaction.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id FOR UPDATE")
             .WithParameter("id", staffId.Value).GetSingleOrDefaultAsync<string>(cancellationToken);
         if (currentRole is null) return ErrorList.Single(new ModelError.NotFound(), "staffId");
+        var calendarStorageAvailable = await transaction.Query(
+            "SELECT to_regclass('public.calendar_meetings') IS NOT NULL")
+            .GetSingleAsync<bool>(cancellationToken);
+        if (updateAccessFields && !values.ParticipatesInScheduling && calendarStorageAvailable
+            && await transaction.Query("""
+                SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m
+                  WHERE m.staff_id=@staff AND m.starts_at >= clock_timestamp()
+                    AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants p
+                      WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed')))
+                """).WithParameter("staff", staffId.Value).GetSingleAsync<bool>(cancellationToken))
+            return ErrorList.Single(new CatalogueError.FutureAppointmentsExist(), "participatesInScheduling");
 
         var ids = values.Contacts.Select(contact => contact.Id).ToArray();
         if (ids.Any(id => id == Guid.Empty) || ids.Distinct().Count() != ids.Length)

@@ -19,6 +19,33 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
     private static readonly DateTimeOffset Now = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public Task ReadAsync_OwnScope_HidesClientWithoutMeetingWithReader() => WithStore(async (store, database, _) =>
+    {
+        var ownClient = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009080"));
+        var otherClient = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009081"));
+        var ownMeeting = Guid.Parse("019a2c63-8c00-7000-8000-000000009082");
+        var otherMeeting = Guid.Parse("019a2c63-8c00-7000-8000-000000009083");
+        await database.Query("""
+            INSERT INTO public.clients(id,first_name,last_name,source_id,created_at) VALUES
+                (@own,'Own','Client',@source,@at),(@other,'Other','Client',@source,@at);
+            INSERT INTO public.calendar_meetings(id,staff_id) VALUES (@ownMeeting,@reader),(@otherMeeting,@otherReader);
+            INSERT INTO public.calendar_meeting_participants(meeting_id,client_id) VALUES
+                (@ownMeeting,@own),(@otherMeeting,@other)
+            """).WithParameter("own", ownClient.Value).WithParameter("other", otherClient.Value)
+            .WithParameter("source", Source).WithParameter("at", Now).WithParameter("ownMeeting", ownMeeting)
+            .WithParameter("otherMeeting", otherMeeting).WithParameter("reader", Author.Value)
+            .WithParameter("otherReader", Guid.Parse("019a2c63-8c00-7000-8000-000000009084")).ExecuteAsync(Token);
+
+        var own = await store.ReadAsync(ownClient, Token, Author, true);
+        var other = await store.ReadAsync(otherClient, Token, Author, true);
+
+        Assert.True(own.IsSuccess);
+        Assert.Equal(ownClient.Value, own.Value.Id);
+        Assert.True(other.IsFailure);
+        Assert.Contains(other.Error.Issues, issue => issue.Error is ModelError.NotFound);
+    });
+
+    [Fact]
     public Task CreateAsync_CrossKindDuplicateWarnsAndReplayDoesNotWriteAgain() => WithStore(async (store, database, protection) =>
     {
         var existingId = new ClientId(Guid.Parse("019a2c63-8c00-7000-8000-000000009010"));
@@ -129,7 +156,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
 
         var result = await store.UpdateAsync(Guid.Parse("019a2c63-8c00-7000-8000-000000009032"), Author, clientId,
             new(original), changed, SHA256.HashData("update-raw"u8), Now, Token);
-        var saved = await store.ReadAsync(clientId, Token);
+        var saved = await store.ReadAsync(clientId, Token, new StaffId(), false);
 
         Assert.True(result.IsSuccess);
         Assert.True(saved.IsSuccess);
@@ -148,7 +175,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
 
         var result = await store.UpdateAsync(Guid.Parse("019a2c63-8c00-7000-8000-000000009041"), Author, clientId,
             new(expected), attempted, SHA256.HashData("stale-update"u8), Now, Token);
-        var saved = await store.ReadAsync(clientId, Token);
+        var saved = await store.ReadAsync(clientId, Token, new StaffId(), false);
 
         Assert.True(result.IsFailure);
         Assert.True(saved.IsSuccess);
@@ -184,6 +211,10 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
     {
         await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
+        await database.Query("""
+            CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, staff_id uuid NOT NULL);
+            CREATE TABLE public.calendar_meeting_participants(meeting_id uuid NOT NULL, client_id uuid NOT NULL);
+            """).ExecuteAsync(Token);
         foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0044_ArchiveClientSources.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

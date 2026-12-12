@@ -23,9 +23,132 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
+        });
+    }
+
+    [Fact]
+    public async Task Read_OwnClients_FiltersBeforeCountingAndPaging()
+    {
+        var teacher = Guid.Parse("019a2c63-8c00-7000-8000-000000000041");
+        var otherTeacher = Guid.Parse("019a2c63-8c00-7000-8000-000000000042");
+        await WithStore(async store =>
+        {
+            var page = await store.ReadAsync(new(Archive: "all", PageSize: 1), new(teacher), Token, true);
+            var otherClientsSearch = await store.ReadAsync(new(Q: "Second Beta", Archive: "all"), new(teacher), Token, true);
+
+            Assert.Equal(1, page.TotalCount);
+            Assert.Equal(1, page.TotalPages);
+            Assert.Equal(First, Assert.Single(page.Items).Id);
+            Assert.Empty(otherClientsSearch.Items);
+            Assert.Equal(0, otherClientsSearch.TotalCount);
+        }, async database =>
+        {
+            await database.Query("""
+                INSERT INTO public.calendar_meetings(id, staff_id) VALUES
+                    ('019a2c63-8c00-7000-8000-000000000043', @teacher),
+                    ('019a2c63-8c00-7000-8000-000000000044', @otherTeacher);
+                INSERT INTO public.calendar_meeting_participants(meeting_id, client_id) VALUES
+                    ('019a2c63-8c00-7000-8000-000000000043', @first),
+                    ('019a2c63-8c00-7000-8000-000000000044', @second)
+                """).WithParameter("teacher", teacher).WithParameter("otherTeacher", otherTeacher)
+                .WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
+        });
+    }
+
+    [Fact]
+    public async Task Read_AppointmentSummaries_ApplyParticipantStatusScopeTimeAndSortBeforePaging()
+    {
+        var reader = Guid.Parse("019a2c63-8c00-7000-8000-000000000051");
+        var otherTeacher = Guid.Parse("019a2c63-8c00-7000-8000-000000000052");
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var from = now.AddHours(1);
+        var to = now.AddHours(6);
+        var latestVisitId = Guid.Parse("019a2c63-8c00-7000-8000-000000000053");
+        var olderVisitId = Guid.Parse("019a2c63-8c00-7000-8000-000000000054");
+        var pairId = Guid.Parse("019a2c63-8c00-7000-8000-000000000055");
+        var pastScheduledId = Guid.Parse("019a2c63-8c00-7000-8000-000000000056");
+        var cancelledId = Guid.Parse("019a2c63-8c00-7000-8000-000000000057");
+        var burnedId = Guid.Parse("019a2c63-8c00-7000-8000-000000000058");
+        var crossingStartId = Guid.Parse("019a2c63-8c00-7000-8000-000000000059");
+        var foreignUpcomingId = Guid.Parse("019a2c63-8c00-7000-8000-000000000060");
+        var ownUpcomingId = Guid.Parse("019a2c63-8c00-7000-8000-000000000061");
+        var tooLateId = Guid.Parse("019a2c63-8c00-7000-8000-000000000062");
+
+        await WithStore(async store =>
+        {
+            var ownScope = new ClientDirectoryScheduleScope(PermissionDataScope.Own, PermissionTimeScope.CurrentMonth,
+                from, to);
+            var ownPage = await store.ReadAsync(new(Archive: "all", Sort: "nextAppointment:asc", PageSize: 1)
+                { ScheduleScope = ownScope }, new(reader), Token, false);
+            var availableScope = ownScope with { DataScope = PermissionDataScope.Available };
+            var availablePage = await store.ReadAsync(new(Archive: "all") { ScheduleScope = availableScope },
+                new(reader), Token, false);
+
+            Assert.Equal(3, ownPage.TotalCount);
+            Assert.Equal(First, Assert.Single(ownPage.Items).Id);
+            Assert.Equal(ownUpcomingId, ownPage.Items[0].NextAppointmentId);
+            Assert.Equal(now.AddHours(4), ownPage.Items[0].NextAppointmentAt);
+            Assert.Equal(latestVisitId, ownPage.Items[0].LastAttendedAppointmentId);
+            Assert.Equal(now.AddMinutes(-30), ownPage.Items[0].LastAttendedAt);
+            var firstClient = availablePage.Items.Single(item => item.Id == First);
+            Assert.Equal(crossingStartId, firstClient.NextAppointmentId);
+            Assert.Equal(now.AddMinutes(30), firstClient.NextAppointmentAt);
+            var secondClient = availablePage.Items.Single(item => item.Id == Second);
+            Assert.Null(secondClient.LastAttendedAppointmentId);
+            Assert.Null(secondClient.NextAppointmentId);
+
+            var nullsDown = await store.ReadAsync(new(Archive: "all", Sort: "lastAttended:desc", PageSize: 1)
+                { ScheduleScope = availableScope }, new(reader), Token, false);
+            Assert.Equal(First, Assert.Single(nullsDown.Items).Id);
+            var secondNextPage = await store.ReadAsync(new(Archive: "all", Sort: "nextAppointment:asc", Page: 2,
+                PageSize: 1) { ScheduleScope = ownScope }, new(reader), Token, false);
+            Assert.Equal(Second, Assert.Single(secondNextPage.Items).Id);
+            Assert.Null(secondNextPage.Items[0].NextAppointmentAt);
+            var unrestricted = await store.ReadAsync(new(Archive: "all")
+                { ScheduleScope = new(PermissionDataScope.Available, PermissionTimeScope.Any, null, null) },
+                new(reader), Token, false);
+            Assert.Equal(crossingStartId, unrestricted.Items.Single(item => item.Id == First).NextAppointmentId);
+            var withoutSchedule = await store.ReadAsync(new(Archive: "all"), new(reader), Token, false);
+            Assert.All(withoutSchedule.Items, item =>
+            {
+                Assert.Null(item.LastAttendedAt);
+                Assert.Null(item.LastAttendedAppointmentId);
+                Assert.Null(item.NextAppointmentAt);
+                Assert.Null(item.NextAppointmentId);
+            });
+        }, async database =>
+        {
+            await database.Query("""
+                INSERT INTO public.calendar_meetings(id, starts_at, staff_id) VALUES
+                    (@latestVisit, @latestAt, @reader), (@olderVisit, @olderAt, @reader),
+                    (@pair, @pairAt, @reader), (@pastScheduled, @pastAt, @reader),
+                    (@cancelled, @cancelledAt, @reader), (@burned, @burnedAt, @reader),
+                    (@crossingStart, @crossingStartAt, @otherTeacher), (@foreignUpcoming, @foreignAt, @otherTeacher),
+                    (@ownUpcoming, @ownAt, @reader), (@tooLate, @tooLateAt, @reader);
+                INSERT INTO public.calendar_meeting_participants(meeting_id, client_id, status) VALUES
+                    (@latestVisit, @first, 'completed'), (@olderVisit, @first, 'completed'),
+                    (@pair, @first, 'completed'), (@pair, @second, 'scheduled'),
+                    (@pastScheduled, @first, 'scheduled'), (@cancelled, @first, 'cancelled'),
+                    (@burned, @first, 'burned'), (@crossingStart, @first, 'scheduled'),
+                    (@foreignUpcoming, @first, 'scheduled'), (@ownUpcoming, @first, 'scheduled'),
+                    (@tooLate, @first, 'scheduled')
+                """).WithParameter("latestVisit", latestVisitId).WithParameter("latestAt", now.AddMinutes(-30))
+                .WithParameter("olderVisit", olderVisitId).WithParameter("olderAt", now.AddDays(-2))
+                .WithParameter("pair", pairId).WithParameter("pairAt", now.AddHours(-2))
+                .WithParameter("pastScheduled", pastScheduledId).WithParameter("pastAt", now.AddMinutes(-1))
+                .WithParameter("cancelled", cancelledId).WithParameter("cancelledAt", now.AddHours(1))
+                .WithParameter("burned", burnedId).WithParameter("burnedAt", now.AddHours(1.5))
+                .WithParameter("crossingStart", crossingStartId).WithParameter("crossingStartAt", now.AddMinutes(30))
+                .WithParameter("foreignUpcoming", foreignUpcomingId).WithParameter("foreignAt", now.AddHours(2))
+                .WithParameter("ownUpcoming", ownUpcomingId).WithParameter("ownAt", now.AddHours(4))
+                .WithParameter("tooLate", tooLateId).WithParameter("tooLateAt", now.AddHours(8))
+                .WithParameter("reader", reader).WithParameter("otherTeacher", otherTeacher)
+                .WithParameter("first", First).WithParameter("second", Second).ExecuteAsync(Token);
+            await database.Query("UPDATE public.calendar_meetings SET duration_minutes=120 WHERE id=@id")
+                .WithParameter("id", latestVisitId).ExecuteAsync(Token);
         });
     }
 
@@ -34,7 +157,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "сем ёг"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "сем ёг"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -49,8 +172,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var surnameFirst = await store.ReadAsync(new(Q: "Alpha First Middle"), new StaffId(), Token);
-            var firstNameFirst = await store.ReadAsync(new(Q: "First Alpha Middle"), new StaffId(), Token);
+            var surnameFirst = await store.ReadAsync(new(Q: "Alpha First Middle"), new StaffId(), Token, false);
+            var firstNameFirst = await store.ReadAsync(new(Q: "First Alpha Middle"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(surnameFirst.Items).Id);
             Assert.Equal(First, Assert.Single(firstNameFirst.Items).Id);
@@ -68,7 +191,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: query), new StaffId(), Token, false);
 
             Assert.Equal(matches ? 1 : 0, page.TotalCount);
         });
@@ -79,7 +202,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "багд"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "багд"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -94,7 +217,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var oneEdit = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token);
+            var oneEdit = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(oneEdit.Items).Id);
         }, async database =>
@@ -109,7 +232,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all"), new StaffId(), Token, false);
 
             Assert.Equal(Second, Assert.Single(page.Items).Id);
         }, async database =>
@@ -124,7 +247,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha Beta", Archive: "all"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha Beta", Archive: "all"), new StaffId(), Token, false);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -139,8 +262,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var firstPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", PageSize: 1), new StaffId(), Token);
-            var secondPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token);
+            var firstPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", PageSize: 1), new StaffId(), Token, false);
+            var secondPage = await store.ReadAsync(new(Q: "Bogdanov", Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token, false);
 
             Assert.Equal(2, firstPage.TotalCount);
             Assert.Equal(2, firstPage.TotalPages);
@@ -159,7 +282,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "active", WithoutSource: true), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Bogdanov", Archive: "active", WithoutSource: true), new StaffId(), Token, false);
 
             Assert.Equal(Second, Assert.Single(page.Items).Id);
             Assert.Equal(1, page.TotalCount);
@@ -178,7 +301,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "defghijk"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "defghijk"), new StaffId(), Token, false);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -193,7 +316,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha First", Archive: "all", PageSize: 1), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha First", Archive: "all", PageSize: 1), new StaffId(), Token, false);
 
             Assert.Equal(1, page.TotalCount);
             Assert.Equal(1, page.TotalPages);
@@ -212,7 +335,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Alpha First", SourceId: Source), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Alpha First", SourceId: Source), new StaffId(), Token, false);
 
             Assert.Empty(page.Items);
             Assert.Equal(0, page.TotalCount);
@@ -237,9 +360,9 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var byName = await store.ReadAsync(new(Q: new string('A', 300)), new StaffId(), Token);
-            var missingName = await store.ReadAsync(new(Q: new string('B', 300)), new StaffId(), Token);
-            var byContact = await store.ReadAsync(new(Q: "79990000000"), new StaffId(), Token);
+            var byName = await store.ReadAsync(new(Q: new string('A', 300)), new StaffId(), Token, false);
+            var missingName = await store.ReadAsync(new(Q: new string('B', 300)), new StaffId(), Token, false);
+            var byContact = await store.ReadAsync(new(Q: "79990000000"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(byName.Items).Id);
             Assert.Empty(missingName.Items);
@@ -256,7 +379,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "50%_off"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "50%_off"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(page.Items).Id);
         }, async database =>
@@ -271,7 +394,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "+7 900 123 45 67", Archive: "all", PageSize: 1), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "+7 900 123 45 67", Archive: "all", PageSize: 1), new StaffId(), Token, false);
 
             Assert.Empty(page.Items);
             Assert.Equal(0, page.TotalCount);
@@ -283,7 +406,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "Abx"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "Abx"), new StaffId(), Token, false);
 
             Assert.Empty(page.Items);
         }, async database =>
@@ -298,11 +421,11 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var first = await store.ReadAsync(new(Archive: "all", Page: 1, PageSize: 1), new StaffId(), Token);
-            var second = await store.ReadAsync(new(Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token);
-            var third = await store.ReadAsync(new(Archive: "all", Page: 3, PageSize: 1), new StaffId(), Token);
-            var emptyPage = await store.ReadAsync(new(Archive: "all", Page: 4, PageSize: 1), new StaffId(), Token);
-            var noMatches = await store.ReadAsync(new(Q: "no such synthetic client", Archive: "all"), new StaffId(), Token);
+            var first = await store.ReadAsync(new(Archive: "all", Page: 1, PageSize: 1), new StaffId(), Token, false);
+            var second = await store.ReadAsync(new(Archive: "all", Page: 2, PageSize: 1), new StaffId(), Token, false);
+            var third = await store.ReadAsync(new(Archive: "all", Page: 3, PageSize: 1), new StaffId(), Token, false);
+            var emptyPage = await store.ReadAsync(new(Archive: "all", Page: 4, PageSize: 1), new StaffId(), Token, false);
+            var noMatches = await store.ReadAsync(new(Q: "no such synthetic client", Archive: "all"), new StaffId(), Token, false);
 
             Assert.Equal(3, first.TotalCount);
             Assert.Equal(3, first.TotalPages);
@@ -326,7 +449,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Q: "First Alpha", Archive: "all"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Q: "First Alpha", Archive: "all"), new StaffId(), Token, false);
 
             var entry = Assert.Single(page.Items);
             Assert.Equal(First, entry.Id);
@@ -381,8 +504,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
 
         await WithStore(async store =>
         {
-            var emailPage = await store.ReadAsync(new(Q: "First", Archive: "all"), new StaffId(), Token);
-            var linkPage = await store.ReadAsync(new(Q: "Second", Archive: "all"), new StaffId(), Token);
+            var emailPage = await store.ReadAsync(new(Q: "First", Archive: "all"), new StaffId(), Token, false);
+            var linkPage = await store.ReadAsync(new(Q: "Second", Archive: "all"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(emailPage.Items).Id);
             var firstEntry = emailPage.Items.Single(item => item.Id == First);
@@ -429,7 +552,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(), new StaffId(), Token);
+            var page = await store.ReadAsync(new(), new StaffId(), Token, false);
 
             Assert.Equal(10, page.PageSize);
             Assert.Equal(2, page.TotalCount);
@@ -441,9 +564,9 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var withSource = await store.ReadAsync(new(SourceId: Source), new StaffId(), Token);
-            var withoutSource = await store.ReadAsync(new(WithoutSource: true), new StaffId(), Token);
-            var archived = await store.ReadAsync(new(Archive: "archived"), new StaffId(), Token);
+            var withSource = await store.ReadAsync(new(SourceId: Source), new StaffId(), Token, false);
+            var withoutSource = await store.ReadAsync(new(WithoutSource: true), new StaffId(), Token, false);
+            var archived = await store.ReadAsync(new(Archive: "archived"), new StaffId(), Token, false);
 
             Assert.Equal(First, Assert.Single(withSource.Items).Id);
             Assert.Equal(Second, Assert.Single(withoutSource.Items).Id);
@@ -459,7 +582,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Archive: "all", Sort: $"source:{direction}"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Archive: "all", Sort: $"source:{direction}"), new StaffId(), Token, false);
 
             Assert.Equal(First, page.Items[0].Id);
             Assert.All(page.Items.Skip(1), item => Assert.Null(item.SourceName));
@@ -471,8 +594,8 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var byCreation = await store.ReadAsync(new(Sort: "source:asc,createdAt:desc"), new StaffId(), Token);
-            var byName = await store.ReadAsync(new(Sort: "source:asc,name:asc,createdAt:desc"), new StaffId(), Token);
+            var byCreation = await store.ReadAsync(new(Sort: "source:asc,createdAt:desc"), new StaffId(), Token, false);
+            var byName = await store.ReadAsync(new(Sort: "source:asc,name:asc,createdAt:desc"), new StaffId(), Token, false);
 
             Assert.Equal([First, Second], byCreation.Items.Select(item => item.Id));
             Assert.Equal([Second, First], byName.Items.Select(item => item.Id));
@@ -490,7 +613,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Sort: sort), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Sort: sort), new StaffId(), Token, false);
 
             Assert.Equal([First, Second], page.Items.Select(item => item.Id));
         }, async database =>
@@ -505,7 +628,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
     {
         await WithStore(async store =>
         {
-            var page = await store.ReadAsync(new(Archive: "all", Sort: "status:desc,name:desc"), new StaffId(), Token);
+            var page = await store.ReadAsync(new(Archive: "all", Sort: "status:desc,name:desc"), new StaffId(), Token, false);
 
             Assert.True(page.Items[0].IsArchived);
             Assert.Equal([Second, First], page.Items.Skip(1).Select(item => item.Id));
@@ -536,11 +659,19 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
         var connectionString = await fixture.CreateDatabaseAsync(Token);
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         var database = new Database(dataSource);
+        await database.Query("""
+            CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, staff_id uuid NOT NULL, service_id uuid,
+                starts_at timestamptz, duration_minutes smallint NOT NULL DEFAULT 60);
+            CREATE TABLE public.calendar_meeting_participants(meeting_id uuid NOT NULL, client_id uuid NOT NULL,
+                status text NOT NULL DEFAULT 'scheduled');
+            CREATE TABLE public.calendar_results(meeting_id uuid NOT NULL, client_id uuid NOT NULL, amount numeric NOT NULL);
+            CREATE VIEW public.calendar_active_results AS SELECT * FROM public.calendar_results;
+            """).ExecuteAsync(Token);
         var schema = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0001_CreateClients.sql"), Token);
         await database.Query(schema).ExecuteAsync(Token);
         var contactIcons = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "0024_AddContactKindIcons.sql"), Token);
         await database.Query(contactIcons).ExecuteAsync(Token);
-        foreach (var migration in new[] { "0002_CreateImportMappings.sql", "0025_AddContactKindConversions.sql" })
+        foreach (var migration in new[] { "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0025_AddContactKindConversions.sql" })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
             await database.Query(sql).ExecuteAsync(Token);

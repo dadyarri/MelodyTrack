@@ -71,6 +71,7 @@ class BrowserRequestOption implements RequestOption {
   constructor(
     readonly signal: AbortSignal,
     readonly unauthorizedMessage?: string,
+    readonly issueMessages?: Readonly<Record<string, string>>,
   ) {}
 
   getKey() {
@@ -78,8 +79,12 @@ class BrowserRequestOption implements RequestOption {
   }
 }
 
-export function apiOptions(signal: AbortSignal, unauthorizedMessage?: string) {
-  return { options: [new BrowserRequestOption(signal, unauthorizedMessage)] };
+export function apiOptions(
+  signal: AbortSignal,
+  unauthorizedMessage?: string,
+  issueMessages?: Readonly<Record<string, string>>,
+) {
+  return { options: [new BrowserRequestOption(signal, unauthorizedMessage, issueMessages)] };
 }
 
 class BrowserMiddleware implements Middleware {
@@ -107,7 +112,7 @@ class BrowserMiddleware implements Middleware {
       throw toApiError(error);
     }
     if (response.ok) return response;
-    throw await responseError(response, option.unauthorizedMessage);
+    throw await responseError(response, option.unauthorizedMessage, option.issueMessages);
   }
 }
 
@@ -131,7 +136,11 @@ export function staffApi(accessToken?: string) {
   return applicationApi(accessToken).auth;
 }
 
-async function responseError(response: Response, unauthorizedMessage?: string): Promise<ApiError> {
+async function responseError(
+  response: Response,
+  unauthorizedMessage?: string,
+  issueMessages?: Readonly<Record<string, string>>,
+): Promise<ApiError> {
   let payload: unknown;
   try {
     payload = await response.json();
@@ -160,6 +169,28 @@ async function responseError(response: Response, unauthorizedMessage?: string): 
             : response.status === 400
               ? "Проверьте введённые данные."
               : "Сервис недоступен. Повторите позже.";
-  // Raw Problem Details never become diagnostic text or UI messages.
-  return new ApiError(message, response.status, traceId, retryAfterSeconds);
+  const messages: string[] = [];
+  if (
+    (response.status === 400 || response.status === 409) &&
+    issueMessages &&
+    isObject(payload) &&
+    Array.isArray(payload.errors)
+  ) {
+    for (const issue of payload.errors) {
+      if (!isObject(issue) || typeof issue.code !== "string") continue;
+      const specific = typeof issue.field === "string" ? `${issue.code}:${issue.field}` : "";
+      const key = Object.hasOwn(issueMessages, specific) ? specific : issue.code;
+      if (Object.hasOwn(issueMessages, key)) {
+        const text = issueMessages[key];
+        if (text && !messages.includes(text)) messages.push(text);
+      }
+    }
+  }
+  // Only caller-owned static messages are used; raw Problem Details never reach the UI.
+  return new ApiError(
+    messages.length ? messages.join(" ") : message,
+    response.status,
+    traceId,
+    retryAfterSeconds,
+  );
 }
