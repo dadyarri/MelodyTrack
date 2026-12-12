@@ -16,6 +16,7 @@ interface TourStep {
     | "payments"
     | "vacations"
     | "working-schedules"
+    | "calendar"
     | "client-sources"
     | "contact-kinds"
     | "expense-categories"
@@ -47,6 +48,19 @@ const shellSteps: TourStep[] = [
     selector: "#main-content h1",
   },
 ];
+
+const calendarWeekStep: TourStep = {
+  title: "Календарь занятий",
+  text: "Календарь показывает неделю. Суперпользователь и администратор могут включать фильтры; преподаватель видит только собственные занятия.",
+  selector: '[data-guide-target="calendar-week"]',
+  page: "calendar",
+};
+const calendarHelpStep: TourStep = {
+  title: "Справка по календарю",
+  text: "Помощь открывает инструкцию по просмотру расписания, созданию занятия и очереди сохранённых команд.",
+  selector: '[data-guide-target="calendar-help"]',
+  page: "calendar",
+};
 
 const settingsSteps: TourStep[] = [
   {
@@ -102,13 +116,13 @@ const clientSteps: TourStep[] = [
   },
   {
     title: "Последняя запись",
-    text: "Здесь будет последнее занятие, которое посетил клиент, включая консультации. Пока история занятий не подключена, вместо даты показан прочерк.",
+    text: "Последнее посещённое занятие клиента, включая консультации, в пределах вашего доступа к расписанию. Нажмите дату, чтобы открыть занятие. Кнопка в заголовке сортирует список по этой дате.",
     selector: '[data-guide-target="client-directory"] th[data-column="lastAttended"]',
     page: "clients",
   },
   {
     title: "Следующая запись",
-    text: "Поле ближайшей предстоящей записи клиента. Сейчас данные расписания ещё не подключены, поэтому показан прочерк.",
+    text: "Ближайшая будущая запланированная запись в пределах вашего доступа к расписанию. Дата открывает занятие; кнопка в заголовке меняет сортировку. При отсутствии записи показан прочерк.",
     selector: '[data-guide-target="client-directory"] th[data-column="nextAppointment"]',
     page: "clients",
   },
@@ -605,6 +619,7 @@ interface TrainingContextValue {
   openPaymentGuide: () => void;
   openVacationGuide: () => void;
   openWorkingScheduleGuide: () => void;
+  openCalendarGuide: () => void;
   openCatalogueGuide: (
     page:
       | "client-sources"
@@ -633,6 +648,8 @@ export function EmployeeTrainingProvider({
   canUseVacations = false,
   canUseVacationRequests = false,
   canUseWorkingSchedules = false,
+  canUseCalendar = false,
+  canPlanCalendar = false,
   children,
 }: {
   staffId: string;
@@ -642,6 +659,8 @@ export function EmployeeTrainingProvider({
   canUseVacations?: boolean;
   canUseVacationRequests?: boolean;
   canUseWorkingSchedules?: boolean;
+  canUseCalendar?: boolean;
+  canPlanCalendar?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -654,6 +673,8 @@ export function EmployeeTrainingProvider({
       canUseVacations={canUseVacations}
       canUseVacationRequests={canUseVacationRequests}
       canUseWorkingSchedules={canUseWorkingSchedules}
+      canUseCalendar={canUseCalendar}
+      canPlanCalendar={canPlanCalendar}
     >
       {children}
     </AccountTraining>
@@ -668,6 +689,8 @@ function AccountTraining({
   canUseVacations,
   canUseVacationRequests,
   canUseWorkingSchedules,
+  canUseCalendar,
+  canPlanCalendar,
   children,
 }: {
   staffId: string;
@@ -677,6 +700,8 @@ function AccountTraining({
   canUseVacations: boolean;
   canUseVacationRequests: boolean;
   canUseWorkingSchedules: boolean;
+  canUseCalendar: boolean;
+  canPlanCalendar: boolean;
   children: ReactNode;
 }) {
   const [progress, setProgress] = useState<TrainingProgress | null>(null);
@@ -689,7 +714,7 @@ function AccountTraining({
   const [resolvedCatalogueSteps, setResolvedCatalogueSteps] = useState<TourStep[] | null>(null);
   const [articleOpen, setArticleOpen] = useState(false);
   const [articlePage, setArticlePage] = useState<
-    "clients" | "payments" | "vacations" | "working-schedules" | "catalogues"
+    "clients" | "payments" | "vacations" | "working-schedules" | "calendar" | "catalogues"
   >("clients");
   const [catalogueArticlePage, setCatalogueArticlePage] = useState<
     "client-sources" | "contact-kinds" | "expense-categories" | "rooms" | "services" | "users"
@@ -715,6 +740,22 @@ function AccountTraining({
     ...(canUseVacations ? vacationSteps : []),
     ...(canUseVacationRequests ? vacationRequestSteps : []),
     ...(canUseWorkingSchedules ? workingScheduleSteps : []),
+    ...(canUseCalendar
+      ? [
+          calendarWeekStep,
+          ...(canPlanCalendar
+            ? [
+                {
+                  title: "Новое разовое занятие",
+                  text: "Создайте занятие на одного или двух клиентов. Выберите услугу, преподавателя и начало по московскому времени; длительность подставляется из услуги.",
+                  selector: '[data-guide-target="calendar-create"]',
+                  page: "calendar" as const,
+                },
+              ]
+            : []),
+          calendarHelpStep,
+        ]
+      : []),
     ...(canManageCatalogues ? (resolvedCatalogueSteps ?? allCatalogueSteps) : []),
     ...settingsSteps,
   ];
@@ -800,15 +841,17 @@ function AccountTraining({
     const path =
       step.page === "clients"
         ? "/clients"
-        : step.page === "payments"
-          ? "/payments"
-          : step.page === "vacations"
-            ? "/vacations"
-            : step.page === "working-schedules"
-              ? "/settings?tab=schedule"
-              : step.page === "settings"
-                ? "/settings"
-                : `/catalogues/${step.page}`;
+        : step.page === "calendar"
+          ? "/calendar"
+          : step.page === "payments"
+            ? "/payments"
+            : step.page === "vacations"
+              ? "/vacations"
+              : step.page === "working-schedules"
+                ? "/settings?tab=schedule"
+                : step.page === "settings"
+                  ? "/settings"
+                  : `/catalogues/${step.page}`;
     const [pathname, query] = path.split("?");
     if (location.pathname !== pathname || (query && location.search !== `?${query}`))
       navigate(path);
@@ -1057,6 +1100,10 @@ function AccountTraining({
       setArticlePage("working-schedules");
       setArticleOpen(true);
     },
+    openCalendarGuide: () => {
+      setArticlePage("calendar");
+      setArticleOpen(true);
+    },
     openCatalogueGuide: (page) => {
       setArticlePage("catalogues");
       setCatalogueArticlePage(page);
@@ -1150,7 +1197,9 @@ function AccountTraining({
                 ? "Отпуска · инструкция"
                 : articlePage === "working-schedules"
                   ? "Графики сотрудников · инструкция"
-                  : `${catalogueTitles[catalogueArticlePage]} · инструкция`
+                  : articlePage === "calendar"
+                    ? "Календарь · инструкция"
+                    : `${catalogueTitles[catalogueArticlePage]} · инструкция`
         }
         open={articleOpen}
         onClose={() => setArticleOpen(false)}
@@ -1201,6 +1250,35 @@ function AccountTraining({
                 Если расписание ещё недоступно для предпросмотра, согласование остаётся выключенным.
                 Найденные занятия нужно отменить, перенести или изменить преподавателя до решения.
                 После этого занятия автоматически не восстанавливаются.
+              </p>
+            </section>
+          </div>
+        ) : articlePage === "calendar" ? (
+          <div className={styles.article}>
+            <section>
+              <h3>Неделя и фильтры</h3>
+              <p>
+                Переключайте недели кнопками рядом с датой. Суперпользователь и администратор могут
+                отфильтровать занятия по клиенту, преподавателю, услуге или помещению. При выборе
+                клиента календарь отмечает его отпуск; он не блокирует преподавателя для других
+                клиентов. Пересекающиеся занятия преподавателя раскрываются нажатием или клавишей
+                Enter.
+              </p>
+            </section>
+            <section>
+              <h3>Создать разовое занятие</h3>
+              <p>
+                Выберите одного или двух клиентов, услугу, преподавателя, при необходимости
+                помещение и начало по московскому времени. Длительность берётся из выбранной услуги.
+                Сервер проверяет доступность и ограничения перед сохранением.
+              </p>
+            </section>
+            <section>
+              <h3>Ожидающие команды</h3>
+              <p>
+                Без сети форма сохраняет команду в защищённой очереди устройства. После подключения
+                она отправляется автоматически. При конфликте обновите календарь и повторите команду
+                после проверки; состояние очереди не означает, что сервер уже принял занятие.
               </p>
             </section>
           </div>
@@ -1315,17 +1393,19 @@ function AccountTraining({
               <p>
                 ФИО открывает карточку клиента. В статусе метка «Архив» обозначает архивную
                 карточку; у клиентов в работе ячейка пустая. Последняя запись предназначена для
-                последнего посещённого занятия, следующая — для ближайшей предстоящей записи. Баланс
-                показывает общий остаток, а подсказка — суммы по услугам. Если баланс недоступен,
-                подсказка объясняет причину. Нейтральный бейдж показывает ровно нулевой баланс.
+                последнего посещённого занятия, следующая — для ближайшей будущей запланированной
+                записи. Даты учитывают ваш доступ к расписанию и открывают соответствующее занятие в
+                календаре. Баланс показывает общий остаток, а подсказка — суммы по услугам. Если
+                баланс недоступен, подсказка объясняет причину. Нейтральный бейдж показывает ровно
+                нулевой баланс.
               </p>
             </section>
             <section>
               <h3>Кнопки действий</h3>
               <p>
                 В строке клиента кнопка карточки открывает профиль, карандаш — редактирование при
-                наличии права изменения, телефон — звонок на основной номер, конверт — письмо на
-                основной адрес. Контактные кнопки появляются при наличии соответствующего контакта.
+                наличии права изменения, календарь — расписание с фильтром по этому клиенту при
+                наличии права чтения расписания. Контакты для связи находятся в карточке клиента.
                 Кнопка добавления над таблицей открывает новую карточку, круговая стрелка обновляет
                 список с текущими условиями, вопросительный знак открывает эту инструкцию.
               </p>

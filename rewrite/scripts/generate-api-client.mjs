@@ -52,6 +52,8 @@ run([
   "--include-path", "/api/payments/{paymentId}",
   "--include-path", "/api/catalogues/**",
   "--include-path", "/api/changes/events",
+  "--include-path", "/api/calendar",
+  "--include-path", "/api/calendar/**",
   "--include-path", "/api/notifications",
   "--include-path", "/api/notifications/**",
   "--include-path", "/api/vacations",

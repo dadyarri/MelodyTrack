@@ -68,6 +68,10 @@ vi.mock("@/features/payment-offline/model/PaymentOfflineProvider", () => ({
   }),
 }));
 
+vi.mock("@/features/calendar-offline", () => ({
+  useCalendarOffline: () => ({ pending: [], unknownCommand: null }),
+}));
+
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({
     staff: {

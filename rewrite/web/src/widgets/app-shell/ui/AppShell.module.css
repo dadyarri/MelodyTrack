@@ -223,6 +223,10 @@
   white-space: nowrap;
 }
 
+.accountIcon {
+  display: none;
+}
+
 .menuPositioner {
   z-index: 1300;
 }
@@ -426,11 +430,26 @@
   }
 
   .accountMenuTrigger {
-    max-width: 100%;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 8px;
   }
 
+  .accountGreeting,
   .accountMenuTrigger > svg {
-    flex-shrink: 0;
+    display: none;
+  }
+
+  .accountIcon {
+    display: inline-flex;
+  }
+
+  .accountMenu {
+    min-width: min(220px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: var(--available-height);
+    overflow-y: auto;
   }
 
   .workspaceContent {

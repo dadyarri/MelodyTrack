@@ -82,6 +82,13 @@ function ShellContent({
           </NavLink>
         </PaperTooltip>
       )}
+      {staff?.permissions.some((grant) => grant.permission === "scheduleRead" && grant.allowed) && (
+        <PaperTooltip title={collapsed && "Расписание"} side="right">
+          <NavLink to="/calendar" aria-label="Расписание" onClick={() => setMenuOpen(false)}>
+            <Icon name="calendar" /> <span className={styles.navigationLabel}>Расписание</span>
+          </NavLink>
+        </PaperTooltip>
+      )}
       {staff?.permissions.some(
         (grant) =>
           grant.allowed &&
@@ -293,6 +300,9 @@ function ShellContent({
                 aria-label={`Меню пользователя ${staff?.firstName?.trim() || staff?.login || ""}`}
                 className={styles.accountMenuTrigger}
               >
+                <span className={styles.accountIcon}>
+                  <Icon name="profile" size={24} />
+                </span>
                 <span className={styles.accountGreeting}>
                   Привет, {staff?.firstName?.trim() || staff?.login}
                 </span>
@@ -305,6 +315,7 @@ function ShellContent({
                   side="bottom"
                   align="end"
                   sideOffset={6}
+                  collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
                 >
                   <Menu.Popup className={styles.accountMenu} data-popup-scroll-boundary>
                     <Menu.Item
@@ -378,6 +389,10 @@ function ShellContent({
           onRefresh={notifications.refresh}
           onMarkRead={(id) => void notifications.markRead(id)}
           onMarkAllRead={() => void notifications.markAllRead()}
+          onOpenAppointment={(item) => {
+            setNotificationsOpen(false);
+            navigate(`/calendar?appointment=${encodeURIComponent(item.subjectId)}`);
+          }}
           onOpenVacation={(item) => {
             setNotificationsOpen(false);
             const query =
