@@ -48,11 +48,11 @@ public sealed class WorkingSchedulesService(IWorkingSchedulesStore store, ICurre
         if (actor is not Actor.Staff staff) return new OperationError.Forbidden();
         var current = await currentStaffAccess.ResolveAsync(staff.Id, cancellationToken);
         if (current.IsFailure) return Map<WorkingScheduleOverview>(current.Error);
+        var canPrepare = current.Value.HasPermission(StaffPermission.WorkingSchedulePrepare, subjectOwner: staff.Id);
+        var canManage = current.Value.HasPermission(StaffPermission.WorkingScheduleApproval);
+        if (!canPrepare && !canManage) return new OperationError.Forbidden();
         var result = await store.ReadOverviewAsync(staff.Id, cancellationToken);
         if (result.IsFailure) return Map<WorkingScheduleOverview>(result.Error);
-        var liveActor = current.Value;
-        var canPrepare = liveActor.HasPermission(StaffPermission.WorkingSchedulePrepare, subjectOwner: liveActor.Id);
-        var canManage = liveActor.Role == StaffRole.Superuser && liveActor.HasPermission(StaffPermission.WorkingScheduleApproval);
         var employees = canManage ? result.Value.Employees : result.Value.Employees.Where(item => item.StaffId == staff.Id).ToArray();
         var requests = canManage ? result.Value.Requests : result.Value.Requests.Where(item => item.AuthorId == staff.Id).ToArray();
         var own = employees.FirstOrDefault(item => item.StaffId == staff.Id);
@@ -60,7 +60,7 @@ public sealed class WorkingSchedulesService(IWorkingSchedulesStore store, ICurre
             && !result.Value.Requests.Any(request => request.AuthorId == item.StaffId && request.State == WorkingScheduleRequestState.Pending) }).ToArray();
         own = employees.FirstOrDefault(item => item.StaffId == staff.Id);
         return result.Value with { CanPrepare = canPrepare, CanManage = canManage,
-            AvailabilityCheckAvailable = false, OwnNeedsInitialSetup = own?.NeedsInitialSetup ?? false,
+            AvailabilityCheckAvailable = true, OwnNeedsInitialSetup = own?.NeedsInitialSetup ?? false,
             Employees = employees.ToArray(), Requests = requests.ToArray() };
     }
 
@@ -88,7 +88,7 @@ public sealed class WorkingSchedulesService(IWorkingSchedulesStore store, ICurre
             && !staff.HasPermission(StaffPermission.WorkingSchedulePrepare, subjectOwner: staff.Id))
             return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
         if ((command.Kind is WorkingScheduleCommandKind.ApproveRequest or WorkingScheduleCommandKind.RejectRequest or WorkingScheduleCommandKind.ApplyDirect)
-            && (staff.Role != StaffRole.Superuser || !staff.HasPermission(StaffPermission.WorkingScheduleApproval)))
+            && !staff.HasPermission(StaffPermission.WorkingScheduleApproval))
             return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
         var result = await store.ExecuteAsync(command, cancellationToken);
         if (result.IsSuccess) return UnitResult.Success<OperationError>();

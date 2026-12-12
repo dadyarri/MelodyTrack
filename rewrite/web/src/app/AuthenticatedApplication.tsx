@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { getWorkingSchedulesOverview } from "@/entities/working-schedules";
+import { CalendarOfflineProvider } from "@/features/calendar-offline";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { PaymentOfflineProvider } from "@/features/payment-offline/model/PaymentOfflineProvider";
@@ -32,6 +33,9 @@ const PaymentsPage = lazy(() =>
 );
 const VacationsPage = lazy(() =>
   import("@/pages/vacations").then((module) => ({ default: module.VacationsPage })),
+);
+const CalendarPage = lazy(() =>
+  import("@/pages/calendar").then((module) => ({ default: module.CalendarPage })),
 );
 const SettingsPage = lazy(() =>
   import("@/pages/settings").then((module) => ({ default: module.SettingsPage })),
@@ -87,88 +91,101 @@ export default function AuthenticatedApplication(props: {
   return (
     <PaymentOfflineProvider key={`${props.staffId}:payments`}>
       <CatalogueOfflineProvider key={props.staffId}>
-        <EmployeeTrainingProvider
-          key={props.staffId}
-          staffId={props.staffId}
-          canUseClientDirectory={
-            staff?.permissions.some(
-              (permission) => permission.permission === "clientsRead" && permission.allowed,
-            ) === true
-          }
-          canUsePayments={
-            staff?.permissions.some(
-              (permission) =>
-                permission.allowed &&
-                permission.dataScope === "available" &&
-                (permission.permission === "paymentRecord" ||
-                  (permission.permission === "financeRead" && permission.timeScope === "any")),
-            ) === true
-          }
-          canManageCatalogues={
-            staff?.role === "superuser" ||
-            staff?.permissions.some(
-              (grant) => grant.permission === "cataloguesManage" && grant.allowed,
-            ) === true
-          }
-          canUseVacations={
-            staff?.role === "superuser" ||
-            staff?.permissions.some(
-              (grant) =>
-                grant.allowed &&
-                (grant.permission === "ownAbsenceRequests" ||
-                  grant.permission === "clientAbsences"),
-            ) === true
-          }
-          canUseVacationRequests={
-            staff?.role === "superuser" ||
-            staff?.permissions.some(
-              (grant) => grant.permission === "ownAbsenceRequests" && grant.allowed,
-            ) === true
-          }
-          canUseWorkingSchedules
-        >
-          <Suspense
-            fallback={
-              <div className={styles.loading}>
-                <LoadingState />
-              </div>
+        <CalendarOfflineProvider key={`${props.staffId}:calendar`}>
+          <EmployeeTrainingProvider
+            key={props.staffId}
+            staffId={props.staffId}
+            canUseClientDirectory={
+              staff?.permissions.some(
+                (permission) => permission.permission === "clientsRead" && permission.allowed,
+              ) === true
+            }
+            canUsePayments={
+              staff?.permissions.some(
+                (permission) =>
+                  permission.allowed &&
+                  permission.dataScope === "available" &&
+                  (permission.permission === "paymentRecord" ||
+                    (permission.permission === "financeRead" && permission.timeScope === "any")),
+              ) === true
+            }
+            canManageCatalogues={
+              staff?.role === "superuser" ||
+              staff?.permissions.some(
+                (grant) => grant.permission === "cataloguesManage" && grant.allowed,
+              ) === true
+            }
+            canUseVacations={
+              staff?.role === "superuser" ||
+              staff?.permissions.some(
+                (grant) =>
+                  grant.allowed &&
+                  (grant.permission === "ownAbsenceRequests" ||
+                    grant.permission === "clientAbsences"),
+              ) === true
+            }
+            canUseVacationRequests={
+              staff?.role === "superuser" ||
+              staff?.permissions.some(
+                (grant) => grant.permission === "ownAbsenceRequests" && grant.allowed,
+              ) === true
+            }
+            canUseWorkingSchedules
+            canUseCalendar={
+              staff?.permissions.some(
+                (permission) => permission.permission === "scheduleRead" && permission.allowed,
+              ) === true
+            }
+            canPlanCalendar={
+              staff?.permissions.some(
+                (permission) => permission.permission === "schedulePlan" && permission.allowed,
+              ) === true
             }
           >
-            <Routes>
-              <Route
-                element={
-                  <AppShell
-                    syncStatus={<SyncStatusMenu />}
-                    appearance={props.appearance}
-                    onToggleAppearance={props.onToggleAppearance}
-                  />
-                }
-              >
-                <Route path="/workspace" element={<WorkspacePage />} />
-                <Route path="/clients" element={<ClientsPage />} />
-                <Route path="/payments" element={<PaymentsPage />} />
-                <Route path="/vacations" element={<VacationsPage />} />
+            <Suspense
+              fallback={
+                <div className={styles.loading}>
+                  <LoadingState />
+                </div>
+              }
+            >
+              <Routes>
                 <Route
-                  path="/settings"
                   element={
-                    <SettingsPage
+                    <AppShell
+                      syncStatus={<SyncStatusMenu />}
                       appearance={props.appearance}
                       onToggleAppearance={props.onToggleAppearance}
                     />
                   }
-                />
-                <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
-                <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
-                <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
-                <Route path="/catalogues/rooms" element={<CataloguesPage />} />
-                <Route path="/catalogues/services" element={<ServicesPage />} />
-                <Route path="/catalogues/users" element={<UsersPage />} />
-                <Route path="/learning" element={<Navigate to="/workspace" replace />} />
-                <Route path="*" element={<Navigate to="/workspace" replace />} />
-              </Route>
-            </Routes>
-          </Suspense>
-        </EmployeeTrainingProvider>
+                >
+                  <Route path="/workspace" element={<WorkspacePage />} />
+                  <Route path="/calendar" element={<CalendarPage />} />
+                  <Route path="/clients" element={<ClientsPage />} />
+                  <Route path="/payments" element={<PaymentsPage />} />
+                  <Route path="/vacations" element={<VacationsPage />} />
+                  <Route
+                    path="/settings"
+                    element={
+                      <SettingsPage
+                        appearance={props.appearance}
+                        onToggleAppearance={props.onToggleAppearance}
+                      />
+                    }
+                  />
+                  <Route path="/catalogues/client-sources" element={<CataloguesPage />} />
+                  <Route path="/catalogues/contact-kinds" element={<CataloguesPage />} />
+                  <Route path="/catalogues/expense-categories" element={<CataloguesPage />} />
+                  <Route path="/catalogues/rooms" element={<CataloguesPage />} />
+                  <Route path="/catalogues/services" element={<ServicesPage />} />
+                  <Route path="/catalogues/users" element={<UsersPage />} />
+                  <Route path="/learning" element={<Navigate to="/workspace" replace />} />
+                  <Route path="*" element={<Navigate to="/workspace" replace />} />
+                </Route>
+              </Routes>
+            </Suspense>
+          </EmployeeTrainingProvider>
+        </CalendarOfflineProvider>
       </CatalogueOfflineProvider>
     </PaymentOfflineProvider>
   );

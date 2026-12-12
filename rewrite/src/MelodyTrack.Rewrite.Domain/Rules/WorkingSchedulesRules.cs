@@ -18,7 +18,8 @@ public static class WorkingScheduleRules
             else errors.Add(new ModelError.InvalidValue(), "days");
         if (schedule.Exceptions is null || schedule.Breaks is null) errors.Add(new ModelError.InvalidValue(), "schedule");
         foreach (var exception in schedule.Exceptions ?? [])
-            if (exception is not null) ValidateWindows(exception.Windows, exception.DayOff, "exceptions");
+            if (exception is not null) ValidateWindows(exception.Windows, exception.DayOff, "exceptions",
+                allowEmptyNonDayOff: true);
             else errors.Add(new ModelError.InvalidValue(), "exceptions");
         if (schedule.Exceptions?.Where(item => item is not null).Select(item => item.Date).Distinct().Count() != schedule.Exceptions?.Count)
             errors.Add(new ModelError.InvalidValue(), "exceptions");
@@ -29,9 +30,11 @@ public static class WorkingScheduleRules
         }
         return errors.ToResult();
 
-        void ValidateWindows(IReadOnlyList<WorkingScheduleWindow>? windows, bool dayOff, string field)
+        void ValidateWindows(IReadOnlyList<WorkingScheduleWindow>? windows, bool dayOff, string field,
+            bool allowEmptyNonDayOff = false)
         {
-            if (windows is null || dayOff && windows.Count > 0 || !dayOff && windows.Count == 0
+            if (windows is null || dayOff && windows.Count > 0
+                || !dayOff && windows.Count == 0 && !allowEmptyNonDayOff
                 || windows.Any(window => window is null || !ValidWindow(window.StartsAt, window.EndsAt)))
                 errors.Add(new ModelError.InvalidValue(), field);
         }

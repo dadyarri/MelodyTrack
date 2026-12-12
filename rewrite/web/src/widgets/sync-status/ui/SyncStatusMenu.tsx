@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useStaffSession } from "@/entities/session";
+import { useCalendarOffline } from "@/features/calendar-offline";
 import { useCatalogueOffline } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
 import { usePaymentOffline } from "@/features/payment-offline/model/PaymentOfflineProvider";
 import { Icon } from "@/shared/ui/Icon";
@@ -10,19 +12,37 @@ import styles from "./sync-status.module.css";
 
 export function SyncStatusMenu() {
   const [open, setOpen] = useState(false);
-  const { status } = useStaffSession();
+  const { status, staff } = useStaffSession();
   const catalogues = useCatalogueOffline();
+  const calendar = useCalendarOffline();
   const payments = usePaymentOffline();
   const online = status === "authenticated";
-  const count = catalogues.commands.length + payments.commands.length;
-  const syncing = catalogues.syncing || payments.syncing;
-  const ready = catalogues.ready && payments.ready;
-  const error = catalogues.error || payments.error;
+  const canReadCalendar =
+    staff?.permissions.some(
+      (permission) => permission.permission === "scheduleRead" && permission.allowed,
+    ) === true;
+  const calendarCommands = canReadCalendar ? calendar.pending : [];
+  const calendarUnknown = canReadCalendar ? calendar.unknownCommand : null;
+  const calendarConflict = calendarCommands.some((command) => command.state === "conflict");
+  const calendarCount = calendarCommands.length + Number(Boolean(calendarUnknown));
+  const count = catalogues.commands.length + payments.commands.length + calendarCount;
+  const syncing = catalogues.syncing || payments.syncing || (canReadCalendar && calendar.saving);
+  const calendarReady = !canReadCalendar || calendar.ready || Boolean(calendar.cacheWarning);
+  const ready = catalogues.ready && payments.ready && calendarReady;
+  const calendarError = canReadCalendar
+    ? calendar.error ||
+      calendar.cacheWarning ||
+      calendarCommands.find((command) => command.error)?.error ||
+      null
+    : null;
+  const error = catalogues.error || payments.error || calendarError;
   const attention =
     Boolean(error) ||
     [...catalogues.commands, ...payments.commands].some(
       (command) => command.status !== "pending" || command.error,
-    );
+    ) ||
+    Boolean(calendarUnknown) ||
+    calendarCommands.some((command) => command.state === "conflict" || command.error);
   const state = !online
     ? "offline"
     : syncing
@@ -82,6 +102,22 @@ export function SyncStatusMenu() {
           <p className={styles.summary} role="status">
             {label} · {count}
           </p>
+        ) : null}
+        {canReadCalendar && (calendarCount > 0 || calendarError) ? (
+          <section className={styles.changes} aria-label="Синхронизация календаря">
+            <p role={calendarError || calendarUnknown || calendarConflict ? "alert" : "status"}>
+              {calendarUnknown
+                ? "Ответ сервера о создании занятия неизвестен. Повторите исходную команду в календаре."
+                : calendarConflict
+                  ? "Есть конфликт записи календаря. Откройте календарь и проверьте занятие."
+                  : calendarError
+                    ? "Не удалось синхронизировать календарь."
+                    : `Ожидает синхронизации: ${calendarCount}.`}
+            </p>
+            <Link to="/calendar" onClick={() => setOpen(false)}>
+              Открыть календарь
+            </Link>
+          </section>
         ) : null}
         <div className={styles.changes}>
           <CatalogueQueueNotifications

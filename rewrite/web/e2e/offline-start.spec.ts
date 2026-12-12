@@ -31,8 +31,10 @@ test("reopens the production shell and an unvisited route without network or tok
       });
     } else await route.fulfill({ status: 404 });
   });
+  const accountMenu = page.getByRole("button", { name: "Меню пользователя offline.synthetic" });
   await page.goto(`${origin}/workspace`);
-  await expect(page.getByText(/offline.synthetic/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Отложить", exact: true }).click();
+  await expect(accountMenu).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) {
@@ -68,7 +70,7 @@ test("reopens the production shell and an unvisited route without network or tok
   await page.goto(`${origin}/clients`);
 
   await expect(page.getByText("Нет связи с сервером", { exact: true })).toBeVisible();
-  await expect(page.getByText(/offline.synthetic/).first()).toBeVisible();
+  await expect(accountMenu).toBeVisible();
   expect(
     await page.evaluate(async () => {
       const stored = Object.values(localStorage).join(" ");

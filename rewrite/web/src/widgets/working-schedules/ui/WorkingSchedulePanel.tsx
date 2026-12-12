@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useStaffSession } from "@/entities/session";
 import {
   approveWorkingScheduleRequest,
@@ -133,7 +134,9 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       return;
     }
     if (editor.kind === "request" && !text.trim()) {
-      setNotice("Добавьте обязательный комментарий.");
+      toast.error("Добавьте обязательный комментарий.", {
+        id: "working-schedule-required-comment",
+      });
       return;
     }
     if (editor.kind === "direct" && !overview.availabilityCheckAvailable) {

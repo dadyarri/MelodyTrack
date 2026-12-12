@@ -13,7 +13,8 @@ export type StaffNotificationEventKind =
   | "appointmentCancelled"
   | "vacationRequestChanged"
   | "vacationChanged"
-  | "workingScheduleChanged";
+  | "workingScheduleChanged"
+  | "workingScheduleRequestCreated";
 
 export type StaffNotification = {
   id: string;
@@ -41,6 +42,7 @@ type Props = {
   onRefresh: () => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
+  onOpenAppointment?: (item: StaffNotification) => void;
   onOpenVacation?: (item: StaffNotification) => void;
   onOpenWorkingSchedule?: (item: StaffNotification) => void;
 };
@@ -67,6 +69,8 @@ function title(item: StaffNotification): string {
       return "Отпуск обновлён";
     case "workingScheduleChanged":
       return "График сотрудника обновлён";
+    case "workingScheduleRequestCreated":
+      return "Новая заявка на изменение графика";
   }
 }
 
@@ -110,6 +114,7 @@ export function StaffNotificationInbox({
   onRefresh,
   onMarkRead,
   onMarkAllRead,
+  onOpenAppointment,
   onOpenVacation,
   onOpenWorkingSchedule,
 }: Props) {
@@ -185,7 +190,9 @@ export function StaffNotificationInbox({
                           Непрочитанное
                         </span>
                       ) : null}
-                      {item.eventKind === "workingScheduleChanged" && onOpenWorkingSchedule ? (
+                      {(item.eventKind === "workingScheduleChanged" ||
+                        item.eventKind === "workingScheduleRequestCreated") &&
+                      onOpenWorkingSchedule ? (
                         <PaperButton
                           size="small"
                           onClick={() => {
@@ -193,7 +200,9 @@ export function StaffNotificationInbox({
                             onOpenWorkingSchedule(item);
                           }}
                         >
-                          Открыть график
+                          {item.eventKind === "workingScheduleRequestCreated"
+                            ? "Открыть заявку"
+                            : "Открыть график"}
                         </PaperButton>
                       ) : null}
                     </div>
@@ -213,6 +222,17 @@ export function StaffNotificationInbox({
                           {item.eventKind === "vacationChanged"
                             ? "Открыть отпуск"
                             : "Открыть заявку"}
+                        </PaperButton>
+                      ) : null}
+                      {item.eventKind === "appointmentCreated" && onOpenAppointment ? (
+                        <PaperButton
+                          size="small"
+                          onClick={() => {
+                            if (unread) onMarkRead(item.id);
+                            onOpenAppointment(item);
+                          }}
+                        >
+                          Открыть занятие
                         </PaperButton>
                       ) : null}
                       {unread || pendingRead ? (

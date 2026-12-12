@@ -1,0 +1,1964 @@
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "react-router";
+import type { CalendarAppointment, CalendarDraft, CalendarFilter } from "@/entities/calendar";
+import { getCalendarAppointment } from "@/entities/calendar";
+import { useStaffSession } from "@/entities/session";
+import { CalendarSubmissionUnknownError, useCalendarOffline } from "@/features/calendar-offline";
+import { ApiError } from "@/shared/api";
+import { uuidv7 } from "@/shared/lib/uuidv7";
+import { DateInput, TimeInput } from "@/shared/ui/date-time";
+import { Icon } from "@/shared/ui/Icon";
+import { useErrorNotification } from "@/shared/ui/notifications";
+import { PaperButton, PaperDialog, PaperDrawer, PaperInput, PaperSelect } from "@/shared/ui/paper";
+import layout from "@/shared/ui/record-layout/record-layout.module.css";
+import { AppointmentResultPopover } from "./AppointmentResultPopover";
+import styles from "./calendar.module.css";
+
+const moscowDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+const dateParts = (value: string): [number, number, number] => {
+  const [year, month, day] = value.split("-").map(Number);
+  return [year ?? 0, month ?? 0, day ?? 0];
+};
+function addDays(value: string, days: number) {
+  const [year, month, day] = dateParts(value);
+  return moscowDate(new Date(Date.UTC(year, month - 1, day + days, 9)));
+}
+function weekStart(value: string) {
+  const [year, month, day] = dateParts(value);
+  const date = new Date(Date.UTC(year, month - 1, day, 9));
+  const offset = (date.getUTCDay() + 6) % 7;
+  return addDays(value, -offset);
+}
+function moscowInput(now = new Date(), roundUpToNextHour = false) {
+  if (roundUpToNextHour) now = new Date((Math.floor(now.getTime() / 3_600_000) + 1) * 3_600_000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+function instantFromMoscow(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const instant = new Date(`${value}:00+03:00`);
+  return Number.isFinite(instant.getTime()) ? instant.toISOString() : null;
+}
+const fullDate = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full" });
+const weekLabel = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const weekdayLabel = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  weekday: "short",
+});
+const timeLabel = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+type EventPosition = {
+  appointment: CalendarAppointment;
+  lane: number;
+  lanes: number;
+  top: number;
+  height: number;
+  groupId: string;
+  groupSize: number;
+};
+type CreationFilters = Pick<CalendarFilter, "clientId" | "staffId" | "serviceId" | "roomId">;
+const hourHeight = 88;
+const statusLabels = {
+  scheduled: "Запланировано",
+  completed: "Завершено",
+  burned: "Сгорело",
+  cancelled: "Отменено",
+};
+const statusColors = {
+  scheduled: "#4e8fc8",
+  completed: "#438648",
+  burned: "var(--color-error)",
+  cancelled: "var(--color-muted)",
+};
+function appointmentColors(appointment: CalendarAppointment) {
+  const colors = appointment.participants.map((person) =>
+    appointment.isConsultation && person.status === "scheduled"
+      ? "#a77ac4"
+      : statusColors[person.status],
+  );
+  const first = colors[0] ?? statusColors.scheduled;
+  const second = colors[1] ?? first;
+  const fill = (
+    color: string,
+    status: CalendarAppointment["participants"][number]["status"] | undefined,
+  ) =>
+    `color-mix(in srgb, ${color} ${status === "completed" ? "var(--completed-fill-strength)" : "20%"}, var(--color-surface))`;
+  const firstFill = fill(first, appointment.participants[0]?.status);
+  const secondFill = appointment.participants[1]
+    ? fill(second, appointment.participants[1].status)
+    : firstFill;
+  return {
+    "--appointment-accent": first,
+    "--appointment-fill": `linear-gradient(90deg, ${firstFill} 0% 50%, ${secondFill} 50% 100%)`,
+  };
+}
+const contentTransitions = new WeakMap<HTMLElement, () => void>();
+function fitAppointmentDetails(card: HTMLElement) {
+  if (!window.matchMedia("(min-width: 761px)").matches) return;
+  const content = card.querySelector<HTMLElement>(":scope > button");
+  const service = content?.querySelector<HTMLElement>(
+    `:scope > span:not(.${styles.appointmentTime})`,
+  );
+  const teacher = content?.querySelector<HTMLElement>(":scope > small");
+  if (!content || !service || !teacher) return;
+  card.dataset.details = "full";
+  const bottom = content.getBoundingClientRect().bottom;
+  if (teacher.getBoundingClientRect().bottom > bottom + 0.5) card.dataset.details = "service";
+  if (service.getBoundingClientRect().bottom > bottom + 0.5) card.dataset.details = "primary";
+}
+function animateAppointmentContent(card: HTMLElement, cardWidth: number) {
+  if (!window.matchMedia("(min-width: 761px)").matches) return;
+  const content = card.querySelector<HTMLButtonElement>(":scope > button");
+  if (!content) return;
+  const style = getComputedStyle(card);
+  const width =
+    cardWidth -
+    Number.parseFloat(style.paddingLeft) -
+    Number.parseFloat(style.paddingRight) -
+    Number.parseFloat(style.borderLeftWidth) -
+    Number.parseFloat(style.borderRightWidth);
+  if (Math.abs(content.getBoundingClientRect().width - width) < 1) return;
+  contentTransitions.get(card)?.();
+  const snapshot = document.createElement("div");
+  snapshot.className = content.className;
+  snapshot.append(...Array.from(content.childNodes, (node) => node.cloneNode(true)));
+  snapshot.inert = true;
+  snapshot.setAttribute("aria-hidden", "true");
+  snapshot.setAttribute("data-content-snapshot", "");
+  Object.assign(snapshot.style, {
+    position: "absolute",
+    pointerEvents: "none",
+    left: style.paddingLeft,
+    top: style.paddingTop,
+    width: `${content.getBoundingClientRect().width}px`,
+    height: `${content.getBoundingClientRect().height}px`,
+  });
+  card.style.setProperty("--appointment-content-width", `${width}px`);
+  fitAppointmentDetails(card);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  card.append(snapshot);
+  const options = { duration: 200, easing: "ease" };
+  const outgoing = snapshot.animate([{ opacity: 1 }, { opacity: 0 }], options);
+  const incoming = content.animate([{ opacity: 0 }, { opacity: 1 }], options);
+  const cleanup = () => {
+    outgoing.cancel();
+    incoming.cancel();
+    snapshot.remove();
+    contentTransitions.delete(card);
+  };
+  contentTransitions.set(card, cleanup);
+  outgoing.onfinish = cleanup;
+}
+function measureAppointmentWidth(card: HTMLElement) {
+  const style = getComputedStyle(card);
+  const inset =
+    Number.parseFloat(style.paddingLeft) +
+    Number.parseFloat(style.paddingRight) +
+    Number.parseFloat(style.borderLeftWidth) +
+    Number.parseFloat(style.borderRightWidth);
+  const textWidths = Array.from(
+    card.querySelectorAll<HTMLElement>(
+      ":scope > button > strong, :scope > button > span, :scope > button > small",
+    ),
+  )
+    .filter((line) => line.getClientRects().length > 0)
+    .map((line) => {
+      const computed = getComputedStyle(line);
+      const probe = line.cloneNode(true) as HTMLElement;
+      Object.assign(probe.style, {
+        position: "absolute",
+        visibility: "hidden",
+        pointerEvents: "none",
+        width: "max-content",
+        maxWidth: "none",
+        whiteSpace: "nowrap",
+        display: "block",
+        paddingRight: computed.paddingRight,
+        font: computed.font,
+        letterSpacing: computed.letterSpacing,
+      });
+      probe.setAttribute("aria-hidden", "true");
+      card.append(probe);
+      const width = probe.getBoundingClientRect().width + inset;
+      probe.remove();
+      return width;
+    });
+  // Numeric endpoints animate in browsers that cannot interpolate max-content.
+  const width = Math.ceil(Math.max(card.parentElement?.clientWidth ?? 0, ...textWidths));
+  animateAppointmentContent(card, width);
+  card.style.setProperty("--appointment-expanded-width", `${width}px`);
+  const stack = card.parentElement;
+  if (!stack?.hasAttribute("data-stacked")) return;
+  const growth = Math.max(0, width - stack.clientWidth);
+  const lane = Number(card.dataset.stackLane);
+  stack.style.setProperty("--stack-growth", `${growth}px`);
+  for (const sibling of stack.querySelectorAll<HTMLElement>(":scope > [data-appointment-id]")) {
+    if (sibling !== card) animateAppointmentContent(sibling, stack.clientWidth);
+    sibling.toggleAttribute("data-width-expanded", sibling === card);
+    const shift = Number(sibling.dataset.stackLane) <= lane ? -growth / 2 : growth / 2;
+    sibling.style.setProperty("--stack-expansion-shift", `${shift}px`);
+  }
+}
+function restoreStackWidth(card: HTMLElement) {
+  const stack = card.parentElement;
+  if (!stack) return;
+  if (!stack.hasAttribute("data-stacked")) {
+    if (card.hasAttribute("data-result-open")) return;
+    if (!card.matches(":hover, :focus-within")) animateAppointmentContent(card, stack.clientWidth);
+    return;
+  }
+  const focused = stack.querySelector<HTMLDivElement>(
+    ":scope > [data-appointment-id]:focus-within, :scope > [data-result-open]",
+  );
+  if (focused) {
+    measureAppointmentWidth(focused);
+    return;
+  }
+  stack.style.setProperty("--stack-growth", "0px");
+  for (const sibling of stack.querySelectorAll<HTMLElement>(":scope > [data-appointment-id]")) {
+    animateAppointmentContent(sibling, stack.clientWidth);
+    sibling.removeAttribute("data-width-expanded");
+    sibling.style.setProperty("--stack-expansion-shift", "0px");
+  }
+}
+function intervalsForDay(intervals: { startsAt: string; endsAt: string }[], day: string) {
+  const start = new Date(`${day}T00:00:00+03:00`).getTime();
+  const end = start + 86_400_000;
+  return intervals.flatMap((interval) => {
+    const from = Math.max(start, new Date(interval.startsAt).getTime());
+    const to = Math.min(end, new Date(interval.endsAt).getTime());
+    return from < to
+      ? [
+          {
+            top: (from - start) / 60_000,
+            height: (to - from) / 60_000,
+            label: `${timeLabel.format(new Date(from))}–${to === end ? "24:00" : timeLabel.format(new Date(to))}`,
+          },
+        ]
+      : [];
+  });
+}
+function positions(items: CalendarAppointment[], day: string): EventPosition[] {
+  const dayStart = new Date(`${day}T00:00:00+03:00`).getTime();
+  const dayEnd = dayStart + 86_400_000;
+  const ordered = [...items].sort((left, right) => left.startsAt.localeCompare(right.startsAt));
+  const result: EventPosition[] = [];
+  let group: CalendarAppointment[] = [];
+  let groupEnd = "";
+  const flush = () => {
+    if (!group.length) return;
+    const groupId = group[0]?.id;
+    if (!groupId) return;
+    const laneEnds: number[] = [];
+    const assigned = group.map((appointment) => {
+      const start = new Date(appointment.startsAt).getTime();
+      const end = new Date(appointment.endsAt).getTime();
+      let lane = laneEnds.findIndex((endAt) => endAt <= start);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = end;
+      const minutes = (Math.max(start, dayStart) - dayStart) / 60_000;
+      const duration = (Math.min(end, dayEnd) - Math.max(start, dayStart)) / 60_000;
+      return {
+        appointment,
+        lane,
+        top: minutes,
+        height: duration,
+        groupId,
+        groupSize: group.length,
+      };
+    });
+    for (const item of assigned) result.push({ ...item, lanes: laneEnds.length });
+    group = [];
+    groupEnd = "";
+  };
+  for (const appointment of ordered) {
+    if (
+      new Date(appointment.startsAt).getTime() >= dayEnd ||
+      new Date(appointment.endsAt).getTime() <= dayStart
+    )
+      continue;
+    if (group.length && appointment.startsAt >= groupEnd) flush();
+    group.push(appointment);
+    if (appointment.endsAt > groupEnd) groupEnd = appointment.endsAt;
+  }
+  flush();
+  return result;
+}
+
+export function CalendarPage() {
+  const { staff, request } = useStaffSession();
+  const calendar = useCalendarOffline();
+  useErrorNotification(calendar.error, { title: "Не удалось выполнить действие" });
+  const [searchParams] = useSearchParams();
+  const appointmentId = searchParams.get("appointment");
+  const canPlan =
+    staff?.permissions.some((item) => item.permission === "schedulePlan" && item.allowed) === true;
+  const canFilter = staff?.role === "superuser" || staff?.role === "administrator";
+  const canRead =
+    staff?.permissions.some((item) => item.permission === "scheduleRead" && item.allowed) === true;
+  const resultGrant = staff?.permissions.find(
+    (item) => item.permission === "appointmentResults" && item.allowed,
+  );
+  const [resultAppointment, setResultAppointment] = useState<CalendarAppointment | null>(null);
+  const [resultSavingId, setResultSavingId] = useState<string | null>(null);
+  const [week, setWeek] = useState(() => weekStart(moscowDate(new Date())));
+  const [staffFilter, setStaffFilter] = useState(() =>
+    searchParams.has("client") && canFilter ? "" : (staff?.staffId ?? ""),
+  );
+  const [clientFilter, setClientFilter] = useState(() => searchParams.get("client") ?? "");
+  const [serviceFilter, setServiceFilter] = useState("");
+  const [roomFilter, setRoomFilter] = useState("");
+  const [initializedOwn, setInitializedOwn] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [createAt, setCreateAt] = useState<string | null>(null);
+  const [creationFilters, setCreationFilters] = useState<CreationFilters>({});
+  const [hoveredSlot, setHoveredSlot] = useState<{ day: string; hour: number } | null>(null);
+  const [slotVisible, setSlotVisible] = useState(false);
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const dayHeadingsRef = useRef<HTMLDivElement>(null);
+  const [hiddenAppointments, setHiddenAppointments] = useState({
+    above: false,
+    below: false,
+    top: 88,
+  });
+  const scrolledAppointment = useRef<string | null>(null);
+  const [highlightedAppointment, setHighlightedAppointment] = useState<string | null>(null);
+  const [loadedQueryKey, setLoadedQueryKey] = useState<string | null>(null);
+  const [appointmentLink, setAppointmentLink] = useState<{
+    id: string;
+    status: "loading" | "ready" | "unavailable" | "error";
+    appointment?: CalendarAppointment;
+    message?: string;
+  } | null>(null);
+  const start = `${week}T00:00:00+03:00`;
+  const end = `${addDays(week, 7)}T00:00:00+03:00`;
+  const query = useMemo<CalendarFilter>(
+    () => ({
+      startsAt: new Date(start).toISOString(),
+      endsAt: new Date(end).toISOString(),
+      ...(staffFilter ? { staffId: staffFilter } : {}),
+      ...(clientFilter ? { clientId: clientFilter } : {}),
+      ...(serviceFilter ? { serviceId: serviceFilter } : {}),
+      ...(roomFilter ? { roomId: roomFilter } : {}),
+    }),
+    [start, end, staffFilter, clientFilter, serviceFilter, roomFilter],
+  );
+  const queryKey = JSON.stringify(query);
+  useEffect(() => {
+    if (!initializedOwn) return;
+    let active = true;
+    setLoadedQueryKey(null);
+    void calendar.refresh(query).finally(() => {
+      if (active) setLoadedQueryKey(queryKey);
+    });
+    return () => {
+      active = false;
+    };
+  }, [calendar.refresh, initializedOwn, query, queryKey]);
+  useEffect(() => {
+    void calendar.loadOptions();
+  }, [calendar.loadOptions]);
+  useEffect(() => {
+    if (!appointmentId) {
+      setAppointmentLink(null);
+      return;
+    }
+    if (!canRead) {
+      setAppointmentLink({
+        id: appointmentId,
+        status: "unavailable",
+        message: "Это занятие недоступно.",
+      });
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setInitializedOwn(false);
+    setLoadedQueryKey(null);
+    setAppointmentLink({ id: appointmentId, status: "loading" });
+    void request(
+      (api, signal) => getCalendarAppointment(api, signal, appointmentId),
+      controller.signal,
+    )
+      .then((appointment) => {
+        if (!active) return;
+        setWeek(weekStart(moscowDate(new Date(appointment.startsAt))));
+        setStaffFilter(canFilter ? appointment.staffId : (staff?.staffId ?? appointment.staffId));
+        setClientFilter("");
+        setServiceFilter("");
+        setRoomFilter("");
+        setExpanded(null);
+        setInitializedOwn(true);
+        setAppointmentLink({ id: appointmentId, status: "ready", appointment });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const unavailable =
+          cause instanceof ApiError && (cause.status === 403 || cause.status === 404);
+        setAppointmentLink({
+          id: appointmentId,
+          status: unavailable ? "unavailable" : "error",
+          message: unavailable
+            ? "Это занятие недоступно."
+            : cause instanceof Error
+              ? cause.message
+              : "Не удалось открыть занятие.",
+        });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [appointmentId, request, canFilter, canRead, staff?.staffId]);
+  useEffect(() => {
+    const appointmentPending =
+      appointmentId &&
+      (!appointmentLink ||
+        appointmentLink.id !== appointmentId ||
+        appointmentLink.status === "loading");
+    if (appointmentPending) return;
+    if (!initializedOwn && calendar.options && staff) {
+      setInitializedOwn(true);
+      if (canFilter && !calendar.options.filterStaff.some((item) => item.id === staff.staffId))
+        setStaffFilter("");
+    }
+  }, [initializedOwn, calendar.options, staff, canFilter, appointmentId, appointmentLink]);
+  const options = calendar.options;
+  const visibleCalendar = loadedQueryKey === queryKey ? calendar.calendar : null;
+  useEffect(() => {
+    const linkedId = appointmentLink?.status === "ready" ? appointmentLink.appointment?.id : null;
+    if (!linkedId) {
+      scrolledAppointment.current = null;
+      return;
+    }
+    if (!visibleCalendar || scrolledAppointment.current === linkedId) return;
+    const linked = visibleCalendar.find((item) => item.id === linkedId);
+    if (!linked) return;
+    const card = Array.from(
+      calendarRef.current?.querySelectorAll<HTMLElement>("[data-appointment-id]") ?? [],
+    ).find((element) => element.dataset.appointmentId === linkedId);
+    if (!card) return;
+    setHighlightedAppointment(linkedId);
+    scrolledAppointment.current = linkedId;
+  }, [appointmentLink, visibleCalendar]);
+  useEffect(() => {
+    if (!highlightedAppointment) return;
+    Array.from(calendarRef.current?.querySelectorAll<HTMLElement>("[data-appointment-id]") ?? [])
+      .find((element) => element.dataset.appointmentId === highlightedAppointment)
+      ?.scrollIntoView({ block: "center", inline: "nearest" });
+    const timer = window.setTimeout(() => setHighlightedAppointment(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedAppointment]);
+  const clientVacations =
+    clientFilter && calendar.clientVacationsFor === clientFilter && loadedQueryKey === queryKey
+      ? calendar.clientVacations
+      : [];
+  const vacationsForDay = useCallback(
+    (day: string) => {
+      const dayStart = new Date(`${day}T00:00:00+03:00`).toISOString();
+      const dayEnd = new Date(`${addDays(day, 1)}T00:00:00+03:00`).toISOString();
+      return clientVacations.filter(
+        (vacation) => vacation.startsAt < dayEnd && vacation.endsAt > dayStart,
+      );
+    },
+    [clientVacations],
+  );
+  const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(week, index)), [week]);
+  const entriesByDay = useMemo(
+    () => new Map(days.map((day) => [day, positions(visibleCalendar ?? [], day)])),
+    [days, visibleCalendar],
+  );
+  const availability =
+    staffFilter &&
+    loadedQueryKey === queryKey &&
+    calendar.staffAvailability?.staffId === staffFilter
+      ? calendar.staffAvailability
+      : null;
+  const workingByDay = new Map(
+    days.map((day) => [day, intervalsForDay(availability?.workingHours ?? [], day)]),
+  );
+  const { firstHour, lastHour } = calendar.calendarRange;
+  const hours = Array.from({ length: lastHour - firstHour }, (_, index) => firstHour + index);
+  const calendarStyle = {
+    "--calendar-hours-height": `${hours.length * hourHeight}px`,
+  } as CSSProperties;
+  useEffect(() => {
+    if (!canRead || !visibleCalendar) return;
+    const container = calendarRef.current;
+    const headings = dayHeadingsRef.current;
+    if (!container || !headings) return;
+    let frame: number | null = null;
+    const update = () => {
+      frame = null;
+      const containerRect = container.getBoundingClientRect();
+      const headingsRect = headings.getBoundingClientRect();
+      const visibleBottom = containerRect.top + container.clientTop + container.clientHeight;
+      for (const card of container.querySelectorAll<HTMLElement>("[data-appointment-id]"))
+        fitAppointmentDetails(card);
+      let above = false;
+      let below = false;
+      if (headings.offsetHeight > 0) {
+        for (const entry of container.querySelectorAll<HTMLElement>("[data-appointment-id]")) {
+          const rect = entry.getBoundingClientRect();
+          above ||= rect.top < headingsRect.bottom - 4;
+          below ||= rect.bottom > visibleBottom + 4;
+          if (above && below) break;
+        }
+      }
+      const top = Math.round(headingsRect.bottom - containerRect.top + 8);
+      setHiddenAppointments((current) =>
+        current.above === above && current.below === below && current.top === top
+          ? current
+          : { above, below, top },
+      );
+    };
+    const scheduleUpdate = () => {
+      if (frame === null) frame = requestAnimationFrame(update);
+    };
+    scheduleUpdate();
+    container.addEventListener("scroll", scheduleUpdate, { passive: true });
+    container.addEventListener("transitionend", scheduleUpdate);
+    window.addEventListener("resize", scheduleUpdate);
+    const observer = new ResizeObserver(scheduleUpdate);
+    observer.observe(container);
+    observer.observe(headings);
+    const grid = container.querySelector(`.${styles.weekGrid}`);
+    if (grid) observer.observe(grid);
+    for (const stack of container.querySelectorAll(`.${styles.stack}`)) observer.observe(stack);
+    for (const appointment of container.querySelectorAll("[data-appointment-id]")) {
+      observer.observe(appointment);
+      const content = appointment.querySelector(":scope > button");
+      if (content) observer.observe(content);
+    }
+    return () => {
+      container.removeEventListener("scroll", scheduleUpdate);
+      container.removeEventListener("transitionend", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      observer.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [canRead, visibleCalendar]);
+  const eventTop = (minutes: number) => (minutes / 60 - firstHour) * hourHeight;
+  const today = moscowDate(new Date());
+  const formatDay = useCallback(
+    (day: string) => fullDate.format(new Date(`${day}T09:00:00+03:00`)),
+    [],
+  );
+  const openCreate = (value: string | null = null) => {
+    setCreationFilters({
+      ...(clientFilter
+        ? { clientId: options?.clients.find((item) => item.id === clientFilter)?.id ?? "" }
+        : {}),
+      ...(staffFilter
+        ? {
+            staffId: options
+              ? (options.staff.find((item) => item.id === staffFilter)?.id ?? "")
+              : staffFilter,
+          }
+        : {}),
+      ...(serviceFilter
+        ? { serviceId: options?.services.find((item) => item.id === serviceFilter)?.id ?? "" }
+        : {}),
+      ...(roomFilter
+        ? { roomId: options?.rooms.find((item) => item.id === roomFilter)?.id ?? "" }
+        : {}),
+    });
+    setCreateAt(value);
+    setFormOpen(true);
+  };
+  const filterFields =
+    canFilter && options ? (
+      <fieldset className={styles.filters}>
+        <legend className={styles.visuallyHidden}>Фильтры расписания</legend>
+        <div>
+          <span>Клиент</span>
+          <PaperSelect
+            aria-label="Фильтр по клиенту"
+            value={clientFilter}
+            placeholder="Все клиенты"
+            options={[
+              { value: "", label: "Все клиенты" },
+              ...options.filterClients.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+            onValueChange={setClientFilter}
+          />
+        </div>
+        <div className={styles.staffFilter}>
+          <div>
+            <span>Преподаватель</span>
+            <PaperSelect
+              aria-label="Фильтр по преподавателю"
+              value={staffFilter}
+              placeholder="Все преподаватели"
+              options={[
+                { value: "", label: "Все преподаватели" },
+                ...options.filterStaff.map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              onValueChange={setStaffFilter}
+            />
+          </div>
+          <div className={styles.filterActions}>
+            {options.filterStaff.some((item) => item.id === staff?.staffId) ? (
+              <PaperButton
+                aria-pressed={staffFilter === staff?.staffId}
+                {...(staffFilter === staff?.staffId ? { variant: "primary" as const } : {})}
+                onClick={() =>
+                  setStaffFilter(staffFilter === staff?.staffId ? "" : (staff?.staffId ?? ""))
+                }
+              >
+                Моё
+              </PaperButton>
+            ) : null}
+          </div>
+        </div>
+        <div>
+          <span>Услуга</span>
+          <PaperSelect
+            aria-label="Фильтр по услуге"
+            value={serviceFilter}
+            placeholder="Все услуги"
+            options={[
+              { value: "", label: "Все услуги" },
+              ...options.filterServices.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+            onValueChange={setServiceFilter}
+          />
+        </div>
+        <div>
+          <span>Помещение</span>
+          <PaperSelect
+            aria-label="Фильтр по помещению"
+            value={roomFilter}
+            placeholder="Все помещения"
+            options={[
+              { value: "", label: "Все помещения" },
+              ...options.filterRooms.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+            onValueChange={setRoomFilter}
+          />
+        </div>
+        <div className={styles.resetFilter}>
+          <PaperButton
+            disabled={!staffFilter && !clientFilter && !serviceFilter && !roomFilter}
+            aria-label={`Сбросить фильтры: ${[staffFilter, clientFilter, serviceFilter, roomFilter].filter(Boolean).length}`}
+            onClick={() => {
+              setStaffFilter("");
+              setClientFilter("");
+              setServiceFilter("");
+              setRoomFilter("");
+            }}
+          >
+            Сбросить
+            {[staffFilter, clientFilter, serviceFilter, roomFilter].some(Boolean) ? (
+              <span className={styles.filterCount} aria-hidden="true">
+                {[staffFilter, clientFilter, serviceFilter, roomFilter].filter(Boolean).length}
+              </span>
+            ) : null}
+          </PaperButton>
+        </div>
+      </fieldset>
+    ) : null;
+
+  if (!canRead)
+    return (
+      <div className={layout.page}>
+        <h1>Расписание</h1>
+        <p className={styles.error} role="alert">
+          У вас нет доступа к расписанию.
+        </p>
+      </div>
+    );
+
+  return (
+    <div className={`${layout.page} ${styles.page}`}>
+      <header className={layout.heading}>
+        <div>
+          <h1>Расписание</h1>
+          <p className={styles.subtitle}>
+            {weekLabel.formatRange(
+              new Date(`${week}T09:00:00+03:00`),
+              new Date(`${addDays(week, 6)}T09:00:00+03:00`),
+            )}
+          </p>
+        </div>
+        <div className={styles.actions}>
+          <PaperButton
+            data-guide-target="calendar-help"
+            aria-label="Помощь"
+            icon={<Icon name="help" />}
+            onClick={() => setHelpOpen(true)}
+          />
+          <PaperButton
+            aria-label="Предыдущая неделя"
+            icon={<Icon name="previous" />}
+            onClick={() => setWeek(addDays(week, -7))}
+          >
+            <span className={styles.navigationLabel}>Пред.</span>
+          </PaperButton>
+          <PaperButton onClick={() => setWeek(weekStart(moscowDate(new Date())))}>
+            Сегодня
+          </PaperButton>
+          <PaperButton
+            aria-label="Следующая неделя"
+            icon={<Icon name="next" />}
+            onClick={() => setWeek(addDays(week, 7))}
+          >
+            <span className={styles.navigationLabel}>След.</span>
+          </PaperButton>
+          {canPlan ? (
+            <PaperButton
+              data-guide-target="calendar-create"
+              variant="primary"
+              icon={<Icon name="plus" />}
+              onClick={() => openCreate()}
+            >
+              Добавить
+            </PaperButton>
+          ) : null}
+        </div>
+      </header>
+      {filterFields}
+      {availability && !availability.hasSchedule ? (
+        <p className={styles.notice}>Рабочий график не задан</p>
+      ) : null}
+      {calendar.offline ? (
+        <p className={styles.notice} role="status">
+          Показаны сохранённые данные календаря. Команды ожидают подключения или подтверждения
+          сервера.
+        </p>
+      ) : null}
+      {calendar.cacheWarning ? (
+        <p className={styles.notice} role="status">
+          {calendar.cacheWarning}
+        </p>
+      ) : null}
+      {formNotice ? (
+        <p className={styles.notice} role="status">
+          {formNotice}
+        </p>
+      ) : null}
+      {calendar.error ? (
+        <p className={styles.error} role="alert">
+          {calendar.error}
+        </p>
+      ) : null}
+      {appointmentLink?.id === appointmentId &&
+      (appointmentLink.status === "unavailable" || appointmentLink.status === "error") ? (
+        <p className={styles.error} role="alert">
+          {appointmentLink.message}
+        </p>
+      ) : null}
+      <div className={styles.calendarFrame}>
+        {hiddenAppointments.above ? (
+          <div className={styles.scrollIndicator} style={{ top: hiddenAppointments.top }}>
+            Занятия выше
+          </div>
+        ) : null}
+        {hiddenAppointments.below ? (
+          <div className={`${styles.scrollIndicator} ${styles.scrollIndicatorBottom}`}>
+            Занятия ниже
+          </div>
+        ) : null}
+        <div
+          className={styles.loadingStatus}
+          role="status"
+          data-loading={
+            calendar.loading ||
+            (!initializedOwn && !calendar.error) ||
+            (appointmentLink?.id === appointmentId && appointmentLink.status === "loading") ||
+            undefined
+          }
+        >
+          <span className={styles.srOnly}>
+            {appointmentLink?.id === appointmentId && appointmentLink.status === "loading"
+              ? "Открываем занятие…"
+              : calendar.loading || (!initializedOwn && !calendar.error)
+                ? "Загружаем расписание…"
+                : ""}
+          </span>
+        </div>
+        <div
+          ref={calendarRef}
+          className={styles.calendar}
+          style={calendarStyle}
+          data-guide-target="calendar-week"
+          aria-busy={calendar.loading}
+        >
+          <div ref={dayHeadingsRef} className={styles.dayHeadings}>
+            <span className={styles.corner}>МСК</span>
+            {days.map((day) => (
+              <time
+                key={day}
+                className={`${day === today ? styles.todayHeading : ""}${slotVisible && hoveredSlot?.day === day ? ` ${styles.activeHeading}` : ""}`}
+                dateTime={day}
+                aria-current={day === today ? "date" : undefined}
+              >
+                <span>{weekdayLabel.format(new Date(`${day}T09:00:00+03:00`))}</span>
+                <strong>{Number(day.slice(-2))}</strong>
+              </time>
+            ))}
+          </div>
+          {clientFilter ? (
+            <section className={styles.vacationGrid} aria-label="Отпуска выбранного клиента">
+              <span aria-hidden="true" />
+              {days.map((day) => (
+                <div key={day}>
+                  {vacationsForDay(day).map((vacation) => (
+                    <span className={styles.vacationBand} key={vacation.id}>
+                      Клиент в отпуске
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </section>
+          ) : null}
+          <section
+            className={styles.weekGrid}
+            aria-label="Расписание на неделю"
+            onMouseLeave={() => setSlotVisible(false)}
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) setSlotVisible(false);
+            }}
+          >
+            <div
+              aria-hidden="true"
+              className={styles.slotHighlight}
+              data-visible={slotVisible || undefined}
+              style={{
+                transform: `translate(${Math.max(0, days.indexOf(hoveredSlot?.day ?? "")) * 100}%, ${((hoveredSlot?.hour ?? firstHour) - firstHour) * hourHeight}px)`,
+              }}
+            />
+            <div className={styles.timeAxis}>
+              {hours.map((hour, index) => (
+                <span
+                  key={hour}
+                  className={
+                    slotVisible && hoveredSlot?.hour === hour ? styles.activeTime : undefined
+                  }
+                  style={{ top: `${index * hourHeight}px` }}
+                >
+                  {String(hour).padStart(2, "0")}:00
+                </span>
+              ))}
+            </div>
+            {days.map((day) => {
+              const dayVacations = vacationsForDay(day);
+              const dayWorking = workingByDay.get(day) ?? [];
+              const staffVacations = intervalsForDay(availability?.vacations ?? [], day);
+              const entries = entriesByDay.get(day) ?? [];
+              const groups = [...new Set(entries.map((entry) => entry.groupId))].map((id) =>
+                entries.filter((entry) => entry.groupId === id),
+              );
+              return (
+                <section
+                  className={`${styles.dayColumn}${day === today ? ` ${styles.todayColumn}` : ""}`}
+                  key={day}
+                  aria-label={formatDay(day)}
+                  aria-current={day === today ? "date" : undefined}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape")
+                      setExpanded((current) => (current?.startsWith(`${day}:`) ? null : current));
+                  }}
+                >
+                  <div className={styles.mobileDayHeading}>
+                    <strong>{formatDay(day)}</strong>
+                    {canPlan ? (
+                      <PaperButton
+                        size="small"
+                        aria-label={`Добавить занятие: ${formatDay(day)}`}
+                        icon={<Icon name="plus" />}
+                        onClick={() => openCreate(`${day}T10:00`)}
+                      />
+                    ) : null}
+                  </div>
+                  {availability ? (
+                    <>
+                      <p className={styles.mobileWorkingHours}>
+                        {!availability.hasSchedule
+                          ? "График не задан"
+                          : dayWorking.length
+                            ? `Рабочие часы: ${dayWorking.map((item) => item.label).join(", ")}`
+                            : "Нет рабочих часов"}
+                        {staffVacations.length
+                          ? ` · Отпуск: ${staffVacations.map((item) => item.label).join(", ")}`
+                          : ""}
+                      </p>
+                      <div
+                        className={`${styles.availabilityLayer}${availability.hasSchedule ? ` ${styles.scheduledLayer}` : ""}`}
+                        role="img"
+                        aria-label={`Рабочий график: ${dayWorking.map((item) => item.label).join(", ") || (availability.hasSchedule ? "нет рабочих часов" : "не задан")}${staffVacations.length ? `. Отпуск: ${staffVacations.map((item) => item.label).join(", ")}` : ""}`}
+                      >
+                        {dayWorking.map((item) => (
+                          <div
+                            key={item.top}
+                            className={styles.workingBand}
+                            style={{
+                              top: `${eventTop(item.top)}px`,
+                              height: `${(item.height / 60) * hourHeight}px`,
+                            }}
+                          />
+                        ))}
+                        {staffVacations.map((item) => {
+                          const top = Math.max(item.top, firstHour * 60);
+                          const end = Math.min(item.top + item.height, lastHour * 60);
+                          return top < end ? (
+                            <div
+                              key={item.top}
+                              className={styles.staffVacationBand}
+                              style={{
+                                top: `${eventTop(top)}px`,
+                                height: `${((end - top) / 60) * hourHeight}px`,
+                              }}
+                            >
+                              <span>Отпуск · {item.label}</span>
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    </>
+                  ) : null}
+                  {hours.map((hour, index) =>
+                    canPlan ? (
+                      <button
+                        type="button"
+                        className={styles.hourSlot}
+                        key={hour}
+                        style={{ top: `${index * hourHeight}px` }}
+                        aria-label={`Создать занятие: ${formatDay(day)}, ${String(hour).padStart(2, "0")}:00 МСК`}
+                        onMouseEnter={() => {
+                          setHoveredSlot({ day, hour });
+                          setSlotVisible(true);
+                        }}
+                        onFocus={() => {
+                          setHoveredSlot({ day, hour });
+                          setSlotVisible(true);
+                        }}
+                        onClick={() => openCreate(`${day}T${String(hour).padStart(2, "0")}:00`)}
+                      />
+                    ) : (
+                      <span
+                        className={styles.hourLine}
+                        key={hour}
+                        style={{ top: `${index * hourHeight}px` }}
+                      />
+                    ),
+                  )}
+                  {dayVacations.map((vacation) => (
+                    <div className={styles.mobileVacation} key={vacation.id}>
+                      Клиент в отпуске
+                    </div>
+                  ))}
+                  {groups.map((group) => {
+                    const first = group[0];
+                    if (!first) return null;
+                    const stackKey = `${day}:${first.groupId}`;
+                    const highlighted = group.some(
+                      (entry) => entry.appointment.id === highlightedAppointment,
+                    );
+                    const open = group.length > 1 && (expanded === stackKey || highlighted);
+                    const top = eventTop(first.top);
+                    const end = Math.max(
+                      ...group.map((entry) => eventTop(entry.top + entry.height)),
+                    );
+                    const height = end - top;
+                    const anchorLane = Math.min(first.lanes - 1, days.indexOf(day));
+                    const stackStyle = {
+                      "--event-top": `${top}px`,
+                      "--event-height": `${height}px`,
+                      "--stack-lanes": first.lanes,
+                      "--stack-anchor": anchorLane,
+                    } as CSSProperties;
+                    return (
+                      <fieldset
+                        key={first.groupId}
+                        className={styles.stack}
+                        aria-label={`Стек занятий: ${group.length}`}
+                        style={stackStyle}
+                        data-open={open || undefined}
+                        data-highlighted={highlighted || undefined}
+                        data-stacked={group.length > 1 || undefined}
+                        onMouseEnter={() => {
+                          if (group.length > 1) setExpanded(stackKey);
+                        }}
+                        onMouseLeave={(event) => {
+                          if (
+                            !event.currentTarget.contains(document.activeElement) &&
+                            !event.currentTarget.querySelector("[data-result-open]")
+                          )
+                            setExpanded((current) => (current === stackKey ? null : current));
+                        }}
+                        onFocus={() => {
+                          if (group.length > 1) setExpanded(stackKey);
+                        }}
+                        onBlur={(event) => {
+                          if (
+                            !event.currentTarget.contains(event.relatedTarget as Node) &&
+                            !event.currentTarget.matches(":hover") &&
+                            !event.currentTarget.querySelector("[data-result-open]")
+                          )
+                            setExpanded((current) => (current === stackKey ? null : current));
+                        }}
+                      >
+                        {group.length > 1 ? (
+                          <span className={styles.stackCount} aria-hidden="true">
+                            {group.length}
+                          </span>
+                        ) : null}
+                        {group.map(
+                          ({ appointment, top: minuteTop, height: duration, lane, lanes }) => {
+                            const cardHeight = (duration / 60) * hourHeight;
+                            const offset = lane * Math.min(3, 6 / Math.max(1, lanes - 1));
+                            const cardStyle = {
+                              ...appointmentColors(appointment),
+                              "--stack-top": `${eventTop(minuteTop) - top}px`,
+                              "--stack-card-height": `${cardHeight}px`,
+                              "--stack-left": `${offset}px`,
+                              "--stack-expanded-lane": lane - anchorLane,
+                            } as CSSProperties;
+                            const label = `${timeLabel.format(new Date(appointment.startsAt))}–${timeLabel.format(new Date(appointment.endsAt))}, ${appointment.serviceName}${appointment.isConsultation ? ", консультация" : ""}, ${appointment.participants.map((person) => `${person.clientName}: ${statusLabels[person.status]}`).join(" и ")}, ${appointment.staffName}${appointment.roomName ? ` · ${appointment.roomName}` : ""}`;
+                            const resultDate = moscowDate(
+                              new Date(Math.min(Date.parse(appointment.startsAt), Date.now())),
+                            );
+                            const canOpenResult =
+                              resultGrant &&
+                              (resultGrant.dataScope !== "own" ||
+                                appointment.staffId === staff?.staffId) &&
+                              (resultGrant.timeScope === "any" ||
+                                (resultGrant.timeScope === "currentMonth" &&
+                                  resultDate.slice(0, 7) === today.slice(0, 7)) ||
+                                (resultGrant.timeScope === "today" && resultDate === today));
+                            return (
+                              <fieldset
+                                key={appointment.id}
+                                data-appointment-id={appointment.id}
+                                className={styles.appointment}
+                                aria-label={label}
+                                data-highlighted={
+                                  highlightedAppointment === appointment.id || undefined
+                                }
+                                onTransitionEnd={(event) => {
+                                  if (
+                                    event.target === event.currentTarget &&
+                                    event.propertyName === "transform" &&
+                                    highlightedAppointment === appointment.id
+                                  )
+                                    event.currentTarget.scrollIntoView({
+                                      block: "center",
+                                      inline: "nearest",
+                                    });
+                                }}
+                                data-result-open={
+                                  resultAppointment?.id === appointment.id || undefined
+                                }
+                                style={cardStyle}
+                                onMouseEnter={(event) =>
+                                  measureAppointmentWidth(event.currentTarget)
+                                }
+                                onFocus={(event) => measureAppointmentWidth(event.currentTarget)}
+                                onMouseLeave={(event) => restoreStackWidth(event.currentTarget)}
+                                onBlur={(event) => {
+                                  if (!event.currentTarget.contains(event.relatedTarget as Node))
+                                    restoreStackWidth(event.currentTarget);
+                                }}
+                                data-stack-lane={lane}
+                                data-expand-left={days.indexOf(day) >= days.length / 2 || undefined}
+                                data-size={
+                                  cardHeight < 32 ? "tiny" : cardHeight < 72 ? "compact" : "full"
+                                }
+                                data-details={
+                                  cardHeight < 32 ? "primary" : cardHeight < 48 ? "service" : "full"
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  className={styles.appointmentContent}
+                                  aria-label={
+                                    group.length > 1
+                                      ? `${label}. Пересекающихся занятий: ${group.length}`
+                                      : label
+                                  }
+                                  aria-expanded={group.length > 1 ? open : undefined}
+                                  onClick={() => {
+                                    if (group.length > 1) setExpanded(stackKey);
+                                  }}
+                                >
+                                  <strong>
+                                    {appointment.participants
+                                      .map((person) => person.clientName)
+                                      .join(" + ")}
+                                  </strong>
+                                  <span className={styles.appointmentTime}>
+                                    {timeLabel.format(new Date(appointment.startsAt))}–
+                                    {timeLabel.format(new Date(appointment.endsAt))}
+                                  </span>
+                                  <span>{appointment.serviceName}</span>
+                                  <small>
+                                    {appointment.staffName}
+                                    {appointment.roomName ? ` · ${appointment.roomName}` : ""}
+                                  </small>
+                                </button>
+                                {canOpenResult ? (
+                                  <AppointmentResultPopover
+                                    appointment={appointment}
+                                    open={resultAppointment?.id === appointment.id}
+                                    pendingCommand={calendar.pendingResults[appointment.id] ?? null}
+                                    onOpenChange={(next) => {
+                                      if (resultSavingId && resultSavingId !== appointment.id)
+                                        return;
+                                      setResultAppointment(next ? appointment : null);
+                                    }}
+                                    onBusyChange={(busy) =>
+                                      setResultSavingId((current) =>
+                                        busy
+                                          ? appointment.id
+                                          : current === appointment.id
+                                            ? null
+                                            : current,
+                                      )
+                                    }
+                                    online={!calendar.offline}
+                                    onSubmit={(command) =>
+                                      calendar.saveResults(appointment.id, command)
+                                    }
+                                  />
+                                ) : null}
+                              </fieldset>
+                            );
+                          },
+                        )}
+                      </fieldset>
+                    );
+                  })}
+                  {entries.length === 0 ? <p className={styles.emptyDay}>Нет занятий</p> : null}
+                </section>
+              );
+            })}
+          </section>
+        </div>
+      </div>
+      {calendar.unknownCommand ? (
+        <p className={styles.notice} role="alert">
+          Ответ по предыдущему занятию неизвестен. Повторите исходную команду без изменений, чтобы
+          проверить результат.{" "}
+          <PaperButton onClick={() => setFormOpen(true)}>Проверить исходную команду</PaperButton>
+        </p>
+      ) : null}
+      {calendar.pending.length ? (
+        <PendingQueue
+          entries={calendar.pending}
+          options={options}
+          saving={calendar.saving}
+          onRetry={calendar.retry}
+          onDiscard={calendar.discard}
+        />
+      ) : null}
+      {canPlan ? (
+        <AppointmentDialog
+          open={formOpen}
+          initialStartsAt={createAt}
+          initialFilters={creationFilters}
+          onClose={() => setFormOpen(false)}
+          onSaved={(notice) => {
+            setFormOpen(false);
+            setFormNotice(notice ?? null);
+            void calendar.refresh(query);
+          }}
+        />
+      ) : null}
+      <PaperDialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Календарь · краткая справка"
+        footer={<PaperButton onClick={() => setHelpOpen(false)}>Закрыть</PaperButton>}
+      >
+        <div className={styles.help}>
+          <p>
+            Неделя отображается по московскому времени. Используйте стрелки для перехода между
+            неделями. «Моё» переключает собственное расписание, «Сбросить» снимает фильтры. Отпуск
+            клиента виден только при выборе этого клиента и не блокирует занятия преподавателя с
+            другими клиентами.
+          </p>
+          <p>
+            При выборе преподавателя фон показывает его рабочие часы с учётом разовых изменений,
+            перерывов и отпусков. Приглушённые участки — нерабочее время, штриховка — отпуск. На
+            телефоне рабочие часы указаны под датой дня.
+          </p>
+          <p>
+            Нажмите «Добавить» или нужный час в сетке, чтобы создать разовое занятие для одного или
+            двух клиентов. На телефоне используйте плюс в заголовке дня. Длительность берётся из
+            услуги, начало указывается на целый час. Сервер проверяет рабочий график и занятость при
+            сохранении.
+          </p>
+          <p>
+            Выбранные фильтры подставляются в форму нового занятия. Клиент заполняется первым
+            участником; поля можно изменить перед сохранением.
+          </p>
+          <p>
+            Команды из очереди ещё не считаются принятыми. Проверьте конфликт и повторите отправку
+            после обновления расписания.
+          </p>
+        </div>
+      </PaperDialog>
+    </div>
+  );
+}
+
+function PendingQueue({
+  entries,
+  options,
+  saving,
+  onRetry,
+  onDiscard,
+}: {
+  entries: {
+    command: {
+      commandId: string;
+      clientIds: string[];
+      serviceId: string;
+      staffId: string;
+      roomId: string | null;
+      startsAt: string;
+    };
+    state: "pending" | "conflict";
+    attempted: boolean;
+    error?: string;
+  }[];
+  options: ReturnType<typeof useCalendarOffline>["options"];
+  saving: boolean;
+  onRetry: (id: string) => Promise<void>;
+  onDiscard: (id: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const optionName = (
+    items: { id: string; name: string }[] | undefined,
+    id: string,
+    fallback: string,
+  ) => items?.find((item) => item.id === id)?.name || fallback;
+  async function retry(id: string) {
+    setActionError(null);
+    try {
+      await onRetry(id);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Не удалось повторить команду.");
+    }
+  }
+  async function discard(id: string) {
+    setActionError(null);
+    try {
+      await onDiscard(id);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Не удалось удалить команду.");
+    }
+  }
+  const conflicts = entries.filter((entry) => entry.state === "conflict").length;
+  return (
+    <>
+      <div className={styles.queueSummary}>
+        <span role="status">
+          {conflicts
+            ? `Не сохранено: ${conflicts}`
+            : saving
+              ? `Сохраняем: ${entries.length}`
+              : `Ожидают отправки: ${entries.length}`}
+        </span>
+        <PaperButton size="small" onClick={() => setOpen(true)}>
+          Подробнее
+        </PaperButton>
+      </div>
+      <PaperDrawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Несохранённые занятия"
+        footer={<PaperButton onClick={() => setOpen(false)}>Закрыть</PaperButton>}
+      >
+        <div className={styles.queue}>
+          <p>Эти записи появятся в календаре после подтверждения сервера.</p>
+          {actionError ? (
+            <p className={styles.error} role="alert">
+              {actionError}
+            </p>
+          ) : null}
+          {entries.map((entry) => (
+            <article className={styles.queueEntry} key={entry.command.commandId}>
+              <div className={styles.queueEntryHeading}>
+                <strong>
+                  {entry.command.clientIds
+                    .map((id) => optionName(options?.clients, id, "Клиент недоступен"))
+                    .join(" + ")}
+                </strong>
+                <span>
+                  {entry.state === "conflict"
+                    ? "Не сохранено"
+                    : entry.attempted
+                      ? "Ожидает подтверждения"
+                      : "Ожидает отправки"}
+                </span>
+              </div>
+              <div className={styles.queueMetadata}>
+                <span>
+                  {fullDate.format(new Date(entry.command.startsAt))} ·{" "}
+                  {timeLabel.format(new Date(entry.command.startsAt))} МСК
+                </span>
+                <span>
+                  {optionName(options?.services, entry.command.serviceId, "Услуга недоступна")} ·{" "}
+                  {optionName(options?.staff, entry.command.staffId, "Преподаватель недоступен")}
+                  {entry.command.roomId
+                    ? ` · ${optionName(options?.rooms, entry.command.roomId, "Помещение недоступно")}`
+                    : ""}
+                </span>
+              </div>
+              {entry.error ? (
+                <p className={styles.queueError} role="alert">
+                  {entry.error}
+                </p>
+              ) : null}
+              <div className={styles.queueActions}>
+                <PaperButton
+                  size="small"
+                  onClick={() => void retry(entry.command.commandId)}
+                  loading={saving}
+                >
+                  Повторить
+                </PaperButton>
+                <PaperButton
+                  size="small"
+                  disabled={saving || entry.attempted}
+                  onClick={() => void discard(entry.command.commandId)}
+                >
+                  Удалить
+                </PaperButton>
+              </div>
+            </article>
+          ))}
+        </div>
+      </PaperDrawer>
+    </>
+  );
+}
+
+function AppointmentDialog({
+  open,
+  initialStartsAt,
+  initialFilters,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  initialStartsAt: string | null;
+  initialFilters: CreationFilters;
+  onClose: () => void;
+  onSaved: (notice?: string) => void;
+}) {
+  const formId = useId();
+  const calendar = useCalendarOffline();
+  const { status } = useStaffSession();
+  const id = useRef(uuidv7());
+  const initialized = useRef(false);
+  const draftWrites = useRef<Promise<void>>(Promise.resolve());
+  const draftCleared = useRef(false);
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
+  const [clientIds, setClientIds] = useState<string[]>(["", ""]);
+  const [secondClientVisible, setSecondClientVisible] = useState(false);
+  const [serviceId, setServiceId] = useState("");
+  const [staffId, setStaffId] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [startsAt, setStartsAt] = useState(() => moscowInput(new Date(), true));
+  const [restored, setRestored] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useErrorNotification(open ? error : null, { title: "Занятие не сохранено" });
+  const [busy, setBusy] = useState(false);
+  const [clearingDraft, setClearingDraft] = useState(false);
+  const [uncertainCommand, setUncertainCommand] = useState<ReturnType<typeof createCommand> | null>(
+    null,
+  );
+  const options = calendar.options;
+  const onlineFallback = status === "authenticated" && browserOnline && !calendar.ready;
+  const canCreate = calendar.ready || onlineFallback;
+  const selectedService = options?.services.find((item) => item.id === serviceId);
+  const startInstant = instantFromMoscow(startsAt);
+  const calculatedEnd =
+    startInstant && selectedService
+      ? new Date(new Date(startInstant).getTime() + selectedService.durationMinutes * 60_000)
+      : null;
+  useEffect(() => {
+    const online = () => setBrowserOnline(true);
+    const offline = () => setBrowserOnline(false);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+    };
+  }, []);
+  useEffect(() => {
+    if (!open) {
+      initialized.current = false;
+      setRestored(false);
+      return;
+    }
+    let active = true;
+    if (calendar.unknownCommand) {
+      const command = calendar.unknownCommand;
+      setClientIds([command.clientIds[0] ?? "", command.clientIds[1] ?? ""]);
+      setSecondClientVisible(Boolean(command.clientIds[1]));
+      setServiceId(command.serviceId);
+      setStaffId(command.staffId);
+      setRoomId(command.roomId ?? "");
+      setStartsAt(moscowInput(new Date(command.startsAt)));
+      setUncertainCommand(command);
+      setRestored(true);
+      initialized.current = true;
+      return () => {
+        active = false;
+      };
+    }
+    if (initialized.current) return;
+    const restore = (draft: CalendarDraft | null) => {
+      draftCleared.current = draft === null;
+      setHasDraft(draft !== null);
+      id.current =
+        initialStartsAt || Object.keys(initialFilters).length
+          ? uuidv7()
+          : (draft?.commandId ?? uuidv7());
+      const clients = [draft?.clientIds[0] ?? "", draft?.clientIds[1] ?? ""];
+      if (initialFilters.clientId !== undefined) {
+        clients[0] = initialFilters.clientId;
+        if (clients[1] === initialFilters.clientId) clients[1] = "";
+      }
+      setClientIds(clients);
+      setSecondClientVisible(Boolean(clients[1]));
+      setServiceId(initialFilters.serviceId ?? draft?.serviceId ?? "");
+      setStaffId(initialFilters.staffId ?? draft?.staffId ?? "");
+      setRoomId(initialFilters.roomId ?? draft?.roomId ?? "");
+      setStartsAt(
+        initialStartsAt ??
+          (draft?.startsAt ? moscowInput(new Date(draft.startsAt)) : moscowInput(new Date(), true)),
+      );
+      initialized.current = true;
+      setRestored(true);
+    };
+    if (!calendar.ready) {
+      if (status === "authenticated" && browserOnline) {
+        restore(null);
+      }
+      return;
+    }
+    void calendar
+      .readDraft()
+      .then((draft) => {
+        if (!active) return;
+        restore(draft);
+      })
+      .catch(() => {
+        if (active) {
+          restore(null);
+          setHasDraft(true);
+          setError("Не удалось восстановить черновик на устройстве.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    open,
+    initialStartsAt,
+    initialFilters,
+    calendar.ready,
+    calendar.unknownCommand,
+    calendar.readDraft,
+    status,
+    browserOnline,
+  ]);
+  useEffect(() => {
+    if (open) void calendar.loadOptions(clientIds[0] || undefined);
+  }, [open, clientIds[0], calendar.loadOptions]);
+  const draft: CalendarDraft = {
+    commandId: id.current,
+    clientIds: clientIds.filter(Boolean),
+    serviceId,
+    staffId,
+    roomId: roomId || null,
+    startsAt: instantFromMoscow(startsAt) ?? "",
+  };
+  useEffect(() => {
+    const draft: CalendarDraft = {
+      commandId: id.current,
+      clientIds: clientIds.filter(Boolean),
+      serviceId,
+      staffId,
+      roomId: roomId || null,
+      startsAt: instantFromMoscow(startsAt) ?? "",
+    };
+    if (
+      open &&
+      restored &&
+      calendar.ready &&
+      !uncertainCommand &&
+      !draftCleared.current &&
+      (draft.clientIds.length || serviceId || staffId || roomId || draft.startsAt)
+    ) {
+      draftWrites.current = draftWrites.current
+        .then(() => calendar.saveDraft(draft))
+        .catch(() => setError("Черновик не удалось сохранить на устройстве."));
+    }
+  }, [
+    open,
+    restored,
+    calendar.ready,
+    uncertainCommand,
+    clientIds,
+    serviceId,
+    staffId,
+    roomId,
+    startsAt,
+    calendar.saveDraft,
+  ]);
+  const uniqueClients = clientIds[0] && clientIds[1] ? clientIds[0] !== clientIds[1] : true;
+  const canSubmit = Boolean(
+    restored &&
+      canCreate &&
+      !busy &&
+      !clearingDraft &&
+      (uncertainCommand ||
+        (options &&
+          clientIds[0] &&
+          uniqueClients &&
+          selectedService &&
+          staffId &&
+          draft.startsAt &&
+          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt))),
+  );
+  const changeField = (setter: (value: string) => void, value: string) => {
+    draftCleared.current = false;
+    setHasDraft(true);
+    id.current = uuidv7();
+    setter(value);
+    setError(null);
+  };
+  const setClient = (index: number, value: string) => {
+    draftCleared.current = false;
+    setHasDraft(true);
+    id.current = uuidv7();
+    setClientIds((current) => current.map((item, position) => (position === index ? value : item)));
+    setError(null);
+  };
+  async function clearDraft() {
+    if (
+      !hasDraft ||
+      !restored ||
+      busy ||
+      clearingDraft ||
+      uncertainCommand ||
+      calendar.unknownCommand
+    )
+      return;
+    setClearingDraft(true);
+    setError(null);
+    draftCleared.current = true;
+    try {
+      await draftWrites.current;
+      await calendar.removeDraft();
+      id.current = uuidv7();
+      setHasDraft(false);
+      setClientIds([initialFilters.clientId ?? "", ""]);
+      setSecondClientVisible(false);
+      setServiceId(initialFilters.serviceId ?? "");
+      setStaffId(initialFilters.staffId ?? "");
+      setRoomId(initialFilters.roomId ?? "");
+      setStartsAt(moscowInput(new Date(), true));
+    } catch {
+      draftCleared.current = false;
+      setError("Не удалось удалить черновик занятия. Попробуйте ещё раз.");
+    } finally {
+      setClearingDraft(false);
+    }
+  }
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    const retryingUnknown = uncertainCommand !== null;
+    const command =
+      uncertainCommand ??
+      createCommand({
+        commandId: id.current,
+        clientIds: clientIds.filter(Boolean),
+        serviceId,
+        staffId,
+        roomId: roomId || null,
+        startsAt: draft.startsAt,
+      });
+    setBusy(true);
+    setError(null);
+    try {
+      setUncertainCommand(command);
+      const result = await calendar.create(command);
+      draftCleared.current = true;
+      setHasDraft(false);
+      setUncertainCommand(null);
+      id.current = uuidv7();
+      setClientIds(["", ""]);
+      setServiceId("");
+      setStaffId("");
+      setRoomId("");
+      setStartsAt(moscowInput(new Date(), true));
+      setSecondClientVisible(false);
+      let cleanupWarning: string | undefined;
+      try {
+        await draftWrites.current;
+        await calendar.removeDraft();
+      } catch {
+        cleanupWarning = result.queued
+          ? "Занятие поставлено в очередь, но сохранённый черновик не удалось очистить. Проверьте поля перед следующей записью."
+          : "Занятие создано, но сохранённый черновик не удалось очистить. Проверьте поля перед следующей записью.";
+      }
+      onSaved(
+        cleanupWarning ??
+          (result.queued
+            ? "Нет подключения. Занятие сохранено только на устройстве и ожидает отправки."
+            : undefined),
+      );
+    } catch (cause) {
+      if (
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        cause.status !== 429
+      ) {
+        setUncertainCommand(null);
+        id.current = uuidv7();
+        setError(`${cause.message} Исправьте данные или выберите другое время.`);
+      } else if (cause instanceof CalendarSubmissionUnknownError || retryingUnknown) {
+        setUncertainCommand(command);
+        setError(
+          cause instanceof Error
+            ? `${cause.message} Ответ мог остаться неизвестным. Повторите ту же команду без изменений.`
+            : "Ответ сервера неизвестен. Повторите исходную команду без изменений.",
+        );
+      } else {
+        setUncertainCommand(null);
+        id.current = uuidv7();
+        setError(cause instanceof Error ? cause.message : "Команду не удалось сохранить.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  function createCommand(command: CalendarDraft & { commandId: string }) {
+    return command;
+  }
+  const close = () => {
+    if (busy || clearingDraft) return;
+    if (uncertainCommand && calendar.unknownCommand?.commandId !== uncertainCommand.commandId) {
+      setError(
+        "Сервер ещё не подтвердил результат, а команда пока не сохранена провайдером. Повторите исходную команду.",
+      );
+      return;
+    }
+    onClose();
+  };
+  return (
+    <PaperDrawer
+      open={open}
+      onClose={close}
+      title="Новое разовое занятие"
+      footer={
+        <div className={styles.formActions}>
+          <PaperButton
+            className={styles.clearDraft}
+            variant="danger"
+            onClick={() => void clearDraft()}
+            disabled={
+              !hasDraft ||
+              !restored ||
+              busy ||
+              clearingDraft ||
+              Boolean(uncertainCommand) ||
+              Boolean(calendar.unknownCommand)
+            }
+          >
+            Удалить черновик
+          </PaperButton>
+          <PaperButton onClick={close} disabled={busy || clearingDraft}>
+            Закрыть
+          </PaperButton>
+          <PaperButton
+            form={formId}
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={!canSubmit}
+          >
+            {uncertainCommand ? "Повторить отправку" : "Создать занятие"}
+          </PaperButton>
+        </div>
+      }
+    >
+      <form id={formId} className={styles.form} onSubmit={submit}>
+        <fieldset
+          className={styles.formFields}
+          disabled={busy || clearingDraft || Boolean(uncertainCommand)}
+        >
+          <div>
+            <div className={styles.clientField}>
+              <label htmlFor={`${formId}-first-client`}>
+                <span>
+                  Клиент
+                  <span className={layout.required} aria-hidden="true">
+                    *
+                  </span>
+                </span>
+              </label>
+              <PaperSelect
+                id={`${formId}-first-client`}
+                aria-label="Первый клиент"
+                aria-required="true"
+                value={clientIds[0] ?? null}
+                options={[
+                  { value: "", label: "Выберите клиента" },
+                  ...(options?.clients ?? []).map((item) => ({ value: item.id, label: item.name })),
+                ]}
+                onValueChange={(value) => {
+                  setClient(0, value);
+                  setError(null);
+                }}
+              />
+              <div className={styles.clientAction}>
+                {!secondClientVisible ? (
+                  <PaperButton
+                    aria-label="Добавить второго клиента"
+                    title="Добавить второго клиента"
+                    aria-expanded={false}
+                    aria-controls={`${formId}-second-client-field`}
+                    onClick={() => setSecondClientVisible(true)}
+                  >
+                    <Icon name="plus" size={18} />
+                  </PaperButton>
+                ) : null}
+              </div>
+            </div>
+            <div
+              id={`${formId}-second-client-field`}
+              className={styles.secondClient}
+              data-open={secondClientVisible}
+              inert={!secondClientVisible}
+              aria-hidden={!secondClientVisible}
+            >
+              <div className={styles.secondClientContent}>
+                <div className={styles.clientField}>
+                  <label htmlFor={`${formId}-second-client`}>Второй клиент</label>
+                  <PaperSelect
+                    id={`${formId}-second-client`}
+                    aria-label="Второй клиент"
+                    value={clientIds[1] ?? null}
+                    options={[
+                      { value: "", label: "Выберите клиента" },
+                      ...(options?.clients ?? [])
+                        .filter((item) => item.id !== clientIds[0])
+                        .map((item) => ({ value: item.id, label: item.name })),
+                    ]}
+                    onValueChange={(value) => setClient(1, value)}
+                  />
+                  <div className={styles.clientAction}>
+                    <PaperButton
+                      aria-label="Убрать второго клиента"
+                      title="Убрать второго клиента"
+                      onClick={() => {
+                        if (clientIds[1]) setClient(1, "");
+                        setSecondClientVisible(false);
+                        document.getElementById(`${formId}-first-client`)?.focus();
+                      }}
+                    >
+                      <Icon name="close" size={18} />
+                    </PaperButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          {!uniqueClients ? (
+            <p className={styles.error} role="alert">
+              Выберите двух разных клиентов.
+            </p>
+          ) : null}
+          <label htmlFor={`${formId}-service`}>
+            <span>
+              Услуга
+              <span className={layout.required} aria-hidden="true">
+                *
+              </span>
+            </span>
+            <PaperSelect
+              id={`${formId}-service`}
+              aria-label="Услуга занятия"
+              aria-required="true"
+              value={serviceId}
+              options={[
+                { value: "", label: "Выберите услугу" },
+                ...(options?.services ?? []).map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              onValueChange={(value) => changeField(setServiceId, value)}
+            />
+          </label>
+          <label htmlFor={`${formId}-staff`}>
+            <span>
+              Преподаватель
+              <span className={layout.required} aria-hidden="true">
+                *
+              </span>
+            </span>
+            <PaperSelect
+              id={`${formId}-staff`}
+              aria-label="Преподаватель занятия"
+              aria-required="true"
+              value={staffId}
+              options={[
+                { value: "", label: "Выберите преподавателя" },
+                ...(options?.staff ?? []).map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              onValueChange={(value) => changeField(setStaffId, value)}
+            />
+          </label>
+          {clientIds[0] && options?.recentStaff.length ? (
+            <div className={styles.recent}>
+              <span>Недавно работали с клиентом</span>
+              {options.recentStaff.slice(0, 5).map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-pressed={staffId === item.id}
+                  onClick={() => changeField(setStaffId, item.id)}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <label htmlFor={`${formId}-room`}>
+            Помещение
+            <PaperSelect
+              id={`${formId}-room`}
+              aria-label="Помещение занятия"
+              value={roomId}
+              options={[
+                { value: "", label: "Без помещения" },
+                ...(options?.rooms ?? []).map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              onValueChange={(value) => changeField(setRoomId, value)}
+            />
+          </label>
+          <label htmlFor={`${formId}-date`}>
+            <span>
+              Дата занятия
+              <span className={layout.required} aria-hidden="true">
+                *
+              </span>
+            </span>
+            <DateInput
+              id={`${formId}-date`}
+              aria-label="Дата начала занятия (обязательно)"
+              value={startsAt.split("T")[0] || null}
+              onChange={(value) =>
+                changeField(setStartsAt, `${value ?? ""}T${startsAt.split("T")[1] ?? ""}`)
+              }
+            />
+          </label>
+          <div className={styles.appointmentTimes}>
+            <label htmlFor={`${formId}-start`}>
+              <span>
+                Начало · МСК
+                <span className={layout.required} aria-hidden="true">
+                  *
+                </span>
+              </span>
+              <TimeInput
+                id={`${formId}-start`}
+                aria-label="Время начала занятия (обязательно)"
+                value={startsAt.split("T")[1] || null}
+                onChange={(value) =>
+                  changeField(setStartsAt, `${startsAt.split("T")[0] ?? ""}T${value ?? ""}`)
+                }
+              />
+            </label>
+            <label htmlFor={`${formId}-end`}>
+              Окончание · МСК
+              <PaperInput
+                id={`${formId}-end`}
+                aria-label="Время окончания занятия"
+                disabled
+                value={calculatedEnd ? timeLabel.format(calculatedEnd) : ""}
+                placeholder="ЧЧ:ММ"
+              />
+            </label>
+          </div>
+        </fieldset>
+        {startsAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt) ? (
+          <p className={styles.error} role="alert">
+            Выберите начало на целый час по московскому времени.
+          </p>
+        ) : null}
+        {calendar.options === null ? <p role="status">Загружаем варианты…</p> : null}
+        {error || calendar.error ? (
+          <p className={styles.error} role="alert">
+            {error ?? calendar.error}
+          </p>
+        ) : null}
+        {onlineFallback ? (
+          <p className={styles.notice}>
+            Локальное хранилище недоступно. Черновик не сохранится; занятие можно отправить только
+            при подключении к серверу.
+          </p>
+        ) : null}
+        {uncertainCommand ? (
+          <p className={styles.notice} role="alert">
+            Результат отправки пока не подтверждён. Не обновляйте страницу; повторите исходную
+            команду без изменений.
+          </p>
+        ) : null}
+        {calendar.offline ? (
+          <p className={styles.notice}>
+            При отключённой сети команда сохранится в очереди на этом устройстве и будет отправлена
+            позже.
+          </p>
+        ) : null}
+      </form>
+    </PaperDrawer>
+  );
+}

@@ -126,10 +126,27 @@ function OfflineClientAccess() {
       ["any", "today", "currentMonth"].includes(grant.timeScope),
   );
   useEffect(() => {
-    if (status !== "authenticated" || !staffId || storage?.staffId !== staffId) return;
+    // Revoking the client vault while authenticate is still running invalidates
+    // its generation before it can clear the previous logout marker.
+    if (
+      status !== "authenticated" ||
+      !staffId ||
+      storage?.staffId !== staffId ||
+      storage.status !== "unlocked"
+    )
+      return;
     if (!canRead) void revoke?.();
     else void configureWrite?.(canWrite === true);
-  }, [status, staffId, storage?.staffId, canRead, canWrite, revoke, configureWrite]);
+  }, [
+    status,
+    staffId,
+    storage?.staffId,
+    storage?.status,
+    canRead,
+    canWrite,
+    revoke,
+    configureWrite,
+  ]);
   return null;
 }
 

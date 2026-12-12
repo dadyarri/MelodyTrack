@@ -122,6 +122,210 @@ export interface BalanceTransferTargetResponse extends Parsable {
      */
     unitPrice?: number | null | undefined;
 }
+export interface CalendarAppointmentResponse extends Parsable {
+    /**
+     * The endsAt property
+     */
+    endsAt?: Date | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The isConsultation property
+     */
+    isConsultation?: boolean | null | undefined;
+    /**
+     * The participants property
+     */
+    participants?: CalendarParticipantResponse[] | null | undefined;
+    /**
+     * The roomId property
+     */
+    roomId?: Guid | null | undefined;
+    /**
+     * The roomName property
+     */
+    roomName?: string | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The serviceName property
+     */
+    serviceName?: string | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The staffName property
+     */
+    staffName?: string | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+export interface CalendarListResponse extends Parsable {
+    /**
+     * The appointments property
+     */
+    appointments?: CalendarAppointmentResponse[] | null | undefined;
+    /**
+     * The clientVacations property
+     */
+    clientVacations?: CalendarVacationResponse[] | null | undefined;
+    /**
+     * The firstHour property
+     */
+    firstHour?: number | null | undefined;
+    /**
+     * The lastHour property
+     */
+    lastHour?: number | null | undefined;
+    /**
+     * The staffAvailability property
+     */
+    staffAvailability?: CalendarStaffAvailabilityEntry | null | undefined;
+}
+export interface CalendarOption extends Parsable {
+    /**
+     * The durationMinutes property
+     */
+    durationMinutes?: number | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The name property
+     */
+    name?: string | null | undefined;
+}
+export interface CalendarOptionsEntry extends Parsable {
+    /**
+     * The clients property
+     */
+    clients?: CalendarOption[] | null | undefined;
+    /**
+     * The filterClients property
+     */
+    filterClients?: CalendarOption[] | null | undefined;
+    /**
+     * The filterRooms property
+     */
+    filterRooms?: CalendarOption[] | null | undefined;
+    /**
+     * The filterServices property
+     */
+    filterServices?: CalendarOption[] | null | undefined;
+    /**
+     * The filterStaff property
+     */
+    filterStaff?: CalendarOption[] | null | undefined;
+    /**
+     * The recentStaff property
+     */
+    recentStaff?: CalendarOption[] | null | undefined;
+    /**
+     * The rooms property
+     */
+    rooms?: CalendarOption[] | null | undefined;
+    /**
+     * The services property
+     */
+    services?: CalendarOption[] | null | undefined;
+    /**
+     * The staff property
+     */
+    staff?: CalendarOption[] | null | undefined;
+}
+export interface CalendarParticipantResponse extends Parsable {
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The clientName property
+     */
+    clientName?: string | null | undefined;
+    /**
+     * The status property
+     */
+    status?: string | null | undefined;
+}
+export interface CalendarParticipantResult extends Parsable {
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The expectedStatus property
+     */
+    expectedStatus?: string | null | undefined;
+    /**
+     * The status property
+     */
+    status?: string | null | undefined;
+}
+export interface CalendarStaffAvailabilityEntry extends Parsable {
+    /**
+     * The hasSchedule property
+     */
+    hasSchedule?: boolean | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The vacations property
+     */
+    vacations?: CalendarVacationEntry[] | null | undefined;
+    /**
+     * The workingHours property
+     */
+    workingHours?: CalendarWorkingIntervalEntry[] | null | undefined;
+}
+export interface CalendarVacationEntry extends Parsable {
+    /**
+     * The endsAt property
+     */
+    endsAt?: Date | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+export interface CalendarVacationResponse extends Parsable {
+    /**
+     * The endsAt property
+     */
+    endsAt?: Date | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+export interface CalendarWorkingIntervalEntry extends Parsable {
+    /**
+     * The endsAt property
+     */
+    endsAt?: Date | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
 export interface ChangeVacationRequest extends Parsable {
     /**
      * The commandId property
@@ -452,6 +656,14 @@ export interface ClientDirectoryEntry extends Parsable {
      */
     isArchived?: boolean | null | undefined;
     /**
+     * The lastAttendedAppointmentId property
+     */
+    lastAttendedAppointmentId?: Guid | null | undefined;
+    /**
+     * The lastAttendedAt property
+     */
+    lastAttendedAt?: Date | null | undefined;
+    /**
      * The lastName property
      */
     lastName?: string | null | undefined;
@@ -459,6 +671,14 @@ export interface ClientDirectoryEntry extends Parsable {
      * The middleName property
      */
     middleName?: string | null | undefined;
+    /**
+     * The nextAppointmentAt property
+     */
+    nextAppointmentAt?: Date | null | undefined;
+    /**
+     * The nextAppointmentId property
+     */
+    nextAppointmentId?: Guid | null | undefined;
     /**
      * The sourceId property
      */
@@ -861,6 +1081,122 @@ export function createBalanceTransferSourceResponseFromDiscriminatorValue(parseN
 export function createBalanceTransferTargetResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoBalanceTransferTargetResponse;
 }
+export interface CreateCalendarAppointmentRequest extends Parsable {
+    /**
+     * The clientIds property
+     */
+    clientIds?: Guid[] | null | undefined;
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The roomId property
+     */
+    roomId?: Guid | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarAppointmentResponse}
+ */
+// @ts-ignore
+export function createCalendarAppointmentResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarAppointmentResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarListResponse}
+ */
+// @ts-ignore
+export function createCalendarListResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarListResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarOption}
+ */
+// @ts-ignore
+export function createCalendarOptionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarOption;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarOptionsEntry}
+ */
+// @ts-ignore
+export function createCalendarOptionsEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarOptionsEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarParticipantResponse}
+ */
+// @ts-ignore
+export function createCalendarParticipantResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarParticipantResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarParticipantResult}
+ */
+// @ts-ignore
+export function createCalendarParticipantResultFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarParticipantResult;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarStaffAvailabilityEntry}
+ */
+// @ts-ignore
+export function createCalendarStaffAvailabilityEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarStaffAvailabilityEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarVacationEntry}
+ */
+// @ts-ignore
+export function createCalendarVacationEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarVacationEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarVacationResponse}
+ */
+// @ts-ignore
+export function createCalendarVacationResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarVacationResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarWorkingIntervalEntry}
+ */
+// @ts-ignore
+export function createCalendarWorkingIntervalEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarWorkingIntervalEntry;
+}
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
@@ -1201,6 +1537,15 @@ export function createCreateBalanceTransferRequestFromDiscriminatorValue(parseNo
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreateCalendarAppointmentRequest}
+ */
+// @ts-ignore
+export function createCreateCalendarAppointmentRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreateCalendarAppointmentRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CreateClientSourceRequest}
  */
 // @ts-ignore
@@ -1215,6 +1560,24 @@ export function createCreateClientSourceRequestFromDiscriminatorValue(parseNode:
 // @ts-ignore
 export function createCreateContactKindRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCreateContactKindRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreatedCalendarAppointmentResponse}
+ */
+// @ts-ignore
+export function createCreatedCalendarAppointmentResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreatedCalendarAppointmentResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CreatedCalendarParticipantResponse}
+ */
+// @ts-ignore
+export function createCreatedCalendarParticipantResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCreatedCalendarParticipantResponse;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1296,6 +1659,50 @@ export function createCurrentReleaseResponseFromDiscriminatorValue(parseNode: Pa
 // @ts-ignore
 export function createCurrentStaffResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCurrentStaffResponse;
+}
+export interface CreatedCalendarAppointmentResponse extends Parsable {
+    /**
+     * The durationMinutes property
+     */
+    durationMinutes?: number | null | undefined;
+    /**
+     * The endsAt property
+     */
+    endsAt?: Date | null | undefined;
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+    /**
+     * The participants property
+     */
+    participants?: CreatedCalendarParticipantResponse[] | null | undefined;
+    /**
+     * The roomId property
+     */
+    roomId?: Guid | null | undefined;
+    /**
+     * The serviceId property
+     */
+    serviceId?: Guid | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+export interface CreatedCalendarParticipantResponse extends Parsable {
+    /**
+     * The clientId property
+     */
+    clientId?: Guid | null | undefined;
+    /**
+     * The status property
+     */
+    status?: string | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1703,6 +2110,24 @@ export interface CreateRoomRequest extends Parsable {
      * The name property
      */
     name?: string | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {SaveCalendarResultsRequest}
+ */
+// @ts-ignore
+export function createSaveCalendarResultsRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoSaveCalendarResultsRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {SavedCalendarResults}
+ */
+// @ts-ignore
+export function createSavedCalendarResultsFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoSavedCalendarResults;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2458,6 +2883,152 @@ export function deserializeIntoBalanceTransferTargetResponse(balanceTransferTarg
 }
 /**
  * The deserialization information for the current model
+ * @param CalendarAppointmentResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarAppointmentResponse(calendarAppointmentResponse: Partial<CalendarAppointmentResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "endsAt": n => { calendarAppointmentResponse.endsAt = n.getDateValue(); },
+        "id": n => { calendarAppointmentResponse.id = n.getGuidValue(); },
+        "isConsultation": n => { calendarAppointmentResponse.isConsultation = n.getBooleanValue(); },
+        "participants": n => { calendarAppointmentResponse.participants = n.getCollectionOfObjectValues<CalendarParticipantResponse>(createCalendarParticipantResponseFromDiscriminatorValue); },
+        "roomId": n => { calendarAppointmentResponse.roomId = n.getGuidValue(); },
+        "roomName": n => { calendarAppointmentResponse.roomName = n.getStringValue(); },
+        "serviceId": n => { calendarAppointmentResponse.serviceId = n.getGuidValue(); },
+        "serviceName": n => { calendarAppointmentResponse.serviceName = n.getStringValue(); },
+        "staffId": n => { calendarAppointmentResponse.staffId = n.getGuidValue(); },
+        "staffName": n => { calendarAppointmentResponse.staffName = n.getStringValue(); },
+        "startsAt": n => { calendarAppointmentResponse.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarListResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarListResponse(calendarListResponse: Partial<CalendarListResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "appointments": n => { calendarListResponse.appointments = n.getCollectionOfObjectValues<CalendarAppointmentResponse>(createCalendarAppointmentResponseFromDiscriminatorValue); },
+        "clientVacations": n => { calendarListResponse.clientVacations = n.getCollectionOfObjectValues<CalendarVacationResponse>(createCalendarVacationResponseFromDiscriminatorValue); },
+        "firstHour": n => { calendarListResponse.firstHour = n.getNumberValue(); },
+        "lastHour": n => { calendarListResponse.lastHour = n.getNumberValue(); },
+        "staffAvailability": n => { calendarListResponse.staffAvailability = n.getObjectValue<CalendarStaffAvailabilityEntry>(createCalendarStaffAvailabilityEntryFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarOption The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarOption(calendarOption: Partial<CalendarOption> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "durationMinutes": n => { calendarOption.durationMinutes = n.getNumberValue(); },
+        "id": n => { calendarOption.id = n.getGuidValue(); },
+        "name": n => { calendarOption.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarOptionsEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarOptionsEntry(calendarOptionsEntry: Partial<CalendarOptionsEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "clients": n => { calendarOptionsEntry.clients = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "filterClients": n => { calendarOptionsEntry.filterClients = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "filterRooms": n => { calendarOptionsEntry.filterRooms = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "filterServices": n => { calendarOptionsEntry.filterServices = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "filterStaff": n => { calendarOptionsEntry.filterStaff = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "recentStaff": n => { calendarOptionsEntry.recentStaff = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "rooms": n => { calendarOptionsEntry.rooms = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "services": n => { calendarOptionsEntry.services = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+        "staff": n => { calendarOptionsEntry.staff = n.getCollectionOfObjectValues<CalendarOption>(createCalendarOptionFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarParticipantResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarParticipantResponse(calendarParticipantResponse: Partial<CalendarParticipantResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "clientId": n => { calendarParticipantResponse.clientId = n.getGuidValue(); },
+        "clientName": n => { calendarParticipantResponse.clientName = n.getStringValue(); },
+        "status": n => { calendarParticipantResponse.status = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarParticipantResult The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarParticipantResult(calendarParticipantResult: Partial<CalendarParticipantResult> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "clientId": n => { calendarParticipantResult.clientId = n.getGuidValue(); },
+        "expectedStatus": n => { calendarParticipantResult.expectedStatus = n.getStringValue(); },
+        "status": n => { calendarParticipantResult.status = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarStaffAvailabilityEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarStaffAvailabilityEntry(calendarStaffAvailabilityEntry: Partial<CalendarStaffAvailabilityEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "hasSchedule": n => { calendarStaffAvailabilityEntry.hasSchedule = n.getBooleanValue(); },
+        "staffId": n => { calendarStaffAvailabilityEntry.staffId = n.getGuidValue(); },
+        "vacations": n => { calendarStaffAvailabilityEntry.vacations = n.getCollectionOfObjectValues<CalendarVacationEntry>(createCalendarVacationEntryFromDiscriminatorValue); },
+        "workingHours": n => { calendarStaffAvailabilityEntry.workingHours = n.getCollectionOfObjectValues<CalendarWorkingIntervalEntry>(createCalendarWorkingIntervalEntryFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarVacationEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarVacationEntry(calendarVacationEntry: Partial<CalendarVacationEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "endsAt": n => { calendarVacationEntry.endsAt = n.getDateValue(); },
+        "id": n => { calendarVacationEntry.id = n.getGuidValue(); },
+        "startsAt": n => { calendarVacationEntry.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarVacationResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarVacationResponse(calendarVacationResponse: Partial<CalendarVacationResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "endsAt": n => { calendarVacationResponse.endsAt = n.getDateValue(); },
+        "id": n => { calendarVacationResponse.id = n.getGuidValue(); },
+        "startsAt": n => { calendarVacationResponse.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarWorkingIntervalEntry The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarWorkingIntervalEntry(calendarWorkingIntervalEntry: Partial<CalendarWorkingIntervalEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "endsAt": n => { calendarWorkingIntervalEntry.endsAt = n.getDateValue(); },
+        "startsAt": n => { calendarWorkingIntervalEntry.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ChangeVacationRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2660,8 +3231,12 @@ export function deserializeIntoClientDirectoryEntry(clientDirectoryEntry: Partia
         "firstName": n => { clientDirectoryEntry.firstName = n.getStringValue(); },
         "id": n => { clientDirectoryEntry.id = n.getGuidValue(); },
         "isArchived": n => { clientDirectoryEntry.isArchived = n.getBooleanValue(); },
+        "lastAttendedAppointmentId": n => { clientDirectoryEntry.lastAttendedAppointmentId = n.getGuidValue(); },
+        "lastAttendedAt": n => { clientDirectoryEntry.lastAttendedAt = n.getDateValue(); },
         "lastName": n => { clientDirectoryEntry.lastName = n.getStringValue(); },
         "middleName": n => { clientDirectoryEntry.middleName = n.getStringValue(); },
+        "nextAppointmentAt": n => { clientDirectoryEntry.nextAppointmentAt = n.getDateValue(); },
+        "nextAppointmentId": n => { clientDirectoryEntry.nextAppointmentId = n.getGuidValue(); },
         "sourceId": n => { clientDirectoryEntry.sourceId = n.getGuidValue(); },
         "sourceName": n => { clientDirectoryEntry.sourceName = n.getStringValue(); },
     }
@@ -2945,6 +3520,22 @@ export function deserializeIntoCreateBalanceTransferRequest(createBalanceTransfe
 }
 /**
  * The deserialization information for the current model
+ * @param CreateCalendarAppointmentRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreateCalendarAppointmentRequest(createCalendarAppointmentRequest: Partial<CreateCalendarAppointmentRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "clientIds": n => { createCalendarAppointmentRequest.clientIds = n.getCollectionOfPrimitiveValues<Guid>("string"); },
+        "commandId": n => { createCalendarAppointmentRequest.commandId = n.getGuidValue(); },
+        "roomId": n => { createCalendarAppointmentRequest.roomId = n.getGuidValue(); },
+        "serviceId": n => { createCalendarAppointmentRequest.serviceId = n.getGuidValue(); },
+        "staffId": n => { createCalendarAppointmentRequest.staffId = n.getGuidValue(); },
+        "startsAt": n => { createCalendarAppointmentRequest.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CreateClientSourceRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2970,6 +3561,36 @@ export function deserializeIntoCreateContactKindRequest(createContactKindRequest
         "icon": n => { createContactKindRequest.icon = n.getStringValue(); },
         "id": n => { createContactKindRequest.id = n.getGuidValue(); },
         "name": n => { createContactKindRequest.name = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreatedCalendarAppointmentResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreatedCalendarAppointmentResponse(createdCalendarAppointmentResponse: Partial<CreatedCalendarAppointmentResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "durationMinutes": n => { createdCalendarAppointmentResponse.durationMinutes = n.getNumberValue(); },
+        "endsAt": n => { createdCalendarAppointmentResponse.endsAt = n.getDateValue(); },
+        "id": n => { createdCalendarAppointmentResponse.id = n.getGuidValue(); },
+        "participants": n => { createdCalendarAppointmentResponse.participants = n.getCollectionOfObjectValues<CreatedCalendarParticipantResponse>(createCreatedCalendarParticipantResponseFromDiscriminatorValue); },
+        "roomId": n => { createdCalendarAppointmentResponse.roomId = n.getGuidValue(); },
+        "serviceId": n => { createdCalendarAppointmentResponse.serviceId = n.getGuidValue(); },
+        "staffId": n => { createdCalendarAppointmentResponse.staffId = n.getGuidValue(); },
+        "startsAt": n => { createdCalendarAppointmentResponse.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CreatedCalendarParticipantResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCreatedCalendarParticipantResponse(createdCalendarParticipantResponse: Partial<CreatedCalendarParticipantResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "clientId": n => { createdCalendarParticipantResponse.clientId = n.getGuidValue(); },
+        "status": n => { createdCalendarParticipantResponse.status = n.getStringValue(); },
     }
 }
 /**
@@ -3610,6 +4231,30 @@ export function deserializeIntoRoomEntry(roomEntry: Partial<RoomEntry> | undefin
 }
 /**
  * The deserialization information for the current model
+ * @param SaveCalendarResultsRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoSaveCalendarResultsRequest(saveCalendarResultsRequest: Partial<SaveCalendarResultsRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { saveCalendarResultsRequest.commandId = n.getGuidValue(); },
+        "comment": n => { saveCalendarResultsRequest.comment = n.getStringValue(); },
+        "participants": n => { saveCalendarResultsRequest.participants = n.getCollectionOfObjectValues<CalendarParticipantResult>(createCalendarParticipantResultFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param SavedCalendarResults The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoSavedCalendarResults(savedCalendarResults: Partial<SavedCalendarResults> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "id": n => { savedCalendarResults.id = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ScheduleServicePriceRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -3663,8 +4308,14 @@ export function deserializeIntoServiceCatalogueEntry(serviceCatalogueEntry: Part
 export function deserializeIntoServiceFinancialBalance(serviceFinancialBalance: Partial<ServiceFinancialBalance> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "amount": n => { serviceFinancialBalance.amount = n.getNumberValue(); },
+        "coveredAppointments": n => { serviceFinancialBalance.coveredAppointments = n.getNumberValue(); },
+        "currentPriceAppointments": n => { serviceFinancialBalance.currentPriceAppointments = n.getNumberValue(); },
+        "previousPriceAppointments": n => { serviceFinancialBalance.previousPriceAppointments = n.getNumberValue(); },
+        "remainder": n => { serviceFinancialBalance.remainder = n.getNumberValue(); },
         "serviceId": n => { serviceFinancialBalance.serviceId = n.getGuidValue(); },
         "serviceName": n => { serviceFinancialBalance.serviceName = n.getStringValue(); },
+        "topUpAmount": n => { serviceFinancialBalance.topUpAmount = n.getNumberValue(); },
+        "usesPreviousPrice": n => { serviceFinancialBalance.usesPreviousPrice = n.getBooleanValue(); },
     }
 }
 /**
@@ -4939,6 +5590,26 @@ export interface RoomEntry extends Parsable {
      */
     name?: string | null | undefined;
 }
+export interface SaveCalendarResultsRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The comment property
+     */
+    comment?: string | null | undefined;
+    /**
+     * The participants property
+     */
+    participants?: CalendarParticipantResult[] | null | undefined;
+}
+export interface SavedCalendarResults extends Parsable {
+    /**
+     * The id property
+     */
+    id?: Guid | null | undefined;
+}
 export interface ScheduleServicePriceRequest extends Parsable {
     /**
      * The amount property
@@ -5033,6 +5704,152 @@ export function serializeBalanceTransferTargetResponse(writer: SerializationWrit
     writer.writeGuidValue("serviceId", balanceTransferTargetResponse.serviceId);
     writer.writeStringValue("serviceName", balanceTransferTargetResponse.serviceName);
     writer.writeNumberValue("unitPrice", balanceTransferTargetResponse.unitPrice);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarAppointmentResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarAppointmentResponse(writer: SerializationWriter, calendarAppointmentResponse: Partial<CalendarAppointmentResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarAppointmentResponse || isSerializingDerivedType) { return; }
+    writer.writeDateValue("endsAt", calendarAppointmentResponse.endsAt);
+    writer.writeGuidValue("id", calendarAppointmentResponse.id);
+    writer.writeBooleanValue("isConsultation", calendarAppointmentResponse.isConsultation);
+    writer.writeCollectionOfObjectValues<CalendarParticipantResponse>("participants", calendarAppointmentResponse.participants, serializeCalendarParticipantResponse);
+    writer.writeGuidValue("roomId", calendarAppointmentResponse.roomId);
+    writer.writeStringValue("roomName", calendarAppointmentResponse.roomName);
+    writer.writeGuidValue("serviceId", calendarAppointmentResponse.serviceId);
+    writer.writeStringValue("serviceName", calendarAppointmentResponse.serviceName);
+    writer.writeGuidValue("staffId", calendarAppointmentResponse.staffId);
+    writer.writeStringValue("staffName", calendarAppointmentResponse.staffName);
+    writer.writeDateValue("startsAt", calendarAppointmentResponse.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarListResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarListResponse(writer: SerializationWriter, calendarListResponse: Partial<CalendarListResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarListResponse || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<CalendarAppointmentResponse>("appointments", calendarListResponse.appointments, serializeCalendarAppointmentResponse);
+    writer.writeCollectionOfObjectValues<CalendarVacationResponse>("clientVacations", calendarListResponse.clientVacations, serializeCalendarVacationResponse);
+    writer.writeNumberValue("firstHour", calendarListResponse.firstHour);
+    writer.writeNumberValue("lastHour", calendarListResponse.lastHour);
+    writer.writeObjectValue<CalendarStaffAvailabilityEntry>("staffAvailability", calendarListResponse.staffAvailability, serializeCalendarStaffAvailabilityEntry);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarOption The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarOption(writer: SerializationWriter, calendarOption: Partial<CalendarOption> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarOption || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("durationMinutes", calendarOption.durationMinutes);
+    writer.writeGuidValue("id", calendarOption.id);
+    writer.writeStringValue("name", calendarOption.name);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarOptionsEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarOptionsEntry(writer: SerializationWriter, calendarOptionsEntry: Partial<CalendarOptionsEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarOptionsEntry || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<CalendarOption>("clients", calendarOptionsEntry.clients, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("filterClients", calendarOptionsEntry.filterClients, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("filterRooms", calendarOptionsEntry.filterRooms, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("filterServices", calendarOptionsEntry.filterServices, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("filterStaff", calendarOptionsEntry.filterStaff, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("recentStaff", calendarOptionsEntry.recentStaff, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("rooms", calendarOptionsEntry.rooms, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("services", calendarOptionsEntry.services, serializeCalendarOption);
+    writer.writeCollectionOfObjectValues<CalendarOption>("staff", calendarOptionsEntry.staff, serializeCalendarOption);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarParticipantResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarParticipantResponse(writer: SerializationWriter, calendarParticipantResponse: Partial<CalendarParticipantResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarParticipantResponse || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("clientId", calendarParticipantResponse.clientId);
+    writer.writeStringValue("clientName", calendarParticipantResponse.clientName);
+    writer.writeStringValue("status", calendarParticipantResponse.status);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarParticipantResult The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarParticipantResult(writer: SerializationWriter, calendarParticipantResult: Partial<CalendarParticipantResult> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarParticipantResult || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("clientId", calendarParticipantResult.clientId);
+    writer.writeStringValue("expectedStatus", calendarParticipantResult.expectedStatus);
+    writer.writeStringValue("status", calendarParticipantResult.status);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarStaffAvailabilityEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarStaffAvailabilityEntry(writer: SerializationWriter, calendarStaffAvailabilityEntry: Partial<CalendarStaffAvailabilityEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarStaffAvailabilityEntry || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("hasSchedule", calendarStaffAvailabilityEntry.hasSchedule);
+    writer.writeGuidValue("staffId", calendarStaffAvailabilityEntry.staffId);
+    writer.writeCollectionOfObjectValues<CalendarVacationEntry>("vacations", calendarStaffAvailabilityEntry.vacations, serializeCalendarVacationEntry);
+    writer.writeCollectionOfObjectValues<CalendarWorkingIntervalEntry>("workingHours", calendarStaffAvailabilityEntry.workingHours, serializeCalendarWorkingIntervalEntry);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarVacationEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarVacationEntry(writer: SerializationWriter, calendarVacationEntry: Partial<CalendarVacationEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarVacationEntry || isSerializingDerivedType) { return; }
+    writer.writeDateValue("endsAt", calendarVacationEntry.endsAt);
+    writer.writeGuidValue("id", calendarVacationEntry.id);
+    writer.writeDateValue("startsAt", calendarVacationEntry.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarVacationResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarVacationResponse(writer: SerializationWriter, calendarVacationResponse: Partial<CalendarVacationResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarVacationResponse || isSerializingDerivedType) { return; }
+    writer.writeDateValue("endsAt", calendarVacationResponse.endsAt);
+    writer.writeGuidValue("id", calendarVacationResponse.id);
+    writer.writeDateValue("startsAt", calendarVacationResponse.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarWorkingIntervalEntry The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarWorkingIntervalEntry(writer: SerializationWriter, calendarWorkingIntervalEntry: Partial<CalendarWorkingIntervalEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarWorkingIntervalEntry || isSerializingDerivedType) { return; }
+    writer.writeDateValue("endsAt", calendarWorkingIntervalEntry.endsAt);
+    writer.writeDateValue("startsAt", calendarWorkingIntervalEntry.startsAt);
 }
 /**
  * Serializes information the current object
@@ -5239,8 +6056,12 @@ export function serializeClientDirectoryEntry(writer: SerializationWriter, clien
     writer.writeStringValue("firstName", clientDirectoryEntry.firstName);
     writer.writeGuidValue("id", clientDirectoryEntry.id);
     writer.writeBooleanValue("isArchived", clientDirectoryEntry.isArchived);
+    writer.writeGuidValue("lastAttendedAppointmentId", clientDirectoryEntry.lastAttendedAppointmentId);
+    writer.writeDateValue("lastAttendedAt", clientDirectoryEntry.lastAttendedAt);
     writer.writeStringValue("lastName", clientDirectoryEntry.lastName);
     writer.writeStringValue("middleName", clientDirectoryEntry.middleName);
+    writer.writeDateValue("nextAppointmentAt", clientDirectoryEntry.nextAppointmentAt);
+    writer.writeGuidValue("nextAppointmentId", clientDirectoryEntry.nextAppointmentId);
     writer.writeGuidValue("sourceId", clientDirectoryEntry.sourceId);
     writer.writeStringValue("sourceName", clientDirectoryEntry.sourceName);
 }
@@ -5523,6 +6344,22 @@ export function serializeCreateBalanceTransferRequest(writer: SerializationWrite
 }
 /**
  * Serializes information the current object
+ * @param CreateCalendarAppointmentRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreateCalendarAppointmentRequest(writer: SerializationWriter, createCalendarAppointmentRequest: Partial<CreateCalendarAppointmentRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createCalendarAppointmentRequest || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfPrimitiveValues<Guid>("clientIds", createCalendarAppointmentRequest.clientIds);
+    writer.writeGuidValue("commandId", createCalendarAppointmentRequest.commandId);
+    writer.writeGuidValue("roomId", createCalendarAppointmentRequest.roomId);
+    writer.writeGuidValue("serviceId", createCalendarAppointmentRequest.serviceId);
+    writer.writeGuidValue("staffId", createCalendarAppointmentRequest.staffId);
+    writer.writeDateValue("startsAt", createCalendarAppointmentRequest.startsAt);
+}
+/**
+ * Serializes information the current object
  * @param CreateClientSourceRequest The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -5549,6 +6386,36 @@ export function serializeCreateContactKindRequest(writer: SerializationWriter, c
     writer.writeStringValue("icon", createContactKindRequest.icon);
     writer.writeGuidValue("id", createContactKindRequest.id);
     writer.writeStringValue("name", createContactKindRequest.name);
+}
+/**
+ * Serializes information the current object
+ * @param CreatedCalendarAppointmentResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreatedCalendarAppointmentResponse(writer: SerializationWriter, createdCalendarAppointmentResponse: Partial<CreatedCalendarAppointmentResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createdCalendarAppointmentResponse || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("durationMinutes", createdCalendarAppointmentResponse.durationMinutes);
+    writer.writeDateValue("endsAt", createdCalendarAppointmentResponse.endsAt);
+    writer.writeGuidValue("id", createdCalendarAppointmentResponse.id);
+    writer.writeCollectionOfObjectValues<CreatedCalendarParticipantResponse>("participants", createdCalendarAppointmentResponse.participants, serializeCreatedCalendarParticipantResponse);
+    writer.writeGuidValue("roomId", createdCalendarAppointmentResponse.roomId);
+    writer.writeGuidValue("serviceId", createdCalendarAppointmentResponse.serviceId);
+    writer.writeGuidValue("staffId", createdCalendarAppointmentResponse.staffId);
+    writer.writeDateValue("startsAt", createdCalendarAppointmentResponse.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param CreatedCalendarParticipantResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCreatedCalendarParticipantResponse(writer: SerializationWriter, createdCalendarParticipantResponse: Partial<CreatedCalendarParticipantResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!createdCalendarParticipantResponse || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("clientId", createdCalendarParticipantResponse.clientId);
+    writer.writeStringValue("status", createdCalendarParticipantResponse.status);
 }
 /**
  * Serializes information the current object
@@ -6190,6 +7057,30 @@ export function serializeRoomEntry(writer: SerializationWriter, roomEntry: Parti
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param SaveCalendarResultsRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeSaveCalendarResultsRequest(writer: SerializationWriter, saveCalendarResultsRequest: Partial<SaveCalendarResultsRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!saveCalendarResultsRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", saveCalendarResultsRequest.commandId);
+    writer.writeStringValue("comment", saveCalendarResultsRequest.comment);
+    writer.writeCollectionOfObjectValues<CalendarParticipantResult>("participants", saveCalendarResultsRequest.participants, serializeCalendarParticipantResult);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param SavedCalendarResults The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeSavedCalendarResults(writer: SerializationWriter, savedCalendarResults: Partial<SavedCalendarResults> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!savedCalendarResults || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("id", savedCalendarResults.id);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param ScheduleServicePriceRequest The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -6243,8 +7134,14 @@ export function serializeServiceCatalogueEntry(writer: SerializationWriter, serv
 export function serializeServiceFinancialBalance(writer: SerializationWriter, serviceFinancialBalance: Partial<ServiceFinancialBalance> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!serviceFinancialBalance || isSerializingDerivedType) { return; }
     writer.writeNumberValue("amount", serviceFinancialBalance.amount);
+    writer.writeNumberValue("coveredAppointments", serviceFinancialBalance.coveredAppointments);
+    writer.writeNumberValue("currentPriceAppointments", serviceFinancialBalance.currentPriceAppointments);
+    writer.writeNumberValue("previousPriceAppointments", serviceFinancialBalance.previousPriceAppointments);
+    writer.writeNumberValue("remainder", serviceFinancialBalance.remainder);
     writer.writeGuidValue("serviceId", serviceFinancialBalance.serviceId);
     writer.writeStringValue("serviceName", serviceFinancialBalance.serviceName);
+    writer.writeNumberValue("topUpAmount", serviceFinancialBalance.topUpAmount);
+    writer.writeBooleanValue("usesPreviousPrice", serviceFinancialBalance.usesPreviousPrice);
 }
 /**
  * Serializes information the current object
@@ -6996,6 +7893,22 @@ export interface ServiceFinancialBalance extends Parsable {
      */
     amount?: number | null | undefined;
     /**
+     * The coveredAppointments property
+     */
+    coveredAppointments?: number | null | undefined;
+    /**
+     * The currentPriceAppointments property
+     */
+    currentPriceAppointments?: number | null | undefined;
+    /**
+     * The previousPriceAppointments property
+     */
+    previousPriceAppointments?: number | null | undefined;
+    /**
+     * The remainder property
+     */
+    remainder?: number | null | undefined;
+    /**
      * The serviceId property
      */
     serviceId?: Guid | null | undefined;
@@ -7003,6 +7916,14 @@ export interface ServiceFinancialBalance extends Parsable {
      * The serviceName property
      */
     serviceName?: string | null | undefined;
+    /**
+     * The topUpAmount property
+     */
+    topUpAmount?: number | null | undefined;
+    /**
+     * The usesPreviousPrice property
+     */
+    usesPreviousPrice?: boolean | null | undefined;
 }
 export interface ServicePriceEntry extends Parsable {
     /**

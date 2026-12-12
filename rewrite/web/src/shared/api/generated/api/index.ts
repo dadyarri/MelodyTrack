@@ -4,6 +4,8 @@
 // @ts-ignore
 import { AuthRequestBuilderNavigationMetadata, type AuthRequestBuilder } from './auth/index.js';
 // @ts-ignore
+import { CalendarRequestBuilderNavigationMetadata, CalendarRequestBuilderRequestsMetadata, type CalendarRequestBuilder } from './calendar/index.js';
+// @ts-ignore
 import { CataloguesRequestBuilderNavigationMetadata, type CataloguesRequestBuilder } from './catalogues/index.js';
 // @ts-ignore
 import { ChangesRequestBuilderNavigationMetadata, type ChangesRequestBuilder } from './changes/index.js';
@@ -34,6 +36,10 @@ export interface ApiRequestBuilder extends BaseRequestBuilder<ApiRequestBuilder>
      * The auth property
      */
     get auth(): AuthRequestBuilder;
+    /**
+     * The calendar property
+     */
+    get calendar(): CalendarRequestBuilder;
     /**
      * The catalogues property
      */
@@ -85,6 +91,10 @@ export const ApiRequestBuilderUriTemplate = "{+baseurl}/api";
 export const ApiRequestBuilderNavigationMetadata: Record<Exclude<keyof ApiRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
     auth: {
         navigationMetadata: AuthRequestBuilderNavigationMetadata,
+    },
+    calendar: {
+        requestsMetadata: CalendarRequestBuilderRequestsMetadata,
+        navigationMetadata: CalendarRequestBuilderNavigationMetadata,
     },
     catalogues: {
         navigationMetadata: CataloguesRequestBuilderNavigationMetadata,
