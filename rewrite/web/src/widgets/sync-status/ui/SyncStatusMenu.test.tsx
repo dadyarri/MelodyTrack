@@ -103,6 +103,57 @@ const appointment: CreateAppointmentCommand = {
 };
 
 describe("header synchronization menu", () => {
+  it("shows balance transfer and read receipt failures in the shared queue", async () => {
+    const retryTransfer = vi.fn(async () => {});
+    const retryReads = vi.fn(async () => {});
+    render(
+      <MemoryRouter>
+        <SyncStatusMenu
+          balanceTransfers={{
+            error: null,
+            retry: retryTransfer,
+            items: [
+              {
+                command: {
+                  commandId: "transfer-a",
+                  clientId: "client-a",
+                  targetClientId: null,
+                  sourceServiceId: "service-a",
+                  targetServiceId: "service-b",
+                  quantity: 1,
+                  expectedUnitPrice: 500,
+                  customAmount: null,
+                  comment: null,
+                },
+                status: "conflict",
+                error: "Баланс изменился.",
+              },
+            ],
+          }}
+          notifications={{
+            pendingReadIds: new Set(["notification-a"]),
+            queueError: "Не удалось синхронизировать отметки прочтения.",
+            canQueueReads: true,
+            retryQueue: retryReads,
+          }}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Синхронизация: Синхронизация требует внимания" }),
+    );
+    const transfer = await screen.findByRole("article", { name: "Перенос баланса" });
+    const reads = screen.getByRole("article", { name: "Отметки прочтения" });
+    expect(within(transfer).getByRole("alert").textContent).toBe("Баланс изменился.");
+    expect(within(reads).getByRole("alert").textContent).toBe(
+      "Не удалось синхронизировать отметки прочтения.",
+    );
+    fireEvent.click(within(transfer).getByRole("button", { name: "Повторить" }));
+    fireEvent.click(within(reads).getByRole("button", { name: "Повторить" }));
+    expect(retryTransfer).toHaveBeenCalledWith("transfer-a");
+    expect(retryReads).toHaveBeenCalledOnce();
+  });
+
   it("opens a closable side panel with a concise empty state", async () => {
     renderMenu();
     const trigger = screen.getByRole("button", { name: "Синхронизация: Синхронизировано" });

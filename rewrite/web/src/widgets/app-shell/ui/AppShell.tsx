@@ -17,11 +17,13 @@ import styles from "./AppShell.module.css";
 export function AppShell({
   appearance,
   onToggleAppearance,
-  syncStatus,
+  renderSyncStatus,
 }: {
   appearance: Appearance;
   onToggleAppearance: () => void;
-  syncStatus?: ReactNode;
+  renderSyncStatus?:
+    | ((notifications: ReturnType<typeof useStaffNotifications>) => ReactNode)
+    | undefined;
 }) {
   const { staff } = useStaffSession();
   const training = useEmployeeTraining();
@@ -36,7 +38,7 @@ export function AppShell({
       <ShellContent
         appearance={appearance}
         onToggleAppearance={onToggleAppearance}
-        syncStatus={syncStatus}
+        renderSyncStatus={renderSyncStatus}
       />
     </ReleaseNotesProvider>
   );
@@ -45,11 +47,13 @@ export function AppShell({
 function ShellContent({
   appearance,
   onToggleAppearance,
-  syncStatus,
+  renderSyncStatus,
 }: {
   appearance: Appearance;
   onToggleAppearance: () => void;
-  syncStatus?: ReactNode;
+  renderSyncStatus?:
+    | ((notifications: ReturnType<typeof useStaffNotifications>) => ReactNode)
+    | undefined;
 }) {
   const { staff, signOut, error } = useStaffSession();
   const notifications = useStaffNotifications();
@@ -61,6 +65,10 @@ function ShellContent({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  useErrorNotification(notifications.receivedAt !== null ? notifications.error : null, {
+    title: "Не удалось обновить уведомления",
+    retry: notifications.refresh,
+  });
   const [cataloguesOpen, setCataloguesOpen] = useState(
     location.pathname.startsWith("/catalogues/"),
   );
@@ -274,7 +282,7 @@ function ShellContent({
             <Brand />
           </div>
           <div className={styles.headerActions}>
-            {syncStatus}
+            {renderSyncStatus?.(notifications)}
             <PaperTooltip title="Уведомления">
               <button
                 data-paper-icon-button=""
@@ -393,7 +401,10 @@ function ShellContent({
           notifications={notifications.notifications}
           pendingReadIds={notifications.pendingReadIds}
           loading={notifications.loading}
-          error={notifications.error}
+          error={
+            notifications.actionError ??
+            (notifications.receivedAt === null ? notifications.error : null)
+          }
           offline={notifications.offline}
           canQueueReads={notifications.canQueueReads}
           receivedAt={notifications.receivedAt}

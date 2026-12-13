@@ -12,6 +12,7 @@ import {
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import {
+  canAccessBalanceTransfers,
   ClientBalanceTransfersPanel,
   useClientBalanceTransfers,
 } from "@/features/client-balance-transfers";
@@ -242,15 +243,26 @@ function permissionAllowed(
   );
 }
 
-export function ClientsPage() {
+type BalanceTransfers = ReturnType<typeof useClientBalanceTransfers>;
+
+export function ClientsPage({ balanceTransfers }: { balanceTransfers?: BalanceTransfers } = {}) {
   const { staff } = useStaffSession();
-  return staff ? <ClientDirectory key={staff.staffId} /> : null;
+  if (!staff) return null;
+  return balanceTransfers ? (
+    <ClientDirectory key={staff.staffId} balanceTransfers={balanceTransfers} />
+  ) : (
+    <StandaloneClientDirectory key={staff.staffId} />
+  );
 }
 
-function ClientDirectory() {
+function StandaloneClientDirectory() {
+  const balanceTransfers = useClientBalanceTransfers();
+  return <ClientDirectory balanceTransfers={balanceTransfers} />;
+}
+
+function ClientDirectory({ balanceTransfers }: { balanceTransfers: BalanceTransfers }) {
   const { request, staff } = useStaffSession();
   const paymentsOffline = usePaymentOffline();
-  const balanceTransfers = useClientBalanceTransfers();
   const paymentRevisionRef = useRef(paymentsOffline.revision);
   paymentRevisionRef.current = paymentsOffline.revision;
   const {
@@ -393,9 +405,7 @@ function ClientDirectory() {
   const canReadSchedule =
     staff?.permissions.some((grant) => grant.permission === "scheduleRead" && grant.allowed) ===
     true;
-  const canTransferBalance =
-    canReadPayments &&
-    permissionAllowed(staff, "balanceTransfer", "available", ["any", "today", "currentMonth"]);
+  const canTransferBalance = canAccessBalanceTransfers(staff);
   const paymentRecordGrant = staff?.permissions.find(
     (entry) => entry.permission === "paymentRecord",
   );

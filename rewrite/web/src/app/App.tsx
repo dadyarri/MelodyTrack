@@ -198,7 +198,7 @@ function ApplicationRoutes(props: ApplicationRouteProps) {
                 </div>
               }
             >
-              <AuthenticatedApplication staffId={staff.staffId} {...props} />
+              <AuthenticatedApplication key={staff.staffId} staffId={staff.staffId} {...props} />
             </Suspense>
           ) : (
             <Routes>

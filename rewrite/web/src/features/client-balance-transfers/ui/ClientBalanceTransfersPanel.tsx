@@ -12,6 +12,7 @@ import { subscribeDataChanges, toApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
+import { useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
   PaperCombobox,
@@ -89,9 +90,13 @@ export function ClientBalanceTransfersPanel({
   const clientTransfers = options?.transfers ?? [];
   const clientQueue = queue.items.filter(
     (item) =>
-      item.command.clientId === clientId ||
-      (item.command.targetClientId ?? item.command.clientId) === clientId,
+      (item.status === "pending" || item.status === "confirmed") &&
+      (item.command.clientId === clientId ||
+        (item.command.targetClientId ?? item.command.clientId) === clientId),
   );
+  useErrorNotification(canTransfer && options ? error : null, {
+    title: "Не удалось обновить баланс и переносы",
+  });
   const sources = options?.sources ?? [];
   const targets = options?.targets ?? [];
   const source = sources.find((entry) => entry.serviceId === sourceServiceId) ?? sources[0];
@@ -389,14 +394,9 @@ export function ClientBalanceTransfersPanel({
         </PaperButton>
       </div>
       {loading ? <LoadingState label="Загружаем баланс и переносы…" inline /> : null}
-      {error ? (
+      {error && !options && !open ? (
         <p className={styles.error} role="alert">
           {error}
-        </p>
-      ) : null}
-      {queue.error ? (
-        <p className={styles.error} role="alert">
-          {queue.error}
         </p>
       ) : null}
       {!online ? (
@@ -406,31 +406,12 @@ export function ClientBalanceTransfersPanel({
         </p>
       ) : null}
       {clientQueue.map((item) => (
-        <div
-          key={item.command.commandId}
-          className={
-            item.status === "pending" || item.status === "confirmed" ? styles.pending : styles.error
-          }
-          role={item.status === "pending" || item.status === "confirmed" ? "status" : "alert"}
-        >
+        <div key={item.command.commandId} className={styles.pending} role="status">
           <span>
             {item.status === "pending"
               ? "Перенос ожидает подтверждения сервера."
-              : item.status === "confirmed"
-                ? "Перенос сохранён. Обновляем баланс с сервера."
-                : (item.error ?? "Перенос отклонён.")}
+              : "Перенос сохранён. Обновляем баланс с сервера."}
           </span>
-          {item.status === "conflict" ? (
-            <span>
-              Чтобы изменить условия, создайте новый перенос по обновлённым данным. Повтор сохранит
-              прежние условия.
-            </span>
-          ) : null}
-          {item.status === "conflict" || item.status === "rejected" ? (
-            <PaperButton onClick={() => void queue.retry(item.command.commandId)}>
-              Повторить
-            </PaperButton>
-          ) : null}
         </div>
       ))}
       <PaperDrawer
@@ -442,14 +423,9 @@ export function ClientBalanceTransfersPanel({
       >
         <form className={styles.form} onSubmit={(event) => void submit(event)}>
           {loading ? <LoadingState label="Загружаем баланс и переносы…" inline /> : null}
-          {error ? (
+          {error && !options ? (
             <p className={styles.error} role="alert">
               {error}
-            </p>
-          ) : null}
-          {queue.error ? (
-            <p className={styles.error} role="alert">
-              {queue.error}
             </p>
           ) : null}
           {!online ? (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClientBalanceTransfer, type NewBalanceTransferCommand } from "@/entities/finance";
 import { useOfflineStorage } from "@/entities/offline-storage";
-import { useStaffSession } from "@/entities/session";
+import { type StaffIdentity, useStaffSession } from "@/entities/session";
 import { isAbortError, toApiError } from "@/shared/api";
 import { emitDataChange } from "@/shared/api/live-data";
 import { isValidTransferAmount } from "./transferRules";
@@ -13,6 +13,19 @@ export type QueueItem = {
   confirmedAt?: number;
 };
 export type Queue = { schemaVersion: 1; ownerStaffId: string; items: QueueItem[] };
+
+export function canAccessBalanceTransfers(staff: StaffIdentity | null | undefined) {
+  const finance = staff?.permissions.find((grant) => grant.permission === "financeRead");
+  const transfer = staff?.permissions.find((grant) => grant.permission === "balanceTransfer");
+  return Boolean(
+    finance?.allowed &&
+      finance.dataScope === "available" &&
+      finance.timeScope === "any" &&
+      transfer?.allowed &&
+      transfer.dataScope === "available" &&
+      ["any", "today", "currentMonth"].includes(transfer.timeScope ?? ""),
+  );
+}
 const queueKey = (owner: string) => `balance-transfer:queue:${owner}`;
 const queueError = "Локальная очередь переносов недоступна. Обратитесь к суперпользователю.";
 const validId = (value: unknown): value is string =>
@@ -114,7 +127,7 @@ export function readBalanceTransferQueue(value: unknown, ownerStaffId: string): 
 export function useClientBalanceTransfers() {
   const { request, staff, status } = useStaffSession();
   const storage = useOfflineStorage();
-  const owner = staff?.staffId ?? null;
+  const owner = canAccessBalanceTransfers(staff) ? (staff?.staffId ?? null) : null;
   const ready = storage?.status === "unlocked" && storage.staffId === owner;
   const [items, setItems] = useState<QueueItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -197,7 +210,9 @@ export function useClientBalanceTransfers() {
         "kind" in event.data &&
         event.data.kind === "queue-updated"
       )
-        void refreshQueue();
+        void refreshQueue().catch(() => {
+          if (ownerRef.current === owner) setError(queueError);
+        });
     };
     return () => channel.close();
   }, [owner, refreshQueue]);
@@ -375,9 +390,9 @@ export function useClientBalanceTransfers() {
   );
 
   return {
-    loaded,
-    error,
-    items,
+    loaded: Boolean(owner) && loaded,
+    error: owner ? error : null,
+    items: owner ? items : [],
     pendingClientIds,
     enqueue,
     retry,

@@ -36,6 +36,8 @@ export function useStaffNotifications() {
   const [loading, setLoading] = useState(true);
   const [markingId, setMarkingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const [receivedAt, setReceivedAt] = useState<number | null>(null);
   const [offlineSnapshot, setOfflineSnapshot] = useState(false);
   const generation = useRef(0);
@@ -69,7 +71,7 @@ export function useStaffNotifications() {
               setPendingReadIds(new Set(queue.notificationIds));
           } catch {
             if (account === accountGeneration.current && current === generation.current)
-              setError(message);
+              setQueueError("Не удалось прочитать очередь отметок прочтения.");
           }
         } else {
           setPendingReadIds(new Set());
@@ -99,7 +101,7 @@ export function useStaffNotifications() {
         setNotifications(result.value);
         setReceivedAt(result.receivedAt);
         setOfflineSnapshot(result.source === "cache");
-        if (!result.cacheError) setError(null);
+        setError(result.cacheError ? "Не удалось сохранить снимок уведомлений." : null);
       } catch (cause) {
         if (
           account === accountGeneration.current &&
@@ -165,15 +167,20 @@ export function useStaffNotifications() {
         if (account !== accountGeneration.current || controller.signal.aborted) return;
         if (result.error !== undefined) {
           const apiError = toApiError(result.error);
-          setError(apiError.status === 401 ? "Сеанс завершён. Войдите снова." : message);
+          setQueueError(
+            apiError.status === 401
+              ? "Сеанс завершён. Войдите снова."
+              : "Не удалось синхронизировать отметки прочтения.",
+          );
         } else if (result.unavailableIds.length > 0) {
-          setError(
+          setQueueError(
             "Часть уведомлений уже недоступна. Остальные отметки прочтения синхронизированы.",
           );
-        }
+        } else setQueueError(null);
       }
     } catch {
-      if (account === accountGeneration.current && !controller.signal.aborted) setError(message);
+      if (account === accountGeneration.current && !controller.signal.aborted)
+        setQueueError("Не удалось синхронизировать отметки прочтения.");
     } finally {
       if (mutationController.current === controller) {
         mutationController.current = null;
@@ -208,6 +215,8 @@ export function useStaffNotifications() {
     setPendingReadIds(new Set());
     setMarkingId(null);
     setError(null);
+    setActionError(null);
+    setQueueError(null);
     setReceivedAt(null);
     setOfflineSnapshot(false);
     setLoading(Boolean(owner));
@@ -250,7 +259,7 @@ export function useStaffNotifications() {
       const task = readTask.current.then(async () => {
         if (account !== accountGeneration.current) return;
         setMarkingId(ids.length > 1 ? "all" : (ids[0] ?? null));
-        setError(null);
+        setActionError(null);
         let markRequestController: AbortController | null = null;
         try {
           if (canQueueReads && storageGet && storagePut) {
@@ -288,10 +297,13 @@ export function useStaffNotifications() {
             if (account === accountGeneration.current) void refresh(true);
           } else {
             if (account === accountGeneration.current)
-              setError("Локальное защищённое хранилище недоступно. Повторите попытку после входа.");
+              setActionError("Локальное защищённое хранилище недоступно. Повторите попытку после входа.");
           }
         } catch (cause) {
-          if (account === accountGeneration.current && !isAbortError(cause)) setError(message);
+          if (account === accountGeneration.current && !isAbortError(cause)) {
+            if (canQueueReads) setQueueError("Не удалось поставить отметки прочтения в очередь.");
+            else setActionError(message);
+          }
         } finally {
           if (account === accountGeneration.current) setMarkingId(null);
           if (markController.current === markRequestController) markController.current = null;
@@ -321,6 +333,9 @@ export function useStaffNotifications() {
     loading,
     markingId,
     error,
+    actionError,
+    queueError,
+    retryQueue: pump,
     receivedAt,
     offline: status === "offline" || offlineSnapshot,
     canQueueReads,

@@ -4,6 +4,7 @@ import { useStaffSession } from "@/entities/session";
 import { getWorkingSchedulesOverview } from "@/entities/working-schedules";
 import { CalendarOfflineProvider } from "@/features/calendar-offline";
 import { CatalogueOfflineProvider } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
+import { useClientBalanceTransfers } from "@/features/client-balance-transfers/model/useClientBalanceTransfers";
 import { EmployeeTrainingProvider } from "@/features/employee-training";
 import { PaymentOfflineProvider } from "@/features/payment-offline/model/PaymentOfflineProvider";
 import { emitDataChange, openDataChanges, startDataChanges } from "@/shared/api/live-data";
@@ -47,6 +48,7 @@ export default function AuthenticatedApplication(props: {
   onToggleAppearance: () => void;
 }) {
   const { staff, status, request, synchronizeIdentity } = useStaffSession();
+  const balanceTransfers = useClientBalanceTransfers();
   const location = useLocation();
   const navigate = useNavigate();
   const [initialSetupPromptedFor, setInitialSetupPromptedFor] = useState<string | null>(null);
@@ -153,7 +155,12 @@ export default function AuthenticatedApplication(props: {
                 <Route
                   element={
                     <AppShell
-                      syncStatus={<SyncStatusMenu />}
+                      renderSyncStatus={(notifications) => (
+                        <SyncStatusMenu
+                          balanceTransfers={balanceTransfers}
+                          notifications={notifications}
+                        />
+                      )}
                       appearance={props.appearance}
                       onToggleAppearance={props.onToggleAppearance}
                     />
@@ -161,7 +168,10 @@ export default function AuthenticatedApplication(props: {
                 >
                   <Route path="/workspace" element={<WorkspacePage />} />
                   <Route path="/calendar" element={<CalendarPage />} />
-                  <Route path="/clients" element={<ClientsPage />} />
+                  <Route
+                    path="/clients"
+                    element={<ClientsPage balanceTransfers={balanceTransfers} />}
+                  />
                   <Route path="/payments" element={<PaymentsPage />} />
                   <Route path="/vacations" element={<VacationsPage />} />
                   <Route

@@ -3,7 +3,12 @@ import { Link, useLocation } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { useCalendarOffline } from "@/features/calendar-offline";
 import { useCatalogueOffline } from "@/features/catalogue-offline/model/catalogueOfflineContext";
+import type {
+  QueueItem,
+  useClientBalanceTransfers,
+} from "@/features/client-balance-transfers/model/useClientBalanceTransfers";
 import { usePaymentOffline } from "@/features/payment-offline";
+import type { useStaffNotifications } from "@/features/staff-notifications";
 import { Icon } from "@/shared/ui/Icon";
 import { PendingChangeNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
@@ -17,6 +22,8 @@ const appointmentDate = new Intl.DateTimeFormat("ru-RU", {
   timeStyle: "short",
 });
 
+type ActiveTransfer = QueueItem & { status: Exclude<QueueItem["status"], "confirmed"> };
+
 function subscribeConnection(update: () => void) {
   window.addEventListener("online", update);
   window.addEventListener("offline", update);
@@ -26,7 +33,16 @@ function subscribeConnection(update: () => void) {
   };
 }
 
-export function SyncStatusMenu() {
+export function SyncStatusMenu({
+  balanceTransfers,
+  notifications,
+}: {
+  balanceTransfers?: Pick<ReturnType<typeof useClientBalanceTransfers>, "items" | "error" | "retry">;
+  notifications?: Pick<
+    ReturnType<typeof useStaffNotifications>,
+    "pendingReadIds" | "queueError" | "retryQueue" | "canQueueReads"
+  >;
+} = {}) {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const { status, staff } = useStaffSession();
@@ -44,7 +60,16 @@ export function SyncStatusMenu() {
   const retrySearch = new URLSearchParams(location.pathname === "/calendar" ? location.search : "");
   retrySearch.set("retryCreation", "1");
   const calendarCount = calendarCommands.length + Number(Boolean(calendarUnknown));
-  const count = catalogues.commands.length + payments.commands.length + calendarCount;
+  const transfers =
+    balanceTransfers?.items.filter((item): item is ActiveTransfer => item.status !== "confirmed") ??
+    [];
+  const notificationCount = notifications?.pendingReadIds.size ?? 0;
+  const count =
+    catalogues.commands.length +
+    payments.commands.length +
+    calendarCount +
+    transfers.length +
+    notificationCount;
   const syncing = catalogues.syncing || payments.syncing || (canReadCalendar && calendar.saving);
   const calendarReady = !canReadCalendar || calendar.ready || Boolean(calendar.cacheWarning);
   const ready = catalogues.ready && payments.ready && calendarReady;
@@ -52,12 +77,15 @@ export function SyncStatusMenu() {
     [
       catalogues.error,
       payments.error,
+      balanceTransfers?.error,
       canReadCalendar ? calendar.queueError : null,
       canReadCalendar && !calendar.ready ? calendar.cacheWarning : null,
     ].filter((error): error is string => Boolean(error)),
   );
   const attention =
     errors.size > 0 ||
+    Boolean(notifications?.queueError) ||
+    transfers.some((item) => item.status !== "pending") ||
     [...catalogues.commands, ...payments.commands].some(
       (command) => command.status !== "pending" || command.error,
     ) ||
@@ -130,7 +158,7 @@ export function SyncStatusMenu() {
             {error}
           </p>
         ))}
-        {!count && !errors.size ? (
+        {!count && !errors.size && !notifications?.queueError ? (
           <p className={styles.state} role="status">
             {ready ? "Нет ожидающих изменений" : "Загрузка очереди…"}
           </p>
@@ -141,6 +169,41 @@ export function SyncStatusMenu() {
           </p>
         ) : null}
         <div className={styles.changes}>
+          {transfers.map((item) => (
+            <PendingChangeNotification
+              key={item.command.commandId}
+              commandId={item.command.commandId}
+              title="Перенос баланса"
+              description={
+                item.status === "conflict"
+                  ? "Чтобы изменить условия, создайте новый перенос по обновлённым данным. Повтор сохранит прежние условия."
+                  : undefined
+              }
+              status={item.status}
+              error={item.error}
+              online={online}
+              retry={item.status === "pending" ? undefined : balanceTransfers?.retry}
+            />
+          ))}
+          {notifications && (notificationCount > 0 || notifications.queueError) ? (
+            <article aria-label="Отметки прочтения">
+              <strong>Отметки прочтения</strong>
+              {notificationCount > 0 ? <p>Ожидают синхронизации · {notificationCount}</p> : null}
+              {notifications.queueError ? (
+                <p className={recordStyles.inlineError} role="alert">
+                  {notifications.queueError}
+                </p>
+              ) : null}
+              {notifications.canQueueReads && (notificationCount > 0 || notifications.queueError) ? (
+                <PaperButton
+                  disabled={!online}
+                  onClick={() => void notifications.retryQueue()}
+                >
+                  Повторить
+                </PaperButton>
+              ) : null}
+            </article>
+          ) : null}
           <CatalogueQueueNotifications
             commands={catalogues.commands}
             online={online}
