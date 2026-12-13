@@ -1,10 +1,11 @@
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog } from "@/shared/ui/paper";
 import { createProgress, type TrainingProgress } from "../model/progress";
 import { loadTrainingProgress, saveTrainingProgress } from "../model/storage";
+import { TrainingContext, type TrainingContextValue } from "../model/trainingContext";
 import styles from "./employee-training.module.css";
 
 interface TourStep {
@@ -608,36 +609,6 @@ const catalogueSteps: TourStep[] = [
   ...usersSteps,
 ];
 const allCatalogueSteps = [...catalogueSteps, ...roomSteps];
-
-interface TrainingContextValue {
-  progress: TrainingProgress | null;
-  ready: boolean;
-  active: boolean;
-  storageAvailable: boolean;
-  openGuide: () => void;
-  openClientGuide: () => void;
-  openPaymentGuide: () => void;
-  openVacationGuide: () => void;
-  openWorkingScheduleGuide: () => void;
-  openCalendarGuide: () => void;
-  openCatalogueGuide: (
-    page:
-      | "client-sources"
-      | "contact-kinds"
-      | "expense-categories"
-      | "rooms"
-      | "services"
-      | "users",
-  ) => void;
-}
-
-const TrainingContext = createContext<TrainingContextValue | null>(null);
-
-export function useEmployeeTraining(): TrainingContextValue {
-  const value = useContext(TrainingContext);
-  if (!value) throw new Error("EmployeeTrainingProvider is required.");
-  return value;
-}
 
 /** Only mount for an authenticated staff identity; never for a client identity. */
 export function EmployeeTrainingProvider({

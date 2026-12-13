@@ -1,7 +1,8 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/shared/api";
-import { PaymentOfflineProvider, usePaymentOffline } from "./PaymentOfflineProvider";
+import { PaymentOfflineProvider } from "./PaymentOfflineProvider";
+import { usePaymentOffline } from "./paymentOfflineContext";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), remove: vi.fn() }));
 vi.mock("@/entities/offline-storage", () => ({

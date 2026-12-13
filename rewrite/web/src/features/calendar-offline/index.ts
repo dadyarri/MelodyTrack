@@ -1,6 +1,3 @@
-export type { CalendarPendingCommand } from "./model/CalendarOfflineProvider";
-export {
-  CalendarOfflineProvider,
-  CalendarSubmissionUnknownError,
-  useCalendarOffline,
-} from "./model/CalendarOfflineProvider";
+export { CalendarOfflineProvider } from "./model/CalendarOfflineProvider";
+export type { CalendarPendingCommand } from "./model/calendarOfflineContext";
+export { CalendarSubmissionUnknownError, useCalendarOffline } from "./model/calendarOfflineContext";

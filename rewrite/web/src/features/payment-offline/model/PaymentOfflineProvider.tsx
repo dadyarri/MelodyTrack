@@ -1,13 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ClientPaymentPage,
   createClientPayment,
@@ -26,29 +17,14 @@ import { useStaffSession } from "@/entities/session";
 import { ApiError, isAbortError, isObject, toApiError } from "@/shared/api";
 import { emitDataChange } from "@/shared/api/live-data";
 import { type CacheRead, readWithServerCache } from "@/shared/offline/serverCache";
+import {
+  type ConfirmedPaymentCommand,
+  type OfflineValue,
+  type PaymentDeleteCommand,
+  type PaymentOfflineCommand,
+  PaymentOfflineContext,
+} from "./paymentOfflineContext";
 
-export type PaymentDeleteCommand = {
-  paymentId: string;
-  commandId: string;
-  expectedVersion: number;
-};
-export type PaymentOfflineCommand = {
-  schemaVersion: 1;
-  ownerStaffId: string;
-  commandId: string;
-  operation: "create" | "update" | "delete";
-  paymentId: string;
-  payload: NewPaymentCommand | PaymentUpdateCommand | PaymentDeleteCommand;
-  base: PaymentHistoryItem | null;
-  projection: PaymentHistoryItem | null;
-  createdAt: number;
-  status: "pending" | "conflict" | "rejected";
-  error?: string;
-};
-export type ConfirmedPaymentCommand = Omit<PaymentOfflineCommand, "status" | "error"> & {
-  status: "confirmed";
-  confirmedAt: number;
-};
 type Queue = {
   schemaVersion: 1;
   ownerStaffId: string;
@@ -58,53 +34,6 @@ type Queue = {
   balancePendingClientIds: string[];
   balanceGeneration: number;
 };
-type OfflineValue = {
-  ready: boolean;
-  syncing: boolean;
-  error: string | null;
-  commands: PaymentOfflineCommand[];
-  confirmedCommands: ConfirmedPaymentCommand[];
-  acceptedCommandIds: string[];
-  revision: number;
-  enqueueCreate(command: NewPaymentCommand, projection: PaymentHistoryItem): Promise<void>;
-  enqueueUpdate(
-    command: PaymentUpdateCommand,
-    base: PaymentHistoryItem,
-    projection: PaymentHistoryItem,
-  ): Promise<void>;
-  enqueueDelete(command: PaymentDeleteCommand, base: PaymentHistoryItem): Promise<void>;
-  retry(commandId: string): Promise<void>;
-  discard(commandId: string): Promise<void>;
-  readCache<T>(
-    key: string,
-    load: () => Promise<T>,
-    read: (value: unknown) => T,
-    signal: AbortSignal,
-  ): Promise<CacheRead<T>>;
-  get(key: string): Promise<unknown | undefined>;
-  put(
-    key: string,
-    value: unknown,
-    kind?: "cache" | "pending" | "applied" | "conflict",
-  ): Promise<void>;
-  remove(key: string): Promise<void>;
-  readClientHistory(
-    clientId: string,
-    limit: number,
-    signal: AbortSignal,
-  ): Promise<ClientPaymentPage>;
-  readCreateOptions(
-    paidAt: string | null,
-    signal: AbortSignal,
-    legacyClientId?: string,
-  ): Promise<ReturnType<typeof readClientPaymentOptions>>;
-  projectClientHistory(page: ClientPaymentPage | null, clientId: string): ClientPaymentPage | null;
-  hasPendingClientCommands(clientId: string): boolean;
-  getBalanceGeneration(): number;
-  confirmClientBalanceRefresh(clientIds: string[], observedGeneration: number): Promise<void>;
-};
-
-const Context = createContext<OfflineValue | null>(null);
 const localError = "Не удалось сохранить очередь платежей на этом устройстве.";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const scoped = (owner: string, key: string) => `payment-offline:${owner}:${key}`;
@@ -987,11 +916,5 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
       confirmClientBalanceRefresh,
     ],
   );
-  return <Context.Provider value={value}>{children}</Context.Provider>;
-}
-
-export function usePaymentOffline(): OfflineValue {
-  const value = useContext(Context);
-  if (!value) throw new Error("PaymentOfflineProvider is required.");
-  return value;
+  return <PaymentOfflineContext.Provider value={value}>{children}</PaymentOfflineContext.Provider>;
 }

@@ -1,12 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   createOfflineVault,
   deleteOfflineVault,
@@ -20,26 +12,8 @@ import {
   setOfflineVaultBlocked,
   unlockOfflineVault,
 } from "@/shared/offline";
+import { type Authentication, OfflineStorageContext, type State } from "./offlineStorageContext";
 
-type Status = "idle" | "checking" | "unlocked" | "blocked" | "error";
-type State = { staffId: string | null; status: Status; error: string | null };
-type Authentication = { source: "credential" | "restore" };
-export type OfflineStorageContextValue = State & {
-  authenticate(staffId: string, context: Authentication): void;
-  clear(): void;
-  logout(): Promise<void>;
-  get(id: string): Promise<unknown | undefined>;
-  put(
-    id: string,
-    value: unknown,
-    kind: "pending" | "cache" | "applied" | "conflict",
-    options?: { pinned?: boolean },
-  ): Promise<void>;
-  remove(id: string): Promise<void>;
-  revokeClientAccess(): Promise<void>;
-  configureClientWriteAccess(allowed: boolean): Promise<void>;
-};
-const Context = createContext<OfflineStorageContextValue | null>(null);
 const blockedKey = (staffId: string) => `melodytrack.offline.blocked:${staffId}`;
 const closedMessage = "Локальные данные закрыты после выхода. Войдите в аккаунт заново.";
 
@@ -354,7 +328,7 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
   }, [state.status]);
 
   return (
-    <Context.Provider
+    <OfflineStorageContext.Provider
       value={{
         ...state,
         authenticate,
@@ -368,8 +342,6 @@ export function OfflineStorageProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-    </Context.Provider>
+    </OfflineStorageContext.Provider>
   );
 }
-
-export const useOfflineStorage = () => useContext(Context);

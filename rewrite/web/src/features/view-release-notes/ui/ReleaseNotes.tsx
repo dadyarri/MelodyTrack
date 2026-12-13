@@ -1,5 +1,4 @@
 import {
-  createContext,
   type ReactNode,
   useCallback,
   useContext,
@@ -21,6 +20,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
 import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog, PaperPagination, PaperTooltip } from "@/shared/ui/paper";
+import { type LoadState, ReleaseNotesContext } from "../model/releaseNotesContext";
 import {
   readSeenVersion,
   releaseNotesSeenKey,
@@ -28,15 +28,6 @@ import {
 } from "../model/releaseNotesStorage";
 import { loadUnseenReleases } from "../model/unseenReleases";
 import styles from "./release-notes.module.css";
-
-type LoadState<T> = { status: "loading" } | { status: "error" } | { status: "ready"; data: T };
-type ReleaseNotesContextValue = {
-  current: LoadState<CurrentRelease>;
-  canViewHistory: boolean;
-  canOpen: boolean;
-  openHistory: () => void;
-};
-const ReleaseNotesContext = createContext<ReleaseNotesContextValue | null>(null);
 
 export function ReleaseNotesProvider({
   staffId,

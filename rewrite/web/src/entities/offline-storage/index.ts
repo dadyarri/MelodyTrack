@@ -1,2 +1,3 @@
-export type { OfflineStorageContextValue } from "./model/OfflineStorageProvider";
-export { OfflineStorageProvider, useOfflineStorage } from "./model/OfflineStorageProvider";
+export { OfflineStorageProvider } from "./model/OfflineStorageProvider";
+export type { OfflineStorageContextValue } from "./model/offlineStorageContext";
+export { useOfflineStorage } from "./model/offlineStorageContext";

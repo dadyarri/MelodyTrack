@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StaffIdentity } from "@/shared/api";
 import { rememberOfflineIdentity } from "./offlineIdentity";
-import { StaffSessionProvider, useStaffSession } from "./StaffSessionProvider";
+import { StaffSessionProvider } from "./StaffSessionProvider";
+import { useStaffSession } from "./staffSessionContext";
 
 const gates = vi.hoisted(() => ({ blocked: false, deleted: false, exists: true }));
 vi.mock("@/shared/offline", () => ({

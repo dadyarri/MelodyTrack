@@ -1,12 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   type CalendarAppointment,
   type CalendarDraft,
@@ -36,20 +28,12 @@ import {
   unlockOfflineVault,
 } from "@/shared/offline";
 import { readWithServerCache } from "@/shared/offline/serverCache";
+import {
+  CalendarOfflineContext,
+  type CalendarPendingCommand,
+  CalendarSubmissionUnknownError,
+} from "./calendarOfflineContext";
 
-export type CalendarPendingCommand = {
-  command: CreateAppointmentCommand;
-  state: "pending" | "conflict";
-  error?: string;
-  /** Once sent, this payload must be retried unchanged after an uncertain response. */
-  attempted: boolean;
-};
-export class CalendarSubmissionUnknownError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CalendarSubmissionUnknownError";
-  }
-}
 type AcceptedCommand = { command: CreateAppointmentCommand; acceptedAt: number };
 type Queue = {
   schemaVersion: 1;
@@ -57,34 +41,6 @@ type Queue = {
   commands: CalendarPendingCommand[];
   accepted: AcceptedCommand[];
 };
-type Value = {
-  ready: boolean;
-  calendar: CalendarAppointment[] | null;
-  options: CalendarOptions | null;
-  calendarRange: { firstHour: number; lastHour: number };
-  clientVacations: CalendarVacation[];
-  clientVacationsFor: string | null;
-  staffAvailability: CalendarStaffAvailability | null;
-  unknownCommand: CreateAppointmentCommand | null;
-  pendingResults: Readonly<Record<string, SaveAppointmentResultsCommand>>;
-  loading: boolean;
-  saving: boolean;
-  offline: boolean;
-  error: string | null;
-  cacheWarning: string | null;
-  pending: CalendarPendingCommand[];
-  revision: number;
-  refresh(query: CalendarFilter): Promise<void>;
-  loadOptions(clientId?: string): Promise<void>;
-  create(command: CreateAppointmentCommand): Promise<{ queued: boolean }>;
-  saveResults(appointmentId: string, command: SaveAppointmentResultsCommand): Promise<void>;
-  retry(commandId: string): Promise<void>;
-  discard(commandId: string): Promise<void>;
-  readDraft(): Promise<CalendarDraft | null>;
-  saveDraft(draft: CalendarDraft): Promise<void>;
-  removeDraft(): Promise<void>;
-};
-const Context = createContext<Value | null>(null);
 const databaseName = "melodytrack-rewrite-calendar-v1";
 const calendarCacheVersion = 3;
 const localError = "Локальные данные календаря недоступны. Подключитесь к сети или повторите вход.";
@@ -965,7 +921,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
   }, [identity, ready, active]);
   const visible = stateIdentity === identity && canRead;
   return (
-    <Context.Provider
+    <CalendarOfflineContext.Provider
       value={{
         ready: visible && ready,
         calendar: visible ? calendar : null,
@@ -995,12 +951,6 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-    </Context.Provider>
+    </CalendarOfflineContext.Provider>
   );
-}
-
-export function useCalendarOffline() {
-  const value = useContext(Context);
-  if (!value) throw new Error("CalendarOfflineProvider is required.");
-  return value;
 }

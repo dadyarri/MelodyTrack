@@ -1,6 +1,7 @@
+export { PaymentOfflineProvider } from "./model/PaymentOfflineProvider";
 export type {
   ConfirmedPaymentCommand,
   PaymentDeleteCommand,
   PaymentOfflineCommand,
-} from "./model/PaymentOfflineProvider";
-export { PaymentOfflineProvider, usePaymentOffline } from "./model/PaymentOfflineProvider";
+} from "./model/paymentOfflineContext";
+export { usePaymentOffline } from "./model/paymentOfflineContext";

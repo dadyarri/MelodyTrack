@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactNode, useId, useRef } from "react";
 import { Icon } from "../Icon";
 import { PaperButton } from "./PaperButton";
 import styles from "./PaperDrawer.module.css";
-import { ParentDrawerContext, useDrawerStack } from "./PaperDrawerStack";
+import { ParentDrawerContext, useDrawerStack } from "./paperDrawerStackContext";
 
 export function PaperDrawer({
   open,

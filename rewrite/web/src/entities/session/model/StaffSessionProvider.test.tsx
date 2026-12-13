@@ -2,7 +2,8 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiOptions, type applicationApi } from "@/shared/api";
-import { StaffSessionProvider, useStaffSession } from "./StaffSessionProvider";
+import { StaffSessionProvider } from "./StaffSessionProvider";
+import { useStaffSession } from "./staffSessionContext";
 
 const identity = {
   staffId: "019a2c63-8c00-7000-8000-000000000001",

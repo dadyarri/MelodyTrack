@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { projectCatalogueEntries } from "@/entities/catalogues/model/catalogueOffline";
 import type { ServiceCatalogueEntry } from "@/entities/catalogues/model/catalogues";
 import { useStaffSession } from "@/entities/session";
-import { useCatalogueOffline } from "@/features/catalogue-offline/model/CatalogueOfflineProvider";
+import { useCatalogueOffline } from "@/features/catalogue-offline/model/catalogueOfflineContext";
 import { useEmployeeTraining } from "@/features/employee-training";
 import { isAbortError, subscribeDataChanges } from "@/shared/api";
 import {

@@ -57,7 +57,7 @@ vi.mock("@/entities/offline-storage", () => ({
   }),
 }));
 
-vi.mock("@/features/payment-offline/model/PaymentOfflineProvider", () => ({
+vi.mock("@/features/payment-offline", () => ({
   usePaymentOffline: () => ({
     ready: true,
     syncing: false,

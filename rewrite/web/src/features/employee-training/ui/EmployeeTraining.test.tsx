@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Notifications } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog } from "@/shared/ui/paper";
 import { createProgress } from "../model/progress";
-import { EmployeeTrainingProvider, useEmployeeTraining } from "./EmployeeTraining";
+import { useEmployeeTraining } from "../model/trainingContext";
+import { EmployeeTrainingProvider } from "./EmployeeTraining";
 
 const storage = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }));
 vi.mock("../model/storage", () => ({

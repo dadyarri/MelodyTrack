@@ -1,13 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   archiveClientSource,
   archiveExpenseCategory,
@@ -74,20 +65,8 @@ import { emitDataChange } from "@/shared/api/live-data";
 import { readContactIcon } from "@/shared/lib/contact-icons";
 import { readContactConversion } from "@/shared/lib/contact-links";
 import { uuidv7 } from "@/shared/lib/uuidv7";
+import { CatalogueOfflineContext } from "./catalogueOfflineContext";
 
-type CatalogueOfflineContextValue = {
-  ready: boolean;
-  syncing: boolean;
-  error: string | null;
-  commands: CatalogueCommand[];
-  enqueue(input: CatalogueCommandInput, expectedDraft?: unknown): Promise<void>;
-  retry(commandId: string): Promise<void>;
-  discard(commandId: string): Promise<void>;
-  revision: number;
-  acceptedCommandIds: string[];
-};
-
-const Context = createContext<CatalogueOfflineContextValue | null>(null);
 const emptyQueue = (ownerStaffId: string): CatalogueQueue => ({
   schemaVersion: 1,
   ownerStaffId,
@@ -1059,11 +1038,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       acceptedCommandIds,
     ],
   );
-  return <Context.Provider value={value}>{children}</Context.Provider>;
-}
-
-export function useCatalogueOffline(): CatalogueOfflineContextValue {
-  const value = useContext(Context);
-  if (!value) throw new Error("CatalogueOfflineProvider is required.");
-  return value;
+  return (
+    <CatalogueOfflineContext.Provider value={value}>{children}</CatalogueOfflineContext.Provider>
+  );
 }

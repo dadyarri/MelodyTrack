@@ -35,10 +35,10 @@ const state = vi.hoisted(() => ({
 vi.mock("@/entities/session", () => ({
   useStaffSession: () => ({ status: state.status, staff: state.staff }),
 }));
-vi.mock("@/features/catalogue-offline/model/CatalogueOfflineProvider", () => ({
+vi.mock("@/features/catalogue-offline/model/catalogueOfflineContext", () => ({
   useCatalogueOffline: () => state.catalogues,
 }));
-vi.mock("@/features/payment-offline/model/PaymentOfflineProvider", () => ({
+vi.mock("@/features/payment-offline", () => ({
   usePaymentOffline: () => state.payments,
 }));
 vi.mock("@/features/calendar-offline", () => ({

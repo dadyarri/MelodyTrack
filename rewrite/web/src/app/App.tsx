@@ -1,5 +1,4 @@
 import {
-  createContext,
   lazy,
   type ReactNode,
   Suspense,
@@ -20,6 +19,8 @@ import { Notifications, useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawerStackProvider } from "@/shared/ui/paper";
 import { usePopupScrollBoundary } from "@/shared/ui/scroll-boundary";
 import styles from "./App.module.css";
+import { AppErrorBoundary } from "./AppErrorBoundary";
+import { ApplicationRouteContext, type ApplicationRouteProps } from "./applicationRouteContext";
 import { useSignInCompletion } from "./useSignInCompletion";
 
 const AuthenticatedApplication = lazy(() => import("./AuthenticatedApplication"));
@@ -27,17 +28,19 @@ const StaffRegistrationPage = lazy(() =>
   import("@/pages/registration").then((module) => ({ default: module.StaffRegistrationPage })),
 );
 
-type ApplicationRouteProps = {
-  invitation: string | null;
-  appearance: Appearance;
-  onToggleAppearance: () => void;
-};
-
-const ApplicationRouteContext = createContext<ApplicationRouteProps | null>(null);
 let applicationRouter: ReturnType<typeof createBrowserRouter> | null = null;
 
 function getApplicationRouter() {
-  applicationRouter ??= createBrowserRouter([{ path: "*", element: <ApplicationRuntime /> }]);
+  applicationRouter ??= createBrowserRouter([
+    {
+      path: "*",
+      element: (
+        <AppErrorBoundary>
+          <ApplicationRuntime />
+        </AppErrorBoundary>
+      ),
+    },
+  ]);
   return applicationRouter;
 }
 

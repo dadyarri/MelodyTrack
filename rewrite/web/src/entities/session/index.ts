@@ -1,2 +1,3 @@
 export type { StaffIdentity, StaffPermission } from "@/shared/api";
-export { StaffSessionProvider, useStaffSession } from "./model/StaffSessionProvider";
+export { StaffSessionProvider } from "./model/StaffSessionProvider";
+export { useStaffSession } from "./model/staffSessionContext";

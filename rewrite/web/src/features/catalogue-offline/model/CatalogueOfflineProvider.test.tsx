@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueOfflineKey } from "@/entities/catalogues/model/catalogueOffline";
 import type { ContactKind } from "@/entities/catalogues/model/catalogues";
-import { CatalogueOfflineProvider, useCatalogueOffline } from "./CatalogueOfflineProvider";
+import { CatalogueOfflineProvider } from "./CatalogueOfflineProvider";
+import { useCatalogueOffline } from "./catalogueOfflineContext";
 
 const storage = vi.hoisted(() => ({
   records: new Map<string, unknown>(),

@@ -19,7 +19,7 @@ import {
 import { readPaymentEditOptions, readPaymentHistoryPage } from "@/entities/finance/api/financeApi";
 import { useStaffSession } from "@/entities/session";
 import { useEmployeeTraining } from "@/features/employee-training";
-import { usePaymentOffline } from "@/features/payment-offline/model/PaymentOfflineProvider";
+import { usePaymentOffline } from "@/features/payment-offline";
 import { isAbortError, isObject, subscribeDataChanges, toApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import {
