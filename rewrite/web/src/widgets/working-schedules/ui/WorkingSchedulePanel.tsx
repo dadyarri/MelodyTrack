@@ -19,6 +19,7 @@ import { isAbortError, subscribeDataChanges, toApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
+import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
@@ -68,6 +69,11 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   const [firstSetupPrompted, setFirstSetupPrompted] = useState(false);
   const inFlight = useRef(false);
   const online = status === "authenticated";
+  const refresh = () => setReloadKey((value) => value + 1);
+  useErrorNotification(overview ? error : null, {
+    title: "Не удалось обновить графики",
+    retry: refresh,
+  });
 
   useEffect(() => subscribeDataChanges(() => setReloadKey((value) => value + 1)), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: data-change events invalidate the overview through reloadKey.
@@ -115,7 +121,6 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   const ownPending = overview?.requests.find(
     (item) => item.authorId === overview.ownStaffId && item.state === "pending",
   );
-  const refresh = () => setReloadKey((value) => value + 1);
   const openRequest = (item?: WorkingScheduleRequest) => {
     if (!overview?.canPrepare) return;
     setComment(item?.comment ?? "");
@@ -278,9 +283,10 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   if (loading && !overview) return <LoadingState />;
   if (error && !overview)
     return (
-      <p className={styles.error} role="alert">
-        {error}
-      </p>
+      <div>
+        <p className={styles.error} role="alert">{error}</p>
+        <PaperButton onClick={refresh} disabled={!online}>Повторить</PaperButton>
+      </div>
     );
   if (!overview) return null;
   const ownEmployee = overview.employees.find(
@@ -331,11 +337,6 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       {notice && (
         <p className={styles.notice} role="status">
           {notice}
-        </p>
-      )}
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
         </p>
       )}
 

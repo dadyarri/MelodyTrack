@@ -196,7 +196,7 @@ export function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
-  const [optionsError, setOptionsError] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [reloadSignal, setReloadSignal] = useState(() => new AbortController());
   const [online, setOnline] = useState(navigator.onLine);
   const [editingPayment, setEditingPayment] = useState<PaymentHistoryItem | null>(null);
@@ -335,14 +335,14 @@ export function PaymentsPage() {
         if (!signal.aborted) {
           setOptions(result);
           setOptionsOwner(staff?.staffId ?? null);
-          setOptionsError(false);
+          setOptionsError(null);
         }
       })
       .catch((failure) => {
         if (!signal.aborted && !isAbortError(failure)) {
           setOptions(null);
           setOptionsOwner(null);
-          setOptionsError(true);
+          setOptionsError(toApiError(failure).message);
         }
       });
     return () => controller.abort();
@@ -633,8 +633,8 @@ export function PaymentsPage() {
     retry: reload,
   });
   useErrorNotification(mutationError, { title: "Не удалось удалить платёж" });
-  useErrorNotification(optionsError ? "Не удалось загрузить фильтры платежей." : null, {
-    title: "Не удалось загрузить услуги",
+  useErrorNotification(optionsError, {
+    title: "Не удалось загрузить фильтры платежей",
     retry: reload,
   });
   useOfflineNotifications({

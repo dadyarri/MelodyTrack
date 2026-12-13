@@ -281,7 +281,7 @@ function ClientDirectory() {
   const [options, setOptions] = useState<DirectoryOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [optionsError, setOptionsError] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [reload, setReload] = useState(() => new AbortController());
   const [selected, setSelected] = useState<DirectoryClient | null>(null);
   const [clientCard, setClientCard] = useState<DirectoryClient | null>(null);
@@ -353,7 +353,7 @@ function ClientDirectory() {
     });
   }, []);
   const retryOptions = useCallback(() => {
-    setOptionsError(false);
+    setOptionsError(null);
     retryDirectory();
   }, [retryDirectory]);
   const retryCard = useCallback(() => setCardReloadKey((key) => key + 1), []);
@@ -365,7 +365,7 @@ function ClientDirectory() {
     title: "Не удалось загрузить клиентов",
     retry: retryDirectory,
   });
-  useErrorNotification(optionsError ? "Не удалось загрузить справочники." : null, {
+  useErrorNotification(optionsError, {
     title: "Не удалось загрузить источники",
     retry: retryOptions,
   });
@@ -459,7 +459,7 @@ function ClientDirectory() {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, reload.signal]);
     const requestVersion = ++optionsRequestVersion.current;
-    setOptionsError(false);
+    setOptionsError(null);
     void loadOptions(signal)
       .then((result) => {
         if (!signal.aborted && requestVersion === optionsRequestVersion.current) setOptions(result);
@@ -471,7 +471,7 @@ function ClientDirectory() {
           !isAbortError(failure)
         ) {
           setOptions(null);
-          setOptionsError(true);
+          setOptionsError(toApiError(failure).message);
         }
       });
     return () => controller.abort();
@@ -813,7 +813,7 @@ function ClientDirectory() {
           }
           if (sources.status === "fulfilled" && optionsVersion === optionsRequestVersion.current) {
             setOptions(sources.value);
-            setOptionsError(false);
+            setOptionsError(null);
           } else if (
             sources.status === "rejected" &&
             optionsVersion === optionsRequestVersion.current &&

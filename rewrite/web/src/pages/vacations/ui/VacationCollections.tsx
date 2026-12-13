@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useStaffSession } from "@/entities/session";
+import { useErrorNotification } from "@/shared/ui/notifications";
 import {
   getVacationPage,
   getVacationRequestPage,
@@ -108,6 +109,13 @@ function useServerCollection<T, Q extends VacationPageQuery | VacationRequestPag
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const retry = () => setRetryKey((key) => key + 1);
+  useErrorNotification(loaded ? error : null, {
+    title: "Не удалось обновить список отпусков",
+    retry,
+  });
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
@@ -115,8 +123,10 @@ function useServerCollection<T, Q extends VacationPageQuery | VacationRequestPag
   useEffect(() => {
     // Commands and live updates invalidate this server snapshot.
     void revision;
+    void retryKey;
     const controller = new AbortController();
     if (!enabled) {
+      setLoaded(false);
       setItems([]);
       setTotal(0);
       setLoading(false);
@@ -141,6 +151,7 @@ function useServerCollection<T, Q extends VacationPageQuery | VacationRequestPag
     )
       .then((result) => {
         if (controller.signal.aborted) return;
+        setLoaded(true);
         setItems(result.items);
         setTotal(result.totalCount);
         if (result.page !== page) setPage(result.page);
@@ -153,14 +164,15 @@ function useServerCollection<T, Q extends VacationPageQuery | VacationRequestPag
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [request, load, revision, debouncedSearch, sort, page, pageSize, buildQuery, enabled]);
+  }, [request, load, revision, retryKey, debouncedSearch, sort, page, pageSize, buildQuery, enabled]);
   return {
     items,
     total,
     page,
     pageSize,
     loading,
-    error,
+    error: loaded ? null : error,
+    onRetry: retry,
     search,
     sort,
     onSearchChange: (value: string) => {
