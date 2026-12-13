@@ -175,9 +175,11 @@ function QuickActions({
 
 function UnknownValue({ label }: { label: string }) {
   return (
-    <span className={styles["directory-unknown"]} role="img" aria-label={label} title={label}>
-      —
-    </span>
+    <PaperTooltip title={label}>
+      <span className={styles["directory-unknown"]} role="img" aria-label={label}>
+        —
+      </span>
+    </PaperTooltip>
   );
 }
 

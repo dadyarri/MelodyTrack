@@ -1,3 +1,4 @@
+import { PaperTooltip } from "../paper/PaperTooltip";
 import styles from "./snapshot-label.module.css";
 
 const format = new Intl.DateTimeFormat("ru-RU", {
@@ -15,9 +16,9 @@ export function SnapshotLabel({
   return (
     <div className={styles.slot}>
       {receivedAt !== null && Number.isFinite(new Date(receivedAt).getTime()) ? (
-        <span role="status" title={hint}>
-          Снимок от {format.format(receivedAt)}
-        </span>
+        <PaperTooltip title={hint}>
+          <span role="status">Снимок от {format.format(receivedAt)}</span>
+        </PaperTooltip>
       ) : null}
     </div>
   );

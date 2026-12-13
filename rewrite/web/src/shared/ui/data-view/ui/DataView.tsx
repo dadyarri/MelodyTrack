@@ -196,11 +196,7 @@ export function CollectionDataView<T>({
                       <div className={styles.heading}>
                         <span>{column.title}</span>
                         {column.sortable && (
-                          <button
-                            type="button"
-                            className={`${styles.sort}${selected ? ` ${styles.sortActive}` : ""}`}
-                            aria-label={`Сортировка: ${column.title}`}
-                            aria-pressed={Boolean(selected)}
+                          <PaperTooltip
                             disabled={Boolean(column.sortDisabledReason)}
                             title={
                               column.sortDisabledReason ??
@@ -208,20 +204,28 @@ export function CollectionDataView<T>({
                                 ? `${selected.direction === "asc" ? "По возрастанию" : "По убыванию"}, приоритет ${priority + 1}`
                                 : "Сортировать по возрастанию")
                             }
-                            onClick={() => toggleSort(column.key)}
                           >
-                            <Icon
-                              name={
-                                selected
-                                  ? selected.direction === "asc"
-                                    ? "sortAscending"
-                                    : "sortDescending"
-                                  : "sort"
-                              }
-                              size={18}
-                            />
-                            {selected && <sup aria-hidden="true">{priority + 1}</sup>}
-                          </button>
+                            <button
+                              type="button"
+                              className={`${styles.sort}${selected ? ` ${styles.sortActive}` : ""}`}
+                              aria-label={`Сортировка: ${column.title}`}
+                              aria-pressed={Boolean(selected)}
+                              disabled={Boolean(column.sortDisabledReason)}
+                              onClick={() => toggleSort(column.key)}
+                            >
+                              <Icon
+                                name={
+                                  selected
+                                    ? selected.direction === "asc"
+                                      ? "sortAscending"
+                                      : "sortDescending"
+                                    : "sort"
+                                }
+                                size={18}
+                              />
+                              {selected && <sup aria-hidden="true">{priority + 1}</sup>}
+                            </button>
+                          </PaperTooltip>
                         )}
                       </div>
                     </th>
