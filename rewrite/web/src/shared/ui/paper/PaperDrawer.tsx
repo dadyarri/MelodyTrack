@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useId, useRef } from "react";
 import { Icon } from "../Icon";
 import { PaperButton } from "./PaperButton";
 import styles from "./PaperDrawer.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 import { ParentDrawerContext, useDrawerStack } from "./paperDrawerStackContext";
 
 export function PaperDrawer({
@@ -69,17 +70,23 @@ export function PaperDrawer({
           >
             <header className={styles.header}>
               {hasPrevious ? (
-                <PaperButton
-                  aria-label="Назад"
-                  title="Назад"
-                  icon={<Icon name="previous" />}
-                  onClick={onClose}
-                />
+                <PaperTooltip title="Назад">
+                  <PaperButton
+                    iconOnly
+                    aria-label="Назад"
+                    icon={<Icon name="previous" />}
+                    onClick={onClose}
+                  />
+                </PaperTooltip>
               ) : null}
               <Dialog.Title className={styles.title}>{title}</Dialog.Title>
-              <Dialog.Close
-                render={<PaperButton aria-label="Закрыть" icon={<Icon name="close" />} />}
-              />
+              <PaperTooltip title="Закрыть">
+                <Dialog.Close
+                  render={
+                    <PaperButton iconOnly aria-label="Закрыть" icon={<Icon name="close" />} />
+                  }
+                />
+              </PaperTooltip>
             </header>
             <div className={styles.body}>{children}</div>
             {footer ? <footer className={styles.footer}>{footer}</footer> : null}

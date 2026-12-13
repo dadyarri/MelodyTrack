@@ -125,12 +125,6 @@
   border-top: 1px solid var(--color-line);
 }
 
-.desktopMenuToggle {
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-}
-
 .headerActions {
   display: flex;
   align-items: center;
@@ -139,47 +133,21 @@
   margin-left: auto;
 }
 
-.accountMenuTrigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid transparent;
-  border-radius: var(--control-radius);
-  padding: 8px 12px;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  min-width: 0;
-  min-height: 44px;
-  max-width: min(440px, calc(100vw - 96px));
-  color: var(--color-text);
+@media (min-width: 768px) {
+  .accountMenuTrigger[data-paper-icon-button] {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 44px;
+    max-width: min(440px, calc(100vw - 96px));
+    flex: 0 1 auto;
+    gap: 8px;
+    padding: 8px 12px;
+  }
 }
 
 .notificationsTrigger {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: var(--control-radius);
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.notificationsTrigger:hover,
-.notificationsTrigger[aria-expanded="true"] {
-  background: var(--color-soft);
-  color: var(--color-text);
-}
-
-.notificationsTrigger:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 .notificationCount {
@@ -199,20 +167,6 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-}
-
-.accountMenuTrigger:hover:not(:disabled) {
-  border-color: var(--color-line);
-  background: var(--color-elevated);
-}
-
-.accountMenuTrigger:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 3px;
-}
-
-.accountMenuTrigger:disabled {
-  cursor: default;
 }
 
 .accountGreeting {
@@ -277,11 +231,6 @@
   display: none;
 }
 
-.mobileMenuTrigger {
-  width: 44px;
-  height: 44px;
-}
-
 .mobileMenu {
   --drawer-enter-offset: -24px;
   inset-inline-start: 0;
@@ -323,9 +272,7 @@
     transition: transform var(--motion-panel) var(--motion-ease);
   }
 
-  .workspaceNavigation a,
-  .accountMenuTrigger,
-  .notificationsTrigger {
+  .workspaceNavigation a {
     transition:
       background-color var(--motion-fast) ease,
       color var(--motion-fast) ease,
@@ -405,7 +352,7 @@
   }
 
   .workspaceSidebar,
-  .desktopMenuToggle {
+  .desktopMenuToggle[data-paper-icon-button] {
     display: none;
   }
 
@@ -425,19 +372,8 @@
     gap: 0;
   }
 
-  .headerActions > * {
-    min-width: 40px;
-  }
-
-  .accountMenuTrigger {
-    width: 44px;
-    height: 44px;
-    justify-content: center;
-    padding: 8px;
-  }
-
   .accountGreeting,
-  .accountMenuTrigger > svg {
+  .accountMenuTrigger > svg:last-child {
     display: none;
   }
 

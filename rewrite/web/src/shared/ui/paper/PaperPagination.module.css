@@ -11,6 +11,15 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+.navigation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.nativeArrow {
+  display: none;
+}
 .pages {
   display: flex;
   flex-wrap: wrap;
@@ -42,10 +51,6 @@
 .activeLink {
   color: var(--color-primary);
   border-color: var(--color-primary);
-}
-.disabled {
-  opacity: 0.45;
-  pointer-events: none;
 }
 @media (max-width: 600px) {
   .link {

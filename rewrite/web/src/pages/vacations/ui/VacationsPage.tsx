@@ -121,6 +121,7 @@ function VacationsWorkspace() {
     <>
       <PaperTooltip title="Помощь">
         <PaperButton
+          iconOnly
           aria-label="Помощь"
           icon={<Icon name="help" />}
           data-guide-target="vacations-help"
@@ -129,6 +130,7 @@ function VacationsWorkspace() {
       </PaperTooltip>
       <PaperTooltip title="Обновить">
         <PaperButton
+          iconOnly
           aria-label="Обновить"
           icon={<Icon name="refresh" />}
           disabled={!online}

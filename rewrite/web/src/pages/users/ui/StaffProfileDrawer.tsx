@@ -334,6 +334,7 @@ export function StaffProfileDrawer({
                   </label>
                   <PaperTooltip title="Удалить контакт">
                     <PaperButton
+                      iconOnly
                       variant="danger"
                       aria-label={`Удалить контакт ${index + 1}`}
                       icon={<Icon name="trash" />}

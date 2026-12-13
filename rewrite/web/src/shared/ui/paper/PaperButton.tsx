@@ -1,12 +1,14 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { LoadingIndicator } from "@/shared/ui/loading";
 import styles from "./PaperButton.module.css";
+import "./PaperIconButton.module.css";
 
 type PaperButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "danger";
   loading?: boolean;
   icon?: ReactNode;
   size?: "small";
+  iconOnly?: boolean;
 };
 
 export function PaperButton({
@@ -14,6 +16,7 @@ export function PaperButton({
   loading,
   icon,
   size,
+  iconOnly,
   className = "",
   children,
   disabled,
@@ -21,10 +24,10 @@ export function PaperButton({
   ...props
 }: PaperButtonProps) {
   const classes = [
-    styles.button,
-    variant === "primary" ? styles.primary : "",
-    variant === "danger" ? styles.danger : "",
-    size === "small" ? styles.small : "",
+    iconOnly ? "" : styles.button,
+    !iconOnly && variant === "primary" ? styles.primary : "",
+    !iconOnly && variant === "danger" ? styles.danger : "",
+    !iconOnly && size === "small" ? styles.small : "",
     className,
   ]
     .filter(Boolean)
@@ -35,6 +38,7 @@ export function PaperButton({
       {...props}
       type={type}
       className={classes}
+      data-paper-icon-button={iconOnly ? (variant === "danger" ? "danger" : "") : undefined}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >

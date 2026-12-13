@@ -298,6 +298,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
         <div className={styles.headerActions}>
           <PaperTooltip title="Помощь">
             <PaperButton
+              iconOnly
               aria-label="Помощь"
               icon={<Icon name="help" />}
               data-guide-target="working-schedules-help"
@@ -306,6 +307,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
           </PaperTooltip>
           <PaperTooltip title="Обновить">
             <PaperButton
+              iconOnly
               aria-label="Обновить"
               icon={<Icon name="refresh" />}
               disabled={!online || busy}

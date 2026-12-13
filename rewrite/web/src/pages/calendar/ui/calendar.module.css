@@ -37,20 +37,13 @@
 
 .staffFilter {
   display: flex;
-  grid-column: 1;
-  grid-row: 1;
   align-items: end;
   gap: 6px;
   min-width: 0;
 }
 
-.staffFilter > label {
-  flex: 1;
-}
-
-.filterActions {
-  display: flex;
-  gap: 4px;
+.staffFilter > div {
+  flex: 1 1 0;
 }
 
 .resetFilter {
@@ -141,8 +134,8 @@
   font-size: 13px;
 }
 
-.filters > div,
-.staffFilter > div:first-child,
+.filters > div:not(.staffFilter),
+.staffFilter > div,
 .form label {
   display: grid;
   min-width: 0;
@@ -152,7 +145,7 @@
 }
 
 .filters > div > span,
-.staffFilter > div:first-child > span {
+.staffFilter > div > span {
   color: var(--color-muted);
   font-size: 13px;
 }
@@ -572,7 +565,13 @@
   > span:not(.appointmentTime),
 .appointment[data-details="primary"]:has(.completeAppointment) .appointmentContent > strong {
   box-sizing: border-box;
-  padding-right: 31px;
+  padding-right: var(--appointment-result-inset, 36px);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .appointment {
+    --appointment-result-inset: 48px;
+  }
 }
 
 @media (min-width: 761px) {
@@ -596,25 +595,6 @@
   position: absolute;
   right: 4px;
   bottom: 4px;
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 1px solid var(--appointment-accent);
-  border-radius: 5px;
-  padding: 3px;
-  background: var(--color-elevated);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.completeAppointment:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.completeAppointment:enabled:hover {
-  background: var(--color-soft);
 }
 
 .resultPositioner {
@@ -704,41 +684,24 @@
   margin-top: 10px;
 }
 
-.resultIcon {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 4px;
-}
-
 .resultIcon[data-result="completed"][aria-pressed="true"] {
-  border-color: var(--color-success);
-  color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  --paper-icon-button-color: var(--color-success);
+  --paper-icon-button-active-bg: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
 }
 
 .resultIcon[data-result="scheduled"][aria-pressed="true"] {
-  border-color: #4e8fc8;
-  color: #4e8fc8;
-  background: color-mix(in srgb, #4e8fc8 12%, var(--color-surface));
+  --paper-icon-button-color: #4e8fc8;
+  --paper-icon-button-active-bg: color-mix(in srgb, #4e8fc8 12%, var(--color-surface));
 }
 
 .resultIcon[data-result="burned"][aria-pressed="true"] {
-  border-color: var(--color-error);
-  color: var(--color-error);
-  background: color-mix(in srgb, var(--color-error) 12%, var(--color-surface));
+  --paper-icon-button-color: var(--color-error);
+  --paper-icon-button-active-bg: color-mix(in srgb, var(--color-error) 12%, var(--color-surface));
 }
 
 .resultIcon[data-result="cancelled"][aria-pressed="true"] {
-  border-color: var(--color-muted);
-  color: var(--color-muted);
-  background: color-mix(in srgb, var(--color-muted) 12%, var(--color-surface));
-}
-
-@media (pointer: coarse) {
-  .resultIcon {
-    min-width: 44px;
-    min-height: 44px;
-  }
+  --paper-icon-button-color: var(--color-muted);
+  --paper-icon-button-active-bg: color-mix(in srgb, var(--color-muted) 12%, var(--color-surface));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -912,8 +875,9 @@
 }
 
 .clientAction {
-  display: grid;
-  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .secondClient {
@@ -1201,19 +1165,7 @@
     margin-inline-end: 0;
   }
 
-  .navigationLabel {
-    display: none;
-  }
-
   .filters {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .staffFilter {
-    flex-wrap: wrap;
-  }
-
-  .staffFilter > label {
-    flex-basis: 100%;
   }
 }

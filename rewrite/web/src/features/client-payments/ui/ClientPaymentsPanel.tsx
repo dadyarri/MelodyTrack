@@ -6,7 +6,7 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateTimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { PaperButton, PaperDrawer, PaperInput, PaperSelect } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawer, PaperInput, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./client-payments.module.css";
 
 export type {
@@ -350,13 +350,15 @@ export function ClientPaymentsPanel({
             </PaperButton>
           ) : null}
           {canRead ? (
-            <PaperButton
-              size="small"
-              aria-label="Обновить платежи"
-              icon={<Icon name="refresh" size={16} />}
-              onClick={() => onReload()}
-              disabled={loading}
-            />
+            <PaperTooltip title="Обновить платежи">
+              <PaperButton
+                iconOnly
+                aria-label="Обновить платежи"
+                icon={<Icon name="refresh" />}
+                onClick={() => onReload()}
+                disabled={loading}
+              />
+            </PaperTooltip>
           ) : null}
         </div>
       </div>

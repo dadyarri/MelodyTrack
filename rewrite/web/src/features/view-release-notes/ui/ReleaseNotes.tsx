@@ -338,7 +338,8 @@ export function ReleaseVersion({
     <PaperTooltip title={compact && label} side="right">
       <button
         type="button"
-        className={styles.version}
+        className={compact ? undefined : styles.version}
+        data-paper-icon-button={compact ? "" : undefined}
         disabled={!context.canOpen}
         onClick={() => {
           onOpen?.();

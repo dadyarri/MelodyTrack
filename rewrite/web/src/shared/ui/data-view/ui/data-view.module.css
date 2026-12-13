@@ -28,14 +28,11 @@
 .search::-webkit-search-cancel-button {
   -webkit-appearance: none;
 }
-.searchField .clearSearch {
+.clearSearch {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 2px;
-  width: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  margin-block: auto;
 }
 .toolbarActions {
   margin-left: auto;
@@ -127,6 +124,7 @@
   border-top: 1px solid var(--color-line);
 }
 .table tbody tr[data-row-id]:hover {
+  --paper-icon-button-active-bg: color-mix(in srgb, var(--color-primary) 32%, var(--color-soft));
   background: var(--color-soft);
 }
 .state {

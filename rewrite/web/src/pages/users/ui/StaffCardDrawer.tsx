@@ -27,6 +27,7 @@ export function StaffCardDrawer({
           <div>
             <PaperTooltip title="Редактировать профиль">
               <PaperButton
+                iconOnly
                 aria-label="Редактировать профиль"
                 icon={<Icon name="edit" />}
                 disabled={!canEdit}

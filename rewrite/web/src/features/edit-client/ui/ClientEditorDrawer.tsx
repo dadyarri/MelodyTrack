@@ -981,6 +981,7 @@ export function ClientEditorDrawer({
                     </label>
                     <PaperTooltip title="Удалить контакт">
                       <PaperButton
+                        iconOnly
                         variant="danger"
                         aria-label="Удалить"
                         icon={<Icon name="trash" />}

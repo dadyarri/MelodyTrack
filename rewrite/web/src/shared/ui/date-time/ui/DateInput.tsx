@@ -1,6 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../../Icon";
+import { PaperTooltip } from "../../paper/PaperTooltip";
 import { displayDate, parseDateInput, withinDateRange } from "../model/calendar";
 import { Calendar } from "./Calendar";
 import styles from "./date-time.module.css";
@@ -138,35 +139,40 @@ export function DateInput({
             }}
           />
           {(draft || value) && (
-            <button
-              type="button"
-              className={styles.dateTimeClear}
-              aria-label={`${label}: очистить`}
-              disabled={disabled}
-              onClick={(event) => {
-                event.stopPropagation();
-                setDraft("");
-                setInvalid(false);
-                input.current?.setCustomValidity("");
-                returnToInput.current = true;
-                setOpen(false);
-                onChange(null);
-                input.current?.focus();
-              }}
-            >
-              <Icon name="close" size={18} />
-            </button>
+            <PaperTooltip title={`${label}: очистить`}>
+              <button
+                data-paper-icon-button=""
+                type="button"
+                aria-label={`${label}: очистить`}
+                disabled={disabled}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setDraft("");
+                  setInvalid(false);
+                  input.current?.setCustomValidity("");
+                  returnToInput.current = true;
+                  setOpen(false);
+                  onChange(null);
+                  input.current?.focus();
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </PaperTooltip>
           )}
-          <Popover.Trigger
-            ref={trigger}
-            type="button"
-            aria-label={`${label}: открыть календарь`}
-            aria-haspopup="dialog"
-            aria-expanded={open && !disabled}
-            disabled={disabled}
-          >
-            <Icon name="calendar" size={18} />
-          </Popover.Trigger>
+          <PaperTooltip title={`${label}: открыть календарь`}>
+            <Popover.Trigger
+              data-paper-icon-button=""
+              ref={trigger}
+              type="button"
+              aria-label={`${label}: открыть календарь`}
+              aria-haspopup="dialog"
+              aria-expanded={open && !disabled}
+              disabled={disabled}
+            >
+              <Icon name="calendar" />
+            </Popover.Trigger>
+          </PaperTooltip>
         </div>
         <Popover.Portal>
           <Popover.Positioner

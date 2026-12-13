@@ -6,7 +6,7 @@ import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
-import { PaperButton } from "@/shared/ui/paper";
+import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./StaffRegistrationPage.module.css";
 
 export function StaffRegistrationPage({
@@ -31,12 +31,17 @@ export function StaffRegistrationPage({
       <section className={styles.panel} aria-labelledby="registration-heading">
         <header className={styles.topbar}>
           <Brand />
-          <PaperButton
-            className={styles.appearanceToggle}
-            icon={<Icon name={appearance === "light" ? "moon" : "sun"} />}
-            onClick={onToggleAppearance}
-            aria-label={appearance === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
-          />
+          <PaperTooltip
+            title={appearance === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
+          >
+            <PaperButton
+              iconOnly
+              className={styles.appearanceToggle}
+              icon={<Icon name={appearance === "light" ? "moon" : "sun"} />}
+              onClick={onToggleAppearance}
+              aria-label={appearance === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
+            />
+          </PaperTooltip>
         </header>
         <div className={styles.content}>
           <div className={styles.intro}>

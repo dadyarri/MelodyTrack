@@ -4,6 +4,7 @@ import { Icon } from "../Icon";
 import styles from "./PaperCombobox.module.css";
 import inputStyles from "./PaperInput.module.css";
 import selectStyles from "./PaperSelect.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 
 type Option = { value: string; label: string };
 type PaperComboboxProps = Pick<
@@ -56,15 +57,17 @@ export function PaperCombobox({
       <span className={styles.field}>
         <Combobox.Input {...props} className={`${inputStyles.input} ${styles.input}`} />
         {inputValue !== "" ? (
-          <Combobox.Clear
-            keepMounted
-            tabIndex={0}
-            className={styles.clear}
-            aria-label="Очистить поиск клиента"
-            title="Очистить поиск клиента"
-          >
-            <Icon name="close" size={18} />
-          </Combobox.Clear>
+          <PaperTooltip title="Очистить поиск клиента">
+            <Combobox.Clear
+              data-paper-icon-button=""
+              keepMounted
+              tabIndex={0}
+              className={styles.clear}
+              aria-label="Очистить поиск клиента"
+            >
+              <Icon name="close" />
+            </Combobox.Clear>
+          </PaperTooltip>
         ) : null}
       </span>
       <Combobox.Portal>

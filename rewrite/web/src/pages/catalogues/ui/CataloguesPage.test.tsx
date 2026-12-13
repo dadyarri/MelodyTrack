@@ -446,7 +446,8 @@ describe("CataloguesPage", () => {
       name: "Удаление недоступно: категория уже использовалась",
     });
     expect(remove).toHaveProperty("disabled", true);
-    expect(remove.getAttribute("title")).toBe("Категория уже использовалась");
+    act(() => remove.parentElement?.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toBe("категория уже использовалась");
     expect(mocks.deleteExpenseCategory).not.toHaveBeenCalled();
   });
 

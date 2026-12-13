@@ -61,12 +61,12 @@ function ContactActions({ entry }: { entry: StaffDirectoryEntry }) {
           title={`${contact.kindName}${contact.comment ? ` · ${contact.comment}` : ""}`}
         >
           <a
-            className={styles.contactAction}
+            data-paper-icon-button=""
             href={href}
             aria-label={`${contact.kindName}: ${contact.value}`}
             {...(/^https?:/.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
-            <Icon name={readContactIcon(contact.icon, contact.format)} size={18} />
+            <Icon name={readContactIcon(contact.icon, contact.format)} />
           </a>
         </PaperTooltip>
       ))}
@@ -294,34 +294,37 @@ export function UsersPage() {
           <div className={recordStyles.rowActions}>
             <PaperTooltip title="Открыть карточку">
               <button
+                data-paper-icon-button=""
                 type="button"
                 aria-label={`Открыть карточку: ${displayName}`}
                 onClick={() => setSelectedStaffId(entry.id)}
               >
-                <Icon name="profile" size={18} />
+                <Icon name="profile" />
               </button>
             </PaperTooltip>
             <ContactActions entry={entry} />
             <PaperTooltip title="Рабочий график">
               <button
+                data-paper-icon-button=""
                 type="button"
                 aria-label={`Рабочий график: ${displayName}`}
                 data-guide-action="working-schedule"
                 onClick={() => openSchedule(entry.id)}
               >
-                <Icon name="calendar" size={18} />
+                <Icon name="calendar" />
               </button>
             </PaperTooltip>
             <PaperTooltip title="Редактировать профиль">
               <span>
                 <button
+                  data-paper-icon-button=""
                   type="button"
                   aria-label={`Редактировать профиль ${displayName}`}
                   data-guide-action="edit-profile"
                   disabled={!canManage}
                   onClick={() => beginProfileEditing(entry)}
                 >
-                  <Icon name="edit" size={18} />
+                  <Icon name="edit" />
                 </button>
               </span>
             </PaperTooltip>
@@ -377,12 +380,12 @@ export function UsersPage() {
                   }}
                   trigger={
                     <button
+                      data-paper-icon-button={entry.isBlocked ? "" : "danger"}
                       type="button"
-                      className={entry.isBlocked ? undefined : recordStyles.danger}
                       aria-label={`${entry.isBlocked ? "Разблокировать" : "Заблокировать"} ${displayName}`}
                       data-guide-action={entry.isBlocked ? "unblock" : "block"}
                     >
-                      <Icon name={entry.isBlocked ? "restore" : "lock"} size={18} />
+                      <Icon name={entry.isBlocked ? "restore" : "lock"} />
                     </button>
                   }
                 />
@@ -475,6 +478,7 @@ export function UsersPage() {
             <>
               <PaperTooltip title="Помощь">
                 <PaperButton
+                  iconOnly
                   aria-label="Помощь"
                   icon={<Icon name="help" />}
                   data-guide-target="users-help"
@@ -483,6 +487,7 @@ export function UsersPage() {
               </PaperTooltip>
               <PaperTooltip title="Обновить">
                 <PaperButton
+                  iconOnly
                   aria-label="Обновить"
                   icon={<Icon name="refresh" />}
                   disabled={loading}

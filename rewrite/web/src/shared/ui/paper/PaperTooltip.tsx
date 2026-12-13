@@ -1,6 +1,7 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import styles from "./PaperTooltip.module.css";
+import "./PaperIconButton.module.css";
 
 export function PaperTooltip({
   title,
@@ -19,7 +20,7 @@ export function PaperTooltip({
 
   return (
     <Tooltip.Provider>
-      <Tooltip.Root open={open} onOpenChange={setOpen}>
+      <Tooltip.Root open={open} onOpenChange={setOpen} disableHoverablePopup>
         <Tooltip.Trigger
           aria-describedby={open ? id : undefined}
           render={

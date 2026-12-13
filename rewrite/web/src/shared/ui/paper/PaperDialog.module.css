@@ -39,18 +39,6 @@
   font-size: 18px;
   font-weight: 600;
 }
-.close {
-  display: grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
 .body {
   min-height: 0;
   overflow: auto;

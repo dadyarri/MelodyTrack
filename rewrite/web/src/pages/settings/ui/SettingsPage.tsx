@@ -33,6 +33,7 @@ export function SettingsPage({
         <h1>Настройки</h1>
         <PaperTooltip title="Помощь">
           <PaperButton
+            iconOnly
             data-guide-target="settings-help"
             aria-label="Помощь"
             icon={<Icon name="help" />}

@@ -1,5 +1,6 @@
 .positioner {
   z-index: 1400;
+  pointer-events: none;
 }
 
 .disabledTrigger {

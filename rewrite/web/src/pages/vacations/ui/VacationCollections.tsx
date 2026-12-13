@@ -75,12 +75,12 @@ function RowAction({
   return (
     <PaperTooltip title={label}>
       <button
+        data-paper-icon-button={danger ? "danger" : ""}
         type="button"
         aria-label={label}
-        className={danger ? recordStyles.danger : undefined}
         onClick={onClick}
       >
-        <Icon name={icon} size={18} />
+        <Icon name={icon} />
       </button>
     </PaperTooltip>
   );

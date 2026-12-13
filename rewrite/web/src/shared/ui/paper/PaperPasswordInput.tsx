@@ -1,6 +1,7 @@
 import { type ComponentPropsWithRef, useState } from "react";
 import { Icon } from "../Icon";
 import styles from "./PaperPasswordInput.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 
 type PaperPasswordInputProps = ComponentPropsWithRef<"input"> & {
   toggleLabel?: string;
@@ -27,20 +28,22 @@ export function PaperPasswordInput({
         disabled={disabled}
         type={visible ? "text" : "password"}
       />
-      <button
-        type="button"
-        className={styles.toggle}
-        disabled={disabled}
-        aria-pressed={visible}
-        aria-label={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}
-        title={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}
-        onClick={() => {
-          setLocalVisible(!visible);
-          onVisibilityChange?.(!visible);
-        }}
-      >
-        <Icon name={visible ? "eyeOff" : "eye"} />
-      </button>
+      <PaperTooltip title={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}>
+        <button
+          data-paper-icon-button=""
+          type="button"
+          className={styles.toggle}
+          disabled={disabled}
+          aria-pressed={visible}
+          aria-label={`${visible ? "Скрыть" : "Показать"} ${toggleLabel}`}
+          onClick={() => {
+            setLocalVisible(!visible);
+            onVisibilityChange?.(!visible);
+          }}
+        >
+          <Icon name={visible ? "eyeOff" : "eye"} />
+        </button>
+      </PaperTooltip>
     </span>
   );
 }

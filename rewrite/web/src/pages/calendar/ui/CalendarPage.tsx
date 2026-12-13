@@ -17,7 +17,14 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateInput, TimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
-import { PaperButton, PaperDialog, PaperDrawer, PaperInput, PaperSelect } from "@/shared/ui/paper";
+import {
+  PaperButton,
+  PaperDialog,
+  PaperDrawer,
+  PaperInput,
+  PaperSelect,
+  PaperTooltip,
+} from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
 import { AppointmentResultPopover } from "./AppointmentResultPopover";
 import styles from "./calendar.module.css";
@@ -606,19 +613,6 @@ export function CalendarPage() {
     canFilter && options ? (
       <fieldset className={styles.filters}>
         <legend className={styles.visuallyHidden}>Фильтры расписания</legend>
-        <div>
-          <span>Клиент</span>
-          <PaperSelect
-            aria-label="Фильтр по клиенту"
-            value={clientFilter}
-            placeholder="Все клиенты"
-            options={[
-              { value: "", label: "Все клиенты" },
-              ...options.filterClients.map((item) => ({ value: item.id, label: item.name })),
-            ]}
-            onValueChange={setClientFilter}
-          />
-        </div>
         <div className={styles.staffFilter}>
           <div>
             <span>Преподаватель</span>
@@ -633,19 +627,30 @@ export function CalendarPage() {
               onValueChange={setStaffFilter}
             />
           </div>
-          <div className={styles.filterActions}>
-            {options.filterStaff.some((item) => item.id === staff?.staffId) ? (
-              <PaperButton
-                aria-pressed={staffFilter === staff?.staffId}
-                {...(staffFilter === staff?.staffId ? { variant: "primary" as const } : {})}
-                onClick={() =>
-                  setStaffFilter(staffFilter === staff?.staffId ? "" : (staff?.staffId ?? ""))
-                }
-              >
-                Моё
-              </PaperButton>
-            ) : null}
-          </div>
+          {options.filterStaff.some((item) => item.id === staff?.staffId) ? (
+            <PaperButton
+              aria-pressed={staffFilter === staff?.staffId}
+              {...(staffFilter === staff?.staffId ? { variant: "primary" as const } : {})}
+              onClick={() =>
+                setStaffFilter(staffFilter === staff?.staffId ? "" : (staff?.staffId ?? ""))
+              }
+            >
+              Моё
+            </PaperButton>
+          ) : null}
+        </div>
+        <div>
+          <span>Клиент</span>
+          <PaperSelect
+            aria-label="Фильтр по клиенту"
+            value={clientFilter}
+            placeholder="Все клиенты"
+            options={[
+              { value: "", label: "Все клиенты" },
+              ...options.filterClients.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+            onValueChange={setClientFilter}
+          />
         </div>
         <div>
           <span>Услуга</span>
@@ -718,29 +723,34 @@ export function CalendarPage() {
           </p>
         </div>
         <div className={styles.actions}>
-          <PaperButton
-            data-guide-target="calendar-help"
-            aria-label="Помощь"
-            icon={<Icon name="help" />}
-            onClick={() => setHelpOpen(true)}
-          />
-          <PaperButton
-            aria-label="Предыдущая неделя"
-            icon={<Icon name="previous" />}
-            onClick={() => setWeek(addDays(week, -7))}
-          >
-            <span className={styles.navigationLabel}>Пред.</span>
-          </PaperButton>
+          <PaperTooltip title="Помощь">
+            <PaperButton
+              iconOnly
+              data-guide-target="calendar-help"
+              aria-label="Помощь"
+              icon={<Icon name="help" />}
+              onClick={() => setHelpOpen(true)}
+            />
+          </PaperTooltip>
+          <PaperTooltip title="Предыдущая неделя">
+            <PaperButton
+              iconOnly
+              aria-label="Предыдущая неделя"
+              icon={<Icon name="previous" />}
+              onClick={() => setWeek(addDays(week, -7))}
+            />
+          </PaperTooltip>
           <PaperButton onClick={() => setWeek(weekStart(moscowDate(new Date())))}>
             Сегодня
           </PaperButton>
-          <PaperButton
-            aria-label="Следующая неделя"
-            icon={<Icon name="next" />}
-            onClick={() => setWeek(addDays(week, 7))}
-          >
-            <span className={styles.navigationLabel}>След.</span>
-          </PaperButton>
+          <PaperTooltip title="Следующая неделя">
+            <PaperButton
+              iconOnly
+              aria-label="Следующая неделя"
+              icon={<Icon name="next" />}
+              onClick={() => setWeek(addDays(week, 7))}
+            />
+          </PaperTooltip>
           {canPlan ? (
             <PaperButton
               data-guide-target="calendar-create"
@@ -899,12 +909,14 @@ export function CalendarPage() {
                   <div className={styles.mobileDayHeading}>
                     <strong>{formatDay(day)}</strong>
                     {canPlan ? (
-                      <PaperButton
-                        size="small"
-                        aria-label={`Добавить занятие: ${formatDay(day)}`}
-                        icon={<Icon name="plus" />}
-                        onClick={() => openCreate(`${day}T10:00`)}
-                      />
+                      <PaperTooltip title={`Добавить занятие: ${formatDay(day)}`}>
+                        <PaperButton
+                          iconOnly
+                          aria-label={`Добавить занятие: ${formatDay(day)}`}
+                          icon={<Icon name="plus" />}
+                          onClick={() => openCreate(`${day}T10:00`)}
+                        />
+                      </PaperTooltip>
                     ) : null}
                   </div>
                   {availability ? (
@@ -1762,15 +1774,17 @@ function AppointmentDialog({
               />
               <div className={styles.clientAction}>
                 {!secondClientVisible ? (
-                  <PaperButton
-                    aria-label="Добавить второго клиента"
-                    title="Добавить второго клиента"
-                    aria-expanded={false}
-                    aria-controls={`${formId}-second-client-field`}
-                    onClick={() => setSecondClientVisible(true)}
-                  >
-                    <Icon name="plus" size={18} />
-                  </PaperButton>
+                  <PaperTooltip title="Добавить второго клиента">
+                    <PaperButton
+                      iconOnly
+                      aria-label="Добавить второго клиента"
+                      aria-expanded={false}
+                      aria-controls={`${formId}-second-client-field`}
+                      onClick={() => setSecondClientVisible(true)}
+                    >
+                      <Icon name="plus" />
+                    </PaperButton>
+                  </PaperTooltip>
                 ) : null}
               </div>
             </div>
@@ -1797,17 +1811,19 @@ function AppointmentDialog({
                     onValueChange={(value) => setClient(1, value)}
                   />
                   <div className={styles.clientAction}>
-                    <PaperButton
-                      aria-label="Убрать второго клиента"
-                      title="Убрать второго клиента"
-                      onClick={() => {
-                        if (clientIds[1]) setClient(1, "");
-                        setSecondClientVisible(false);
-                        document.getElementById(`${formId}-first-client`)?.focus();
-                      }}
-                    >
-                      <Icon name="close" size={18} />
-                    </PaperButton>
+                    <PaperTooltip title="Убрать второго клиента">
+                      <PaperButton
+                        iconOnly
+                        aria-label="Убрать второго клиента"
+                        onClick={() => {
+                          if (clientIds[1]) setClient(1, "");
+                          setSecondClientVisible(false);
+                          document.getElementById(`${formId}-first-client`)?.focus();
+                        }}
+                      >
+                        <Icon name="close" />
+                      </PaperButton>
+                    </PaperTooltip>
                   </div>
                 </div>
               </div>

@@ -409,34 +409,38 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             {conflict ? (
               <PaperTooltip title={conflict.error ?? "Команда отклонена сервером."}>
                 <button
+                  data-paper-icon-button=""
                   type="button"
                   aria-label={`Исправить конфликт помещения ${entry.name}`}
                   disabled={saving || !canMutate}
                   onClick={() => void act(() => offline.discard(conflict.commandId))}
                 >
-                  <Icon name="cloudWarning" size={18} />
+                  <Icon name="cloudWarning" />
                 </button>
               </PaperTooltip>
             ) : null}
-            <button
-              type="button"
-              aria-label={`Изменить ${entry.name}`}
-              title="Изменить"
-              data-guide-action="edit"
-              disabled={
-                saving ||
-                !canMutate ||
-                Boolean(room?.isArchived) ||
-                blocked ||
-                Boolean(editor.draft && editor.draft.id !== entry.id)
-              }
-              onClick={() => (editor.draft ? editor.resume() : editor.begin(entry))}
-            >
-              <Icon name="edit" size={18} />
-            </button>
+            <PaperTooltip title="Изменить">
+              <button
+                data-paper-icon-button=""
+                type="button"
+                aria-label={`Изменить ${entry.name}`}
+                data-guide-action="edit"
+                disabled={
+                  saving ||
+                  !canMutate ||
+                  Boolean(room?.isArchived) ||
+                  blocked ||
+                  Boolean(editor.draft && editor.draft.id !== entry.id)
+                }
+                onClick={() => (editor.draft ? editor.resume() : editor.begin(entry))}
+              >
+                <Icon name="edit" />
+              </button>
+            </PaperTooltip>
             {archivable?.isArchived ? (
               <PaperTooltip title="Восстановить" disabled={saving || !canMutate || blocked}>
                 <button
+                  data-paper-icon-button=""
                   type="button"
                   aria-label={`Восстановить ${archivable.name}`}
                   data-guide-action="restore"
@@ -454,7 +458,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                       );
                   }}
                 >
-                  <Icon name="restore" size={18} />
+                  <Icon name="restore" />
                 </button>
               </PaperTooltip>
             ) : archivable ? (
@@ -466,12 +470,12 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
                 disabled={!canMutate || blocked}
                 trigger={
                   <button
+                    data-paper-icon-button=""
                     type="button"
                     aria-label={`Архивировать ${archivable.name}`}
-                    title="Архивировать"
                     data-guide-action="archive"
                   >
-                    <Icon name="archive" size={18} />
+                    <Icon name="archive" />
                   </button>
                 }
                 onConfirm={(close) =>
@@ -493,6 +497,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             ) : null}
             <PaperConfirm
               title={`Удалить «${entry.name}»?`}
+              tooltip={isUsed ? usedReason : "Удалить"}
               confirmLabel="Удалить"
               loading={saving}
               disabled={isUsed || !canMutate || blocked}
@@ -504,25 +509,14 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               }
               trigger={
                 <button
+                  data-paper-icon-button="danger"
                   type="button"
                   aria-label={
                     isUsed ? `Удаление недоступно: ${usedReason}` : `Удалить ${entry.name}`
                   }
-                  title={
-                    isUsed
-                      ? kind
-                        ? "Вид контакта уже использовался"
-                        : isExpenseCategories
-                          ? "Категория уже использовалась"
-                          : isRooms
-                            ? "Помещение уже назначалось занятиям"
-                            : "Источник связан с клиентами"
-                      : "Удалить"
-                  }
                   data-guide-action="delete"
-                  className={recordStyles.danger}
                 >
-                  <Icon name="trash" size={18} />
+                  <Icon name="trash" />
                 </button>
               }
             />
@@ -657,6 +651,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             <>
               <PaperTooltip title="Помощь">
                 <PaperButton
+                  iconOnly
                   aria-label="Помощь"
                   icon={<Icon name="help" />}
                   data-guide-target="catalogue-help"
@@ -665,6 +660,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               </PaperTooltip>
               <PaperTooltip title="Обновить">
                 <PaperButton
+                  iconOnly
                   aria-label="Обновить"
                   icon={<Icon name="refresh" />}
                   data-guide-target="catalogue-refresh"

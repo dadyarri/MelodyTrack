@@ -313,6 +313,7 @@ export function PersonalProfileSettings() {
         {profile ? (
           <PaperTooltip title="Изменить профиль">
             <PaperButton
+              iconOnly
               aria-label="Изменить профиль"
               icon={<Icon name="edit" />}
               variant="primary"
@@ -333,6 +334,7 @@ export function PersonalProfileSettings() {
           <span>Не удалось загрузить профиль.</span>
           <PaperTooltip title="Повторить загрузку профиля" disabled={offline}>
             <PaperButton
+              iconOnly
               aria-label="Повторить загрузку профиля"
               icon={<Icon name="refresh" />}
               onClick={() => setLoadAttempt((attempt) => attempt + 1)}
@@ -456,6 +458,7 @@ export function PersonalProfileSettings() {
                 disabled={!activeKinds.length || saving || offline}
               >
                 <PaperButton
+                  iconOnly
                   aria-label="Добавить контакт"
                   icon={<Icon name="plus" />}
                   disabled={!activeKinds.length || saving || offline}
@@ -529,6 +532,7 @@ export function PersonalProfileSettings() {
                     </label>
                     <PaperTooltip title="Удалить контакт">
                       <PaperButton
+                        iconOnly
                         variant="danger"
                         aria-label={`Удалить контакт ${index + 1}`}
                         icon={<Icon name="trash" />}

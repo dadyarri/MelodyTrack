@@ -117,9 +117,10 @@ export function CollectionDataView<T>({
           {search !== "" && (
             <PaperTooltip title="Очистить поиск">
               <PaperButton
+                iconOnly
                 className={styles.clearSearch}
                 aria-label="Очистить поиск"
-                icon={<Icon name="close" size={18} />}
+                icon={<Icon name="close" />}
                 onClick={() => {
                   onSearchChange("");
                   searchInput.current?.focus();

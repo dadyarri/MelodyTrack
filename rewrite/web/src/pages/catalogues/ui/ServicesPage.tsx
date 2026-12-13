@@ -342,23 +342,25 @@ export function ServicesPage() {
           <div className={recordStyles.rowActions}>
             <PaperTooltip title="Изменить">
               <button
+                data-paper-icon-button=""
                 type="button"
                 aria-label={`Изменить ${entry.name}`}
                 data-guide-action="edit"
                 disabled={disabled}
                 onClick={() => (draft ? editor.resume() : editor.begin(entry))}
               >
-                <Icon name="edit" size={18} />
+                <Icon name="edit" />
               </button>
             </PaperTooltip>
             <PaperTooltip title="История цен">
               <button
+                data-paper-icon-button=""
                 type="button"
                 aria-label={`История цен: ${entry.name}`}
                 data-guide-action="history"
                 onClick={() => setHistoryId(entry.id)}
               >
-                <Icon name="history" size={18} />
+                <Icon name="history" />
               </button>
             </PaperTooltip>
             <PaperTooltip
@@ -366,13 +368,14 @@ export function ServicesPage() {
               disabled={disabled || entry.isConsultation}
             >
               <button
+                data-paper-icon-button=""
                 type="button"
                 aria-label={`Назначить цену: ${entry.name}`}
                 data-guide-action="price"
                 disabled={disabled || entry.isConsultation}
                 onClick={() => (draft ? editor.resume() : editor.begin(entry, "price"))}
               >
-                <Icon name="editPrice" size={18} />
+                <Icon name="editPrice" />
               </button>
             </PaperTooltip>
             {entry.isArchived ? (
@@ -395,12 +398,13 @@ export function ServicesPage() {
                 }
                 trigger={
                   <button
+                    data-paper-icon-button=""
                     type="button"
                     aria-label={`Восстановить ${entry.name}`}
                     data-guide-action="restore"
                     disabled={restoreDisabled}
                   >
-                    <Icon name="restore" size={18} />
+                    <Icon name="restore" />
                   </button>
                 }
               />
@@ -424,12 +428,13 @@ export function ServicesPage() {
                 }
                 trigger={
                   <button
+                    data-paper-icon-button=""
                     type="button"
                     aria-label={`Архивировать ${entry.name}`}
                     data-guide-action="archive"
                     disabled={disabled}
                   >
-                    <Icon name="archive" size={18} />
+                    <Icon name="archive" />
                   </button>
                 }
               />
@@ -521,6 +526,7 @@ export function ServicesPage() {
             <>
               <PaperTooltip title="Помощь">
                 <PaperButton
+                  iconOnly
                   aria-label="Помощь"
                   icon={<Icon name="help" />}
                   data-guide-target="services-help"
@@ -529,6 +535,7 @@ export function ServicesPage() {
               </PaperTooltip>
               <PaperTooltip title="Обновить">
                 <PaperButton
+                  iconOnly
                   aria-label="Обновить"
                   icon={<Icon name="refresh" />}
                   data-guide-target="services-refresh"

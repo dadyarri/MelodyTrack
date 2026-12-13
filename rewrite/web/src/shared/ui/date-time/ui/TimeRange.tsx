@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { useId, useRef, useState } from "react";
 import { Icon } from "../../Icon";
 import { PaperButton } from "../../paper/PaperButton";
+import { PaperTooltip } from "../../paper/PaperTooltip";
 import { parseTime } from "../model/calendar";
 import { ClockFace } from "./ClockFace";
 import styles from "./date-time.module.css";
@@ -80,19 +81,21 @@ export function TimeRange({
             <Icon name="clock" size={18} />
           </Popover.Trigger>
           {(value.from || value.to) && (
-            <button
-              type="button"
-              className={styles.dateTimeClear}
-              aria-label={`${label}: очистить`}
-              disabled={disabled}
-              onClick={() => {
-                setOpen(false);
-                onChange({ from: null, to: null });
-                trigger.current?.focus();
-              }}
-            >
-              <Icon name="close" size={18} />
-            </button>
+            <PaperTooltip title={`${label}: очистить`}>
+              <button
+                data-paper-icon-button=""
+                type="button"
+                aria-label={`${label}: очистить`}
+                disabled={disabled}
+                onClick={() => {
+                  setOpen(false);
+                  onChange({ from: null, to: null });
+                  trigger.current?.focus();
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </PaperTooltip>
           )}
         </div>
         <Popover.Portal>

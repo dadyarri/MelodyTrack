@@ -3,7 +3,7 @@ import { StaffSignInForm } from "@/features/staff-access";
 import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
-import { PaperButton } from "@/shared/ui/paper";
+import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./SignInPage.module.css";
 
 export function SignInPage({
@@ -20,13 +20,15 @@ export function SignInPage({
       <section className={styles.panel} aria-labelledby="sign-in-heading">
         <header className={styles.topbar}>
           <Brand />
-          <PaperButton
-            className={styles.appearanceToggle}
-            icon={<Icon name={appearance === "light" ? "moon" : "sun"} />}
-            onClick={onToggleAppearance}
-            aria-label={appearance === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
-            title={appearance === "light" ? "Тёмная тема" : "Светлая тема"}
-          />
+          <PaperTooltip title={appearance === "light" ? "Тёмная тема" : "Светлая тема"}>
+            <PaperButton
+              iconOnly
+              className={styles.appearanceToggle}
+              icon={<Icon name={appearance === "light" ? "moon" : "sun"} />}
+              onClick={onToggleAppearance}
+              aria-label={appearance === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
+            />
+          </PaperTooltip>
         </header>
         <div className={styles.content}>
           <div className={styles.intro}>

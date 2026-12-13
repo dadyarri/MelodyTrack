@@ -143,14 +143,14 @@ const clientSteps: TourStep[] = [
     title: "Открытие карточки",
     text: "Кнопка с карточкой открывает профиль, контакты и доступные вам платежи клиента. То же действие доступно по нажатию на ФИО или строку таблицы.",
     selector:
-      '[data-guide-target="client-directory"] tbody > tr[data-row-id]:first-child button[title="Открыть карточку"]',
+      '[data-guide-target="client-directory"] tbody > tr[data-row-id]:first-child button[aria-label^="Открыть карточку:"]',
     page: "clients",
   },
   {
     title: "Изменение карточки",
     text: "Карандаш открывает форму редактирования профиля и контактов. Кнопка доступна сотрудникам с правом изменения клиентов.",
     selector:
-      '[data-guide-target="client-directory"] tbody > tr[data-row-id]:first-child button[title="Изменить карточку"]',
+      '[data-guide-target="client-directory"] tbody > tr[data-row-id]:first-child button[aria-label^="Изменить карточку:"]',
     page: "clients",
   },
   {

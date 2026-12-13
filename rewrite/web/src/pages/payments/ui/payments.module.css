@@ -50,7 +50,7 @@
 }
 .serviceRow {
   display: grid;
-  grid-template-columns: minmax(96px, 120px) auto minmax(0, 1fr);
+  grid-template-columns: minmax(112px, 128px) auto minmax(0, 1fr);
   align-items: end;
   gap: 8px;
 }
@@ -60,6 +60,12 @@
   min-height: var(--control-height, 44px);
   color: var(--color-muted);
   font-size: 20px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .serviceRow {
+    grid-template-columns: 136px auto minmax(0, 1fr);
+  }
 }
 .editorActions {
   display: flex;

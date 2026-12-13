@@ -2,6 +2,7 @@ import { NumberField } from "@base-ui/react/number-field";
 import type { ComponentProps } from "react";
 import { Icon } from "../Icon";
 import styles from "./PaperNumberInput.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 
 type PaperNumberInputProps = Pick<
   ComponentProps<typeof NumberField.Root>,
@@ -26,12 +27,16 @@ export function PaperNumberInput({
     <NumberField.Root {...props} allowOutOfRange className={styles.root}>
       <NumberField.Group className={styles.group}>
         <NumberField.Input autoFocus={autoFocus} aria-label={label} className={styles.input} />
-        <NumberField.Increment className={styles.button} aria-label="Увеличить">
-          <Icon name="plus" size={14} />
-        </NumberField.Increment>
-        <NumberField.Decrement className={styles.button} aria-label="Уменьшить">
-          <span aria-hidden="true">−</span>
-        </NumberField.Decrement>
+        <PaperTooltip title="Увеличить">
+          <NumberField.Increment data-paper-icon-button="" aria-label="Увеличить">
+            <Icon name="plus" />
+          </NumberField.Increment>
+        </PaperTooltip>
+        <PaperTooltip title="Уменьшить">
+          <NumberField.Decrement data-paper-icon-button="" aria-label="Уменьшить">
+            <Icon name="minus" />
+          </NumberField.Decrement>
+        </PaperTooltip>
       </NumberField.Group>
     </NumberField.Root>
   );

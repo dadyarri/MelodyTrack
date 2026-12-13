@@ -161,8 +161,8 @@ export function StaffNotificationInbox({
               {loading ? <LoadingIndicator size="small" /> : null}
               <PaperTooltip title="Прочитать все">
                 <PaperButton
+                  iconOnly
                   className={styles.readAll}
-                  size="small"
                   aria-label="Прочитать все уведомления"
                   icon={<Icon name="checks" />}
                   disabled={unreadCount === 0 || markingId !== null || (offline && !canQueueReads)}
@@ -238,7 +238,7 @@ export function StaffNotificationInbox({
                       {unread || pendingRead ? (
                         <PaperTooltip title={pendingRead ? "Ожидает синхронизации" : "Прочитать"}>
                           <PaperButton
-                            size="small"
+                            iconOnly
                             icon={<Icon name="check" />}
                             disabled={
                               pendingRead || markingId !== null || (offline && !canQueueReads)

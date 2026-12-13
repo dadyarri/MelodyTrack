@@ -72,20 +72,6 @@
   font-size: 12px;
 }
 
-.contactAction {
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  color: inherit;
-  border-radius: var(--control-radius, 6px);
-}
-
-.contactAction:hover,
-.contactAction:focus-visible {
-  background: var(--color-elevated);
-}
-
 .profileForm {
   display: grid;
   gap: 18px;

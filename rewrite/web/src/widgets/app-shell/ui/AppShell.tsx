@@ -250,8 +250,9 @@ function ShellContent({
 
       <div className={styles.workspaceMain}>
         <header className={styles.workspaceHeader}>
-          <PaperTooltip title={sidebarCollapsed && "Развернуть меню"} side="right">
+          <PaperTooltip title={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"} side="right">
             <PaperButton
+              iconOnly
               className={styles.desktopMenuToggle}
               aria-label={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"}
               aria-expanded={!sidebarCollapsed}
@@ -261,54 +262,66 @@ function ShellContent({
             />
           </PaperTooltip>
           <div className={styles.mobileBrand}>
-            <PaperButton
-              className={styles.mobileMenuTrigger}
-              aria-label="Открыть меню"
-              aria-expanded={menuOpen}
-              aria-controls="mobile-app-navigation"
-              icon={<Icon name="menu" />}
-              onClick={() => setMenuOpen(true)}
-            />
+            <PaperTooltip title="Открыть меню">
+              <PaperButton
+                iconOnly
+                aria-label="Открыть меню"
+                aria-expanded={menuOpen}
+                aria-controls="mobile-app-navigation"
+                icon={<Icon name="menu" />}
+                onClick={() => setMenuOpen(true)}
+              />
+            </PaperTooltip>
             <Brand />
           </div>
           <div className={styles.headerActions}>
             {syncStatus}
-            <button
-              type="button"
-              className={styles.notificationsTrigger}
-              aria-label={
-                notifications.unreadCount > 0
-                  ? `Уведомления, непрочитанных: ${notifications.unreadCount}`
-                  : "Уведомления"
-              }
-              aria-expanded={notificationsOpen}
-              data-guide-target="staff-notifications"
-              onClick={() => setNotificationsOpen(true)}
-            >
-              <Icon name="bell" size={24} />
-              {notifications.unreadCount > 0 ? (
-                <span className={styles.notificationCount} aria-hidden="true">
-                  {notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}
-                </span>
-              ) : null}
-            </button>
-            <Menu.Root>
-              <Menu.Trigger
+            <PaperTooltip title="Уведомления">
+              <button
+                data-paper-icon-button=""
                 type="button"
-                disabled={signingOut}
-                aria-busy={signingOut || undefined}
-                aria-label={`Меню пользователя ${staff?.firstName?.trim() || staff?.login || ""}`}
-                className={styles.accountMenuTrigger}
+                className={styles.notificationsTrigger}
+                aria-label={
+                  notifications.unreadCount > 0
+                    ? `Уведомления, непрочитанных: ${notifications.unreadCount}`
+                    : "Уведомления"
+                }
+                aria-expanded={notificationsOpen}
+                data-icon-button-open={notificationsOpen || undefined}
+                data-guide-target="staff-notifications"
+                onClick={() => setNotificationsOpen(true)}
               >
-                <span className={styles.accountIcon}>
-                  <Icon name="profile" size={24} />
-                </span>
-                <span className={styles.accountGreeting}>
-                  Привет, {staff?.firstName?.trim() || staff?.login}
-                </span>
-                {signingOut ? <LoadingIndicator size="small" /> : null}
-                <Icon name="chevronDown" size={16} />
-              </Menu.Trigger>
+                <Icon name="bell" />
+                {notifications.unreadCount > 0 ? (
+                  <span className={styles.notificationCount} aria-hidden="true">
+                    {notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}
+                  </span>
+                ) : null}
+              </button>
+            </PaperTooltip>
+            <Menu.Root>
+              <PaperTooltip title="Меню пользователя">
+                <Menu.Trigger
+                  data-paper-icon-button=""
+                  type="button"
+                  disabled={signingOut}
+                  aria-busy={signingOut || undefined}
+                  aria-label={`Меню пользователя ${staff?.firstName?.trim() || staff?.login || ""}`}
+                  className={styles.accountMenuTrigger}
+                >
+                  {signingOut ? (
+                    <LoadingIndicator size="small" />
+                  ) : (
+                    <span className={styles.accountIcon}>
+                      <Icon name="profile" />
+                    </span>
+                  )}
+                  <span className={styles.accountGreeting}>
+                    Привет, {staff?.firstName?.trim() || staff?.login}
+                  </span>
+                  <Icon name="chevronDown" size={16} />
+                </Menu.Trigger>
+              </PaperTooltip>
               <Menu.Portal>
                 <Menu.Positioner
                   className={styles.menuPositioner}
@@ -323,7 +336,7 @@ function ShellContent({
                       disabled={signingOut}
                       onClick={() => navigate("/settings")}
                     >
-                      <Icon name="profile" />
+                      <Icon name="settings" />
                       Настройки
                     </Menu.Item>
                     <Menu.Item

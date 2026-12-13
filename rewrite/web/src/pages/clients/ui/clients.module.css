@@ -118,10 +118,6 @@
   align-items: center;
   gap: 8px;
 }
-.client-profile-actions button {
-  min-width: 40px;
-  min-height: 40px;
-}
 .directory-profile-fields {
   display: grid;
   gap: 16px;

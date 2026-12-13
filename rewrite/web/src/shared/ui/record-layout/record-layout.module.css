@@ -1,5 +1,6 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   width: 100%;
   min-width: 0;
@@ -23,42 +24,6 @@
   display: flex;
   align-items: center;
   gap: 2px;
-}
-
-.rowActions button,
-.rowActions a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 0;
-  border-radius: 4px;
-  padding: 6px;
-  background: none;
-  color: var(--color-primary);
-  cursor: pointer;
-}
-
-.rowActions button:hover:not(:disabled),
-.rowActions a:hover {
-  background: var(--color-elevated);
-}
-
-.rowActions button:focus-visible,
-.rowActions a:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-.rowActions button:disabled {
-  color: var(--color-muted);
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.rowActions .danger {
-  color: var(--color-error);
 }
 
 .formFields {
@@ -99,11 +64,5 @@
 @media (max-width: 767px) {
   .heading {
     flex-wrap: wrap;
-  }
-
-  .rowActions button,
-  .rowActions a {
-    min-width: 44px;
-    min-height: 44px;
   }
 }

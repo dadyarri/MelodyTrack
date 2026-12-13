@@ -98,6 +98,7 @@ export function ClientNotesSection({
         <div className={styles["client-notes-actions"]}>
           <PaperTooltip title="История изменений">
             <PaperButton
+              iconOnly
               aria-label="История изменений заметок"
               aria-expanded={historyOpen}
               aria-controls={historyId}
@@ -108,6 +109,7 @@ export function ClientNotesSection({
           {canEdit && changed ? (
             <PaperTooltip title="Сохранить заметки">
               <PaperButton
+                iconOnly
                 variant="primary"
                 aria-label="Сохранить"
                 icon={<Icon name="check" />}

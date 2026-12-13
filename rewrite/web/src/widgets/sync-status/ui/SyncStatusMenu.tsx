@@ -64,28 +64,30 @@ export function SyncStatusMenu() {
     <>
       <PaperTooltip title={label}>
         <button
+          data-paper-icon-button=""
           type="button"
           className={styles.trigger}
           aria-label={`Синхронизация: ${label}`}
           aria-expanded={open}
+          data-icon-button-open={open || undefined}
           onClick={() => setOpen(true)}
         >
           <span className={styles.icons} aria-hidden="true">
             <span className={styles.layer} data-visible={state === "synced"}>
-              <Icon name="cloudCheck" size={24} />
+              <Icon name="cloudCheck" />
             </span>
             <span className={styles.layer} data-visible={state === "offline"}>
-              <Icon name="cloudOff" size={24} />
+              <Icon name="cloudOff" />
             </span>
             <span
               className={styles.layer}
               data-visible={state === "syncing" || state === "waiting"}
             >
-              <Icon name="cloudUpload" size={24} />
+              <Icon name="cloudUpload" />
               {state === "syncing" ? <span className={styles.spinner} /> : null}
             </span>
             <span className={styles.layer} data-visible={state === "attention"}>
-              <Icon name="cloudWarning" size={24} />
+              <Icon name="cloudWarning" />
             </span>
           </span>
           {count ? <span className={styles.count}>{count}</span> : null}

@@ -312,6 +312,7 @@ function EditorAction({
   return (
     <PaperTooltip title={label} disabled={disabled}>
       <PaperButton
+        iconOnly
         className={styles.iconButton}
         aria-label={label}
         {...(remove ? { variant: "danger" as const } : {})}

@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "../Icon";
 import styles from "./PaperDialog.module.css";
+import { PaperTooltip } from "./PaperTooltip";
 
 export function PaperDialog({
   open,
@@ -31,9 +32,11 @@ export function PaperDialog({
         <Dialog.Popup className={`${styles.popup} ${className}`} style={popupStyle}>
           <header className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
-            <Dialog.Close aria-label="Закрыть окно" title="Закрыть окно" className={styles.close}>
-              <Icon name="close" />
-            </Dialog.Close>
+            <PaperTooltip title="Закрыть окно">
+              <Dialog.Close data-paper-icon-button="" aria-label="Закрыть окно">
+                <Icon name="close" />
+              </Dialog.Close>
+            </PaperTooltip>
           </header>
           <div className={styles.body}>{children}</div>
           {footer !== undefined && <footer className={styles.footer}>{footer}</footer>}

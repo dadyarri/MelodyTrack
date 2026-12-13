@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../../Icon";
 import { PaperButton } from "../../paper/PaperButton";
+import { PaperTooltip } from "../../paper/PaperTooltip";
 import { parseTime } from "../model/calendar";
 import { ClockFace } from "./ClockFace";
 import styles from "./date-time.module.css";
@@ -131,27 +132,37 @@ export function TimeInput({
               }
             }}
           />
-          <button
-            type="button"
-            className={`${styles.dateTimeClear}${draft || value ? "" : ` ${styles.timeClearEmpty}`}`}
-            aria-label={`${label}: очистить`}
-            aria-hidden={!draft && !value}
-            tabIndex={draft || value ? undefined : -1}
-            disabled={disabled || (!draft && !value)}
-            onClick={() => {
-              setDraft("");
-              setInvalid(false);
-              input.current?.setCustomValidity("");
-              setOpen(false);
-              onChange(null);
-              input.current?.focus();
-            }}
-          >
-            <Icon name="close" size={18} />
-          </button>
-          <Popover.Trigger type="button" aria-label={`${label}: открыть часы`} disabled={disabled}>
-            <Icon name="clock" size={18} />
-          </Popover.Trigger>
+          <PaperTooltip title={`${label}: очистить`}>
+            <button
+              data-paper-icon-button=""
+              type="button"
+              className={draft || value ? undefined : styles.timeClearEmpty}
+              aria-label={`${label}: очистить`}
+              aria-hidden={!draft && !value}
+              tabIndex={draft || value ? undefined : -1}
+              disabled={disabled || (!draft && !value)}
+              onClick={() => {
+                setDraft("");
+                setInvalid(false);
+                input.current?.setCustomValidity("");
+                setOpen(false);
+                onChange(null);
+                input.current?.focus();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          </PaperTooltip>
+          <PaperTooltip title={`${label}: открыть часы`}>
+            <Popover.Trigger
+              data-paper-icon-button=""
+              type="button"
+              aria-label={`${label}: открыть часы`}
+              disabled={disabled}
+            >
+              <Icon name="clock" />
+            </Popover.Trigger>
+          </PaperTooltip>
         </div>
         <Popover.Portal>
           <Popover.Positioner

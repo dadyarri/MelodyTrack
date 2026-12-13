@@ -132,32 +132,38 @@ function QuickActions({
 }) {
   return (
     <div className={recordStyles.rowActions}>
-      <button
-        type="button"
-        aria-label={`Открыть карточку: ${clientName(client)}`}
-        title="Открыть карточку"
-        onClick={onOpen}
-      >
-        <Icon name="profile" size={18} />
-      </button>
-      {canWrite ? (
+      <PaperTooltip title="Открыть карточку">
         <button
+          data-paper-icon-button=""
           type="button"
-          aria-label={`Изменить карточку: ${clientName(client)}`}
-          title="Изменить карточку"
-          onClick={onEdit}
+          aria-label={`Открыть карточку: ${clientName(client)}`}
+          onClick={onOpen}
         >
-          <Icon name="edit" size={18} />
+          <Icon name="profile" />
         </button>
+      </PaperTooltip>
+      {canWrite ? (
+        <PaperTooltip title="Изменить карточку">
+          <button
+            data-paper-icon-button=""
+            type="button"
+            aria-label={`Изменить карточку: ${clientName(client)}`}
+            onClick={onEdit}
+          >
+            <Icon name="edit" />
+          </button>
+        </PaperTooltip>
       ) : null}
       {canReadSchedule ? (
-        <Link
-          to={`/calendar?client=${encodeURIComponent(client.id)}`}
-          aria-label={`Расписание: ${clientName(client)}`}
-          title="Расписание"
-        >
-          <Icon name="calendar" size={18} />
-        </Link>
+        <PaperTooltip title="Расписание">
+          <Link
+            data-paper-icon-button=""
+            to={`/calendar?client=${encodeURIComponent(client.id)}`}
+            aria-label={`Расписание: ${clientName(client)}`}
+          >
+            <Icon name="calendar" />
+          </Link>
+        </PaperTooltip>
       ) : null}
     </div>
   );
@@ -1498,6 +1504,7 @@ function ClientDirectory() {
               <>
                 <PaperTooltip title="Помощь">
                   <PaperButton
+                    iconOnly
                     aria-label="Помощь"
                     icon={<Icon name="help" />}
                     onClick={openClientGuide}
@@ -1505,6 +1512,7 @@ function ClientDirectory() {
                 </PaperTooltip>
                 <PaperTooltip title="Обновить">
                   <PaperButton
+                    iconOnly
                     aria-label="Обновить"
                     icon={<Icon name="refresh" />}
                     onClick={refresh}
@@ -1573,6 +1581,7 @@ function ClientDirectory() {
                   {canWrite ? (
                     <PaperTooltip title="Изменить карточку">
                       <PaperButton
+                        iconOnly
                         aria-label="Изменить карточку"
                         icon={<Icon name="edit" />}
                         disabled={paymentPending}
@@ -1583,6 +1592,7 @@ function ClientDirectory() {
                   {selectedCard.isArchived && canWrite ? (
                     <PaperTooltip title="Вернуть в работу">
                       <PaperButton
+                        iconOnly
                         variant="primary"
                         aria-label="Вернуть в работу"
                         icon={<Icon name="restore" />}
@@ -1594,6 +1604,7 @@ function ClientDirectory() {
                   ) : null}
                   <PaperTooltip title="Проверка связанных записей ещё не подключена.">
                     <PaperButton
+                      iconOnly
                       disabled
                       aria-label="В архив"
                       icon={<Icon name="archive" />}

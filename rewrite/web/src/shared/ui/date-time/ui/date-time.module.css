@@ -48,15 +48,15 @@
 .dateTimeInput input::placeholder {
   color: var(--color-muted);
 }
-.dateTimeInput button,
-.dateTimeCalendar button {
+.dateTimeInput button:where(:not([data-paper-icon-button])),
+.dateTimeCalendar button:where(:not([data-paper-icon-button])) {
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
-.dateTimeInput button {
+.dateTimeInput button:where(:not([data-paper-icon-button])) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -64,10 +64,6 @@
   min-width: 44px;
   min-height: 44px;
   padding: 8px;
-}
-.dateTimeInput .dateTimeClear {
-  color: var(--color-muted);
-  font-size: 20px;
 }
 .dateTimeInput .dateRangeTrigger {
   flex: 1;
@@ -88,8 +84,8 @@
 .dateTimeInputDisabled {
   opacity: 0.55;
 }
-.dateTimeInput button:disabled,
-.dateTimeCalendar button:disabled {
+.dateTimeInput button:where(:not([data-paper-icon-button])):disabled,
+.dateTimeCalendar button:where(:not([data-paper-icon-button])):disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -212,13 +208,9 @@
 }
 .dateTimeCalendarHeading {
   display: grid;
-  grid-template-columns: 44px 44px minmax(0, 1fr) 44px 44px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   align-items: center;
   margin-bottom: 8px;
-}
-.dateTimeCalendarHeading button {
-  min-height: 44px;
-  font-size: 22px;
 }
 .dateTimeCalendarMonth {
   text-align: center;
@@ -255,7 +247,7 @@
   padding: 4px;
   border-radius: 6px;
 }
-.dateTimeCalendar button:hover:not(:disabled) {
+.dateTimeCalendar button:where(:not([data-paper-icon-button])):hover:not(:disabled) {
   background: var(--color-soft);
 }
 .dateTimeCalendar .dateTimeCalendarOutside {

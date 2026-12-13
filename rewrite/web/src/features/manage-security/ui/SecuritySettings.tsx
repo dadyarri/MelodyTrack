@@ -40,7 +40,7 @@ function SecurityAction({
 }) {
   return (
     <PaperTooltip title={label} disabled={Boolean(props.disabled || props.loading)}>
-      <PaperButton {...props} aria-label={label} icon={<Icon name={iconName} />} />
+      <PaperButton iconOnly {...props} aria-label={label} icon={<Icon name={iconName} />} />
     </PaperTooltip>
   );
 }
@@ -635,10 +635,10 @@ export function SecuritySettings() {
                     <PaperConfirm
                       trigger={
                         <PaperButton
+                          iconOnly
                           aria-label={`Удалить ключ доступа ${index + 1}`}
                           icon={<Icon name="trash" />}
                           variant="danger"
-                          size="small"
                           disabled={!canRemovePasskey()}
                         />
                       }
@@ -699,10 +699,10 @@ export function SecuritySettings() {
                     <PaperConfirm
                       trigger={
                         <PaperButton
+                          iconOnly
                           aria-label={`Завершить сеанс: ${sessionLabel(session)}`}
                           icon={<Icon name="logout" />}
                           variant="danger"
-                          size="small"
                         />
                       }
                       tooltip="Завершить сеанс"

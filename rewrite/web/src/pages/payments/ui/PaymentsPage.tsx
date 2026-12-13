@@ -809,36 +809,38 @@ export function PaymentsPage() {
             render: (item: PaymentHistoryItem) => (
               <div className={recordStyles.rowActions}>
                 {canEditRow(item) ? (
-                  <button
-                    type="button"
-                    title="Редактировать платёж"
-                    aria-label={`Редактировать платёж от ${dateFormat.format(new Date(item.paidAt))}`}
-                    data-guide-target="payment-edit"
-                    onClick={() => {
-                      setEditOptions(null);
-                      setEditError(null);
-                      setEditingOwner(staff?.staffId ?? null);
-                      setEditQuery({ q: "", serviceId: "", paidAt: "" });
-                      setEditingPayment(item);
-                    }}
-                  >
-                    <Icon name="edit" size={18} />
-                  </button>
+                  <PaperTooltip title="Редактировать платёж">
+                    <button
+                      data-paper-icon-button=""
+                      type="button"
+                      aria-label={`Редактировать платёж от ${dateFormat.format(new Date(item.paidAt))}`}
+                      data-guide-target="payment-edit"
+                      onClick={() => {
+                        setEditOptions(null);
+                        setEditError(null);
+                        setEditingOwner(staff?.staffId ?? null);
+                        setEditQuery({ q: "", serviceId: "", paidAt: "" });
+                        setEditingPayment(item);
+                      }}
+                    >
+                      <Icon name="edit" />
+                    </button>
+                  </PaperTooltip>
                 ) : null}
                 {canDeleteRow(item) ? (
                   <PaperConfirm
                     trigger={
                       <button
+                        data-paper-icon-button="danger"
                         type="button"
-                        title="Удалить платёж"
-                        className={recordStyles.danger}
                         aria-label={`Удалить платёж от ${dateFormat.format(new Date(item.paidAt))}`}
                         data-guide-target="payment-delete"
                       >
-                        <Icon name="trash" size={18} />
+                        <Icon name="trash" />
                       </button>
                     }
                     title="Удалить платёж?"
+                    tooltip="Удалить платёж"
                     confirmLabel="Удалить"
                     loading={deletingPaymentId === item.id}
                     onConfirm={(close) => {
@@ -998,6 +1000,7 @@ export function PaymentsPage() {
               <>
                 <PaperTooltip title="Помощь">
                   <PaperButton
+                    iconOnly
                     aria-label="Помощь"
                     icon={<Icon name="help" />}
                     onClick={() => training.openPaymentGuide()}
@@ -1005,6 +1008,7 @@ export function PaymentsPage() {
                 </PaperTooltip>
                 <PaperTooltip title="Обновить">
                   <PaperButton
+                    iconOnly
                     aria-label="Обновить"
                     icon={<Icon name="refresh" />}
                     onClick={reload}

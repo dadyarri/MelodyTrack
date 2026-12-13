@@ -9,7 +9,7 @@ import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
 import { useErrorNotification } from "@/shared/ui/notifications";
-import { PaperButton } from "@/shared/ui/paper";
+import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./calendar.module.css";
 
 const resultLabels: Record<AppointmentResult, string> = {
@@ -128,15 +128,19 @@ export function AppointmentResultPopover({
         onOpenChange(nextOpen);
       }}
     >
-      <Popover.Trigger
-        ref={trigger}
-        className={styles.completeAppointment}
-        aria-label={`Отметить результаты: ${appointment.serviceName}, ${appointment.participants.map((person) => person.clientName).join(" и ")}`}
-        title={disabledByTime ? "Будущее занятие можно отменить" : undefined}
-        onClick={(event) => event.stopPropagation()}
+      <PaperTooltip
+        title={disabledByTime ? "Будущее занятие можно отменить" : "Отметить результаты"}
       >
-        <Icon name="edit" />
-      </Popover.Trigger>
+        <Popover.Trigger
+          data-paper-icon-button=""
+          ref={trigger}
+          className={styles.completeAppointment}
+          aria-label={`Отметить результаты: ${appointment.serviceName}, ${appointment.participants.map((person) => person.clientName).join(" и ")}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Icon name="edit" />
+        </Popover.Trigger>
+      </PaperTooltip>
       <Popover.Portal>
         <Popover.Positioner
           anchor={() => trigger.current?.closest("[data-appointment-id]") ?? null}
@@ -159,17 +163,18 @@ export function AppointmentResultPopover({
           >
             <div className={styles.resultHeader}>
               <Popover.Title className={styles.resultTitle}>Результат занятия</Popover.Title>
-              <Popover.Close
-                disabled={busy}
-                render={
-                  <PaperButton
-                    size="small"
-                    className={styles.resultIcon}
-                    aria-label="Закрыть форму результатов"
-                    icon={<Icon name="close" />}
-                  />
-                }
-              />
+              <PaperTooltip title="Закрыть форму результатов">
+                <Popover.Close
+                  disabled={busy}
+                  render={
+                    <PaperButton
+                      iconOnly
+                      aria-label="Закрыть форму результатов"
+                      icon={<Icon name="close" />}
+                    />
+                  }
+                />
+              </PaperTooltip>
             </div>
             <Popover.Description className={styles.resultHint}>
               Выберите результат для участников занятия.
@@ -180,33 +185,34 @@ export function AppointmentResultPopover({
                 <fieldset className={styles.resultChoices}>
                   <legend className={styles.visuallyHidden}>Результат: {person.clientName}</legend>
                   {(["scheduled", "completed", "burned", "cancelled"] as const).map((status) => (
-                    <PaperButton
-                      key={status}
-                      size="small"
-                      className={styles.resultIcon}
-                      data-result={status}
-                      aria-label={`${resultLabels[status]}: ${person.clientName}`}
-                      aria-pressed={selectedResult(person) === status}
-                      disabled={
-                        busy ||
-                        (disabledByTime && status !== "cancelled" && status !== "scheduled") ||
-                        Boolean(frozenCommand)
-                      }
-                      icon={
-                        <Icon
-                          name={
-                            status === "scheduled"
-                              ? "restore"
-                              : status === "completed"
-                                ? "check"
-                                : status === "burned"
-                                  ? "flame"
-                                  : "close"
-                          }
-                        />
-                      }
-                      onClick={() => changeResult(person.clientId, status)}
-                    />
+                    <PaperTooltip key={status} title={resultLabels[status]}>
+                      <PaperButton
+                        iconOnly
+                        className={styles.resultIcon}
+                        data-result={status}
+                        aria-label={`${resultLabels[status]}: ${person.clientName}`}
+                        aria-pressed={selectedResult(person) === status}
+                        disabled={
+                          busy ||
+                          (disabledByTime && status !== "cancelled" && status !== "scheduled") ||
+                          Boolean(frozenCommand)
+                        }
+                        icon={
+                          <Icon
+                            name={
+                              status === "scheduled"
+                                ? "restore"
+                                : status === "completed"
+                                  ? "check"
+                                  : status === "burned"
+                                    ? "flame"
+                                    : "close"
+                            }
+                          />
+                        }
+                        onClick={() => changeResult(person.clientId, status)}
+                      />
+                    </PaperTooltip>
                   ))}
                 </fieldset>
               </div>

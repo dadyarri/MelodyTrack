@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Icon } from "../../Icon";
+import { PaperTooltip } from "../../paper/PaperTooltip";
 import {
   addDays,
   addMonths,
@@ -140,45 +141,57 @@ export function Calendar({
   return (
     <dialog open className={styles.dateTimeCalendar} aria-label="Календарь">
       <div className={styles.dateTimeCalendarHeading}>
-        <button
-          type="button"
-          aria-label="Предыдущий год"
-          disabled={!canNavigate(-12)}
-          onKeyDown={closeOnEscape}
-          onClick={() => navigate(-12)}
-        >
-          «
-        </button>
-        <button
-          type="button"
-          aria-label="Предыдущий месяц"
-          disabled={!canNavigate(-1)}
-          onKeyDown={closeOnEscape}
-          onClick={() => navigate(-1)}
-        >
-          <Icon name="previous" size={18} />
-        </button>
+        <PaperTooltip title="Предыдущий год">
+          <button
+            data-paper-icon-button=""
+            type="button"
+            aria-label="Предыдущий год"
+            disabled={!canNavigate(-12)}
+            onKeyDown={closeOnEscape}
+            onClick={() => navigate(-12)}
+          >
+            <Icon name="previousYear" />
+          </button>
+        </PaperTooltip>
+        <PaperTooltip title="Предыдущий месяц">
+          <button
+            data-paper-icon-button=""
+            type="button"
+            aria-label="Предыдущий месяц"
+            disabled={!canNavigate(-1)}
+            onKeyDown={closeOnEscape}
+            onClick={() => navigate(-1)}
+          >
+            <Icon name="previous" />
+          </button>
+        </PaperTooltip>
         <span className={styles.dateTimeCalendarMonth} aria-live="polite">
           {monthFormat.format(dateAsUtc(month))}
         </span>
-        <button
-          type="button"
-          aria-label="Следующий месяц"
-          disabled={!canNavigate(1)}
-          onKeyDown={closeOnEscape}
-          onClick={() => navigate(1)}
-        >
-          <Icon name="next" size={18} />
-        </button>
-        <button
-          type="button"
-          aria-label="Следующий год"
-          disabled={!canNavigate(12)}
-          onKeyDown={closeOnEscape}
-          onClick={() => navigate(12)}
-        >
-          »
-        </button>
+        <PaperTooltip title="Следующий месяц">
+          <button
+            data-paper-icon-button=""
+            type="button"
+            aria-label="Следующий месяц"
+            disabled={!canNavigate(1)}
+            onKeyDown={closeOnEscape}
+            onClick={() => navigate(1)}
+          >
+            <Icon name="next" />
+          </button>
+        </PaperTooltip>
+        <PaperTooltip title="Следующий год">
+          <button
+            data-paper-icon-button=""
+            type="button"
+            aria-label="Следующий год"
+            disabled={!canNavigate(12)}
+            onKeyDown={closeOnEscape}
+            onClick={() => navigate(12)}
+          >
+            <Icon name="nextYear" />
+          </button>
+        </PaperTooltip>
       </div>
       <table
         className={styles.dateTimeCalendarGrid}
