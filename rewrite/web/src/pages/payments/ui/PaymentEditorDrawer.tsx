@@ -135,6 +135,7 @@ export function PaymentEditorDrawer({
   const [dateTouched, setDateTouched] = useState(false);
   const [comment, setComment] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [pendingSave, setPendingSave] = useState<PaymentUpdateCommand | null>(null);
   const [conflict, setConflict] = useState(false);
   const conflictOptionsRef = useRef<PaymentEditOptions | null>(null);
@@ -169,6 +170,7 @@ export function PaymentEditorDrawer({
     setPaidAt(localDateTime(originalPaidAt));
     setDateTouched(false);
     setComment(originalComment ?? "");
+    setDraftError(null);
     setSubmitError(null);
     setConflict(false);
     conflictOptionsRef.current = null;
@@ -210,7 +212,7 @@ export function PaymentEditorDrawer({
       })
       .catch(() => {
         if (active) {
-          setSubmitError("Не удалось восстановить черновик исправления.");
+          setDraftError("Не удалось восстановить черновик исправления.");
           setDraftReady(true);
         }
       });
@@ -273,8 +275,9 @@ export function PaymentEditorDrawer({
             "pending",
           ),
         );
-      void draftWrites.current.catch(() =>
-        setSubmitError("Черновик исправления не сохранён на устройстве."),
+      void draftWrites.current.then(
+        () => setDraftError(null),
+        () => setDraftError("Черновик исправления не сохранён на устройстве."),
       );
     }, 200);
     return () => window.clearTimeout(timer);
@@ -460,7 +463,7 @@ export function PaymentEditorDrawer({
       conflictOptionsRef.current = null;
       conflictReloadRequested.current = false;
     } catch {
-      setSubmitError("Не удалось удалить черновик исправления.");
+      setDraftError("Не удалось удалить черновик исправления.");
     } finally {
       setClearingDraft(false);
     }
@@ -606,7 +609,12 @@ export function PaymentEditorDrawer({
               aria-required={adminTodayOnly || undefined}
             />
           </label>
-          {submitError ? <p role="alert">{submitError}</p> : null}
+          {draftError || submitError ? (
+            <div role="alert">
+              {draftError && <p>{draftError}</p>}
+              {submitError && submitError !== draftError && <p>{submitError}</p>}
+            </div>
+          ) : null}
           {conflict ? (
             <PaperButton onClick={reloadConflict}>Загрузить актуальные данные</PaperButton>
           ) : null}

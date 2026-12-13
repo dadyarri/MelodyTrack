@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useStaffSession } from "@/entities/session";
 import {
   approveWorkingScheduleRequest,
@@ -66,6 +65,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [firstSetupPrompted, setFirstSetupPrompted] = useState(false);
   const inFlight = useRef(false);
   const online = status === "authenticated";
@@ -135,22 +135,21 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
     if (!overview || !staff || !editor || inFlight.current || !online || busy) return;
     const validation = validateSchedule(schedule);
     if (validation) {
-      setNotice(validation);
+      setActionError(validation);
       return;
     }
     if (editor.kind === "request" && !text.trim()) {
-      toast.error("Добавьте обязательный комментарий.", {
-        id: "working-schedule-required-comment",
-      });
+      setActionError("Добавьте обязательный комментарий.");
       return;
     }
     if (editor.kind === "direct" && !overview.availabilityCheckAvailable) {
-      setNotice("Прямое применение графика недоступно, пока не подключена проверка занятий.");
+      setActionError("Прямое применение графика недоступно, пока не подключена проверка занятий.");
       return;
     }
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
+    setActionError(null);
     const controller = new AbortController();
     try {
       const command = {
@@ -196,7 +195,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       setComment("");
       refresh();
     } catch (failure) {
-      if (!isAbortError(failure)) setNotice(toApiError(failure).message);
+      if (!isAbortError(failure)) setActionError(toApiError(failure).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -208,6 +207,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
+    setActionError(null);
     const controller = new AbortController();
     try {
       await mutate(
@@ -221,7 +221,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       setNotice("Заявка отозвана.");
       refresh();
     } catch (failure) {
-      if (!isAbortError(failure)) setNotice(toApiError(failure).message);
+      if (!isAbortError(failure)) setActionError(toApiError(failure).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -233,6 +233,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
+    setActionError(null);
     const controller = new AbortController();
     try {
       await mutate(
@@ -246,7 +247,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       setNotice("Заявка одобрена.");
       refresh();
     } catch (failure) {
-      if (!isAbortError(failure)) setNotice(toApiError(failure).message);
+      if (!isAbortError(failure)) setActionError(toApiError(failure).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -258,6 +259,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
+    setActionError(null);
     const controller = new AbortController();
     try {
       await mutate(
@@ -273,7 +275,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       setNotice("Заявка отклонена.");
       refresh();
     } catch (failure) {
-      if (!isAbortError(failure)) setNotice(toApiError(failure).message);
+      if (!isAbortError(failure)) setActionError(toApiError(failure).message);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -337,6 +339,11 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
       {notice && (
         <p className={styles.notice} role="status">
           {notice}
+        </p>
+      )}
+      {!editor && actionError && (
+        <p className={styles.error} role="alert">
+          {actionError}
         </p>
       )}
 
@@ -434,8 +441,12 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
         editor={editor}
         comment={comment}
         busy={busy}
+        error={actionError}
         availabilityCheckAvailable={overview.availabilityCheckAvailable}
-        onClose={() => setEditor(null)}
+        onClose={() => {
+          setActionError(null);
+          setEditor(null);
+        }}
         onCommentChange={setComment}
         onSave={(schedule, text) => void saveSchedule(schedule, text)}
         onReject={(requestItem, reason) => void reject(requestItem, reason)}
@@ -492,6 +503,7 @@ function WorkingScheduleDrawer({
   editor,
   comment,
   busy,
+  error,
   availabilityCheckAvailable,
   onClose,
   onCommentChange,
@@ -501,6 +513,7 @@ function WorkingScheduleDrawer({
   editor: EditorState | null;
   comment: string;
   busy: boolean;
+  error: string | null;
   availabilityCheckAvailable: boolean;
   onClose: () => void;
   onCommentChange: (comment: string) => void;
@@ -571,6 +584,11 @@ function WorkingScheduleDrawer({
         ) : undefined
       }
     >
+      {editor && error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
       {editor?.kind === "reject" ? (
         <label className={styles.field}>
           <span>Причина отказа *</span>

@@ -368,7 +368,7 @@ export function ClientPaymentsPanel({
           Клиента нужно восстановить, прежде чем вносить платёж.
         </p>
       ) : null}
-      {draftError ? (
+      {draftError && !(formOpen && canOpenForm) ? (
         <p className={styles.error} role="alert">
           {draftError}
         </p>
