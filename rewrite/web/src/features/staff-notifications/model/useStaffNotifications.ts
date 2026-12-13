@@ -28,6 +28,7 @@ export function useStaffNotifications() {
     owner && storage?.status === "unlocked" && storage.staffId === owner,
   );
   const canQueueReads = storageReady && supportsSafeQueue;
+  const reportCacheErrors = storageReady || storage?.status === "error";
   const storageGet = storage?.get;
   const storagePut = storage?.put;
   const storageRemove = storage?.remove;
@@ -101,7 +102,11 @@ export function useStaffNotifications() {
         setNotifications(result.value);
         setReceivedAt(result.receivedAt);
         setOfflineSnapshot(result.source === "cache");
-        setError(result.cacheError ? "Не удалось сохранить снимок уведомлений." : null);
+        setError(
+          result.cacheError && reportCacheErrors
+            ? "Не удалось сохранить снимок уведомлений."
+            : null,
+        );
       } catch (cause) {
         if (
           account === accountGeneration.current &&
@@ -123,7 +128,16 @@ export function useStaffNotifications() {
         if (loadController.current === controller) loadController.current = null;
       }
     },
-    [owner, status, session.request, storageReady, canQueueReads, storageGet, storagePut],
+    [
+      owner,
+      status,
+      session.request,
+      storageReady,
+      canQueueReads,
+      reportCacheErrors,
+      storageGet,
+      storagePut,
+    ],
   );
 
   const pump = useCallback(async () => {
@@ -297,7 +311,9 @@ export function useStaffNotifications() {
             if (account === accountGeneration.current) void refresh(true);
           } else {
             if (account === accountGeneration.current)
-              setActionError("Локальное защищённое хранилище недоступно. Повторите попытку после входа.");
+              setActionError(
+                "Локальное защищённое хранилище недоступно. Повторите попытку после входа.",
+              );
           }
         } catch (cause) {
           if (account === accountGeneration.current && !isAbortError(cause)) {

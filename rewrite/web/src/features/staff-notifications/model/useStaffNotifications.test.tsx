@@ -52,6 +52,7 @@ describe("useStaffNotifications account isolation", () => {
     mocks.session.staff = { staffId: "staff-one" };
     mocks.session.status = "authenticated";
     mocks.useStorage = false;
+    mocks.storage.status = "unlocked";
     const records = new Map<string, unknown>();
     mocks.storage.get.mockImplementation(async (key: string) => records.get(key));
     mocks.storage.put.mockImplementation(async (key: string, value: unknown) => {
@@ -72,6 +73,32 @@ describe("useStaffNotifications account isolation", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["checking", "blocked"])(
+    "reads online notifications without a cache error when storage is %s",
+    async (status) => {
+      mocks.useStorage = true;
+      mocks.storage.status = status;
+      mocks.getNotifications.mockResolvedValue([newOwnerItem]);
+
+      const { result } = renderHook(() => useStaffNotifications());
+
+      await waitFor(() => expect(result.current.notifications).toEqual([newOwnerItem]));
+      expect(result.current.error).toBeNull();
+      expect(mocks.storage.put).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports a failed notification cache write when storage is unlocked", async () => {
+    mocks.useStorage = true;
+    mocks.getNotifications.mockResolvedValue([newOwnerItem]);
+    mocks.storage.put.mockRejectedValue(new Error("Quota exceeded"));
+
+    const { result } = renderHook(() => useStaffNotifications());
+
+    await waitFor(() => expect(result.current.notifications).toEqual([newOwnerItem]));
+    expect(result.current.error).toBe("Не удалось сохранить снимок уведомлений.");
+  });
 
   it("ignores a late inbox response from the previous staff account", async () => {
     let resolveOldOwner!: (value: StaffNotification[]) => void;
