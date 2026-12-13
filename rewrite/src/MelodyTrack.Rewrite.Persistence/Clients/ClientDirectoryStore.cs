@@ -29,7 +29,7 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
               AND EXISTS (
                   SELECT 1
                   FROM public.calendar_meeting_participants participant
-                  JOIN public.calendar_meetings meeting ON meeting.id = participant.meeting_id
+                  JOIN public.calendar_visible_meetings meeting ON meeting.id = participant.meeting_id
                   WHERE participant.client_id = c.id AND meeting.staff_id = @readerId)
             """ : string.Empty;
         var scheduleScope = query.ScheduleScope is { } requestedScope
@@ -46,7 +46,7 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
             LEFT JOIN LATERAL (
                 SELECT meeting.starts_at AS "StartsAt", meeting.id AS "Id"
                 FROM public.calendar_meeting_participants participant
-                JOIN public.calendar_meetings meeting ON meeting.id = participant.meeting_id
+                JOIN public.calendar_visible_meetings meeting ON meeting.id = participant.meeting_id
                 WHERE participant.client_id = c.id AND participant.status = 'completed'
                   AND (@scheduleStartsAt IS NULL OR meeting.starts_at + meeting.duration_minutes * interval '1 minute' > @scheduleStartsAt)
                   AND (@scheduleEndsAt IS NULL OR meeting.starts_at < @scheduleEndsAt)
@@ -57,7 +57,7 @@ public sealed class ClientDirectoryStore(Database database, ClientDataProtection
             LEFT JOIN LATERAL (
                 SELECT meeting.starts_at AS "StartsAt", meeting.id AS "Id"
                 FROM public.calendar_meeting_participants participant
-                JOIN public.calendar_meetings meeting ON meeting.id = participant.meeting_id
+                JOIN public.calendar_visible_meetings meeting ON meeting.id = participant.meeting_id
                 WHERE participant.client_id = c.id AND participant.status = 'scheduled'
                   AND meeting.starts_at > @scheduleNow
                   AND (@scheduleStartsAt IS NULL OR meeting.starts_at + meeting.duration_minutes * interval '1 minute' > @scheduleStartsAt)

@@ -6,11 +6,12 @@ using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Domain.Rules;
 using MelodyTrack.Rewrite.Persistence.Access;
+using MelodyTrack.Rewrite.Persistence.Notifications;
 
 namespace MelodyTrack.Rewrite.Persistence;
 
 /// <summary>Persists shared meetings and independent participant results.</summary>
-public sealed class CalendarStore(Database database) : ICalendarStore
+public sealed class CalendarStore(Database database) : ICalendarStore, ICalendarEditor
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -24,7 +25,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                 m.service_id AS "ServiceId", service.name AS "ServiceName", service.is_consultation AS "IsConsultation", m.room_id AS "RoomId", room.name AS "RoomName",
                 participant.client_id AS "ClientId", btrim(concat_ws(' ', client.first_name, client.last_name)) AS "ClientName",
                 participant.status AS "Status"
-            FROM public.calendar_meetings m
+            FROM public.calendar_visible_meetings m
             JOIN public.calendar_meeting_participants participant ON participant.meeting_id=m.id
             JOIN public.clients client ON client.id=participant.client_id
             JOIN public.staff_access_state s ON s.staff_id=m.staff_id
@@ -60,7 +61,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                 FROM public.vacations
                 WHERE subject_type='client' AND client_id=@client AND NOT is_deleted
                   AND starts_at < @ends AND ends_at > @starts
-                  AND (@all_staff OR EXISTS (SELECT 1 FROM public.calendar_meetings m
+                  AND (@all_staff OR EXISTS (SELECT 1 FROM public.calendar_visible_meetings m
                     JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
                     WHERE m.staff_id=@actor AND p.client_id=@client
                       AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts))
@@ -104,7 +105,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
         var meetings = await database.Query("""
             SELECT greatest(starts_at,@starts) AS "StartsAt",
                 least(starts_at + duration_minutes * interval '1 minute',@ends) AS "EndsAt"
-            FROM public.calendar_meetings
+            FROM public.calendar_visible_meetings
             WHERE starts_at < @ends AND starts_at + duration_minutes * interval '1 minute' > @starts
                 AND (@all_staff OR staff_id=@actor)
             """).WithParameter("starts", filter.StartsAt).WithParameter("ends", filter.EndsAt)
@@ -172,7 +173,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                 m.staff_id AS "StaffId", coalesce(nullif(btrim(concat_ws(' ', s.first_name, s.last_name)), ''), credential.login, 'Преподаватель') AS "StaffName",
                 m.service_id AS "ServiceId", service.name AS "ServiceName", service.is_consultation AS "IsConsultation", m.room_id AS "RoomId", room.name AS "RoomName",
                 p.client_id AS "ClientId", btrim(concat_ws(' ', c.first_name, c.last_name)) AS "ClientName", p.status AS "Status"
-            FROM public.calendar_meetings m
+            FROM public.calendar_visible_meetings m
             JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
             JOIN public.clients c ON c.id=p.client_id
             JOIN public.staff_access_state s ON s.staff_id=m.staff_id
@@ -226,7 +227,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                     .GetAllAsync<CalendarOptionRow>(cancellationToken)
                 : await database.Query("""
                     SELECT DISTINCT c.id AS "Id", btrim(concat_ws(' ', c.first_name,c.last_name)) AS "Name"
-                    FROM public.calendar_meetings m JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
+                    FROM public.calendar_visible_meetings m JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
                     JOIN public.clients c ON c.id=p.client_id WHERE m.staff_id=@staff AND NOT c.is_archived
                       AND (@from IS NULL OR m.starts_at >= @from) AND (@to IS NULL OR m.starts_at < @to)
                     ORDER BY "Name", "Id"
@@ -237,7 +238,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                     .GetAllAsync<CalendarOptionRow>(cancellationToken)
                 : await database.Query("""
                     SELECT DISTINCT s.id AS "Id", s.name AS "Name", s.duration_minutes AS "DurationMinutes"
-                    FROM public.calendar_meetings m JOIN public.services s ON s.id=m.service_id
+                    FROM public.calendar_visible_meetings m JOIN public.services s ON s.id=m.service_id
                     WHERE m.staff_id=@staff AND NOT s.is_archived
                       AND (@from IS NULL OR m.starts_at >= @from) AND (@to IS NULL OR m.starts_at < @to)
                     ORDER BY s.name,s.id
@@ -253,7 +254,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
                     .GetAllAsync<CalendarOptionRow>(cancellationToken)
                 : await database.Query("""
                     SELECT DISTINCT r.id AS "Id", r.name AS "Name"
-                    FROM public.calendar_meetings m JOIN public.rooms r ON r.id=m.room_id
+                    FROM public.calendar_visible_meetings m JOIN public.rooms r ON r.id=m.room_id
                     WHERE m.staff_id=@staff AND NOT r.is_archived
                       AND (@from IS NULL OR m.starts_at >= @from) AND (@to IS NULL OR m.starts_at < @to)
                     ORDER BY r.name,r.id
@@ -265,13 +266,13 @@ public sealed class CalendarStore(Database database) : ICalendarStore
         if (clientId is { } selectedClient)
             recent = await database.Query("""
                 SELECT m.staff_id AS "Id", coalesce(nullif(btrim(concat_ws(' ', s.first_name,s.last_name)), ''), credential.login, 'Преподаватель') AS "Name"
-                FROM public.calendar_meetings m JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
+                FROM public.calendar_visible_meetings m JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
                 JOIN public.staff_access_state s ON s.staff_id=m.staff_id
                 LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
                 WHERE p.client_id=@client AND p.status IN ('completed','scheduled')
                   AND (p.status='completed' OR m.starts_at >= clock_timestamp())
                   AND (@from IS NULL OR m.starts_at >= @from) AND (@to IS NULL OR m.starts_at < @to)
-                  AND (@all_read OR EXISTS (SELECT 1 FROM public.calendar_meetings allowed_m
+                  AND (@all_read OR EXISTS (SELECT 1 FROM public.calendar_visible_meetings allowed_m
                     JOIN public.calendar_meeting_participants allowed_p ON allowed_p.meeting_id=allowed_m.id
                     WHERE allowed_m.staff_id=@staff AND allowed_p.client_id=@client
                       AND (@from IS NULL OR allowed_m.starts_at >= @from)
@@ -312,7 +313,10 @@ public sealed class CalendarStore(Database database) : ICalendarStore
             return Error(new AppointmentError.OutsideEditableMonth());
         var canonical = command with { ClientIds = command.ClientIds.Order().ToArray() };
         var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(canonical, Json));
-        var receipt = await tx.Query("SELECT author_staff_id AS \"AuthorId\", meeting_id AS \"MeetingId\", request_fingerprint AS \"Fingerprint\" FROM public.calendar_commands WHERE command_id=@id")
+        var receipt = await tx.Query("""
+            SELECT author_staff_id AS "AuthorId", meeting_id AS "MeetingId", request_fingerprint AS "Fingerprint"
+            FROM public.calendar_commands WHERE operation='appointment.create' AND command_id=@id
+            """)
             .WithParameter("id", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(cancellationToken);
         if (receipt is not null)
         {
@@ -344,46 +348,9 @@ public sealed class CalendarStore(Database database) : ICalendarStore
 
         var duration = service.DurationMinutes;
         var endsAt = command.StartsAt.AddMinutes(duration);
-        var scheduleJson = await tx.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@id")
-            .WithParameter("id", command.StaffId).GetSingleOrDefaultAsync<string>(cancellationToken);
-        if (scheduleJson is null) return Error(new AvailabilityError.ScheduleUnavailable(), "staffId");
-        WorkingScheduleDefinition? schedule;
-        try { schedule = JsonSerializer.Deserialize<WorkingScheduleDefinition>(scheduleJson, Json); }
-        catch (JsonException) { return Error(new AvailabilityError.ScheduleUnavailable(), "staffId"); }
-        var availability = CalendarAvailabilityRules.CheckSchedule(schedule, command.StartsAt, endsAt);
-        if (availability is not null)
-            return Error(availability, availability is AvailabilityError.Conflict conflict ? conflict.Resource : "staffId");
-
-        var staffVacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='staff' AND staff_id=@staff AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
-            .WithParameter("staff", command.StaffId).WithParameter("starts", command.StartsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-        if (staffVacation) return Error(new AvailabilityError.Conflict("staffVacation"), "staffVacation");
-        foreach (var clientId in command.ClientIds)
-        {
-            var vacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='client' AND client_id=@client AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
-                .WithParameter("client", clientId).WithParameter("starts", command.StartsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-            if (vacation) return Error(new AvailabilityError.Conflict("clientVacation"), "clientVacation");
-            var busy = await tx.Query("""
-                SELECT EXISTS(SELECT 1 FROM public.calendar_meeting_participants p JOIN public.calendar_meetings m ON m.id=p.meeting_id
-                  WHERE p.client_id=@client AND p.status IN ('scheduled','completed')
-                    AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-                """).WithParameter("client", clientId).WithParameter("starts", command.StartsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-            if (busy) return Error(new AvailabilityError.Conflict("client"), "client");
-        }
-        var staffBusy = await tx.Query("""
-            SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m WHERE m.staff_id=@staff
-              AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
-              AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-            """).WithParameter("staff", command.StaffId).WithParameter("starts", command.StartsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-        if (staffBusy) return Error(new AvailabilityError.Conflict("staff"), "staff");
-        if (command.RoomId is { } assignedRoom)
-        {
-            var roomBusy = await tx.Query("""
-                SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m WHERE m.room_id=@room
-                  AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
-                  AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-                """).WithParameter("room", assignedRoom).WithParameter("starts", command.StartsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-            if (roomBusy) return Error(new AvailabilityError.Conflict("room"), "room");
-        }
+        var conflict = await CheckAvailabilityAsync(tx, command.ClientIds, command.StaffId, command.RoomId,
+            command.StartsAt, endsAt, Guid.Empty, cancellationToken);
+        if (conflict is not null) return conflict;
 
         var validatedDuration = LessonDuration.Create(duration);
         if (validatedDuration.IsFailure) return Error(new ModelError.InvalidState(), "serviceId");
@@ -414,11 +381,237 @@ public sealed class CalendarStore(Database database) : ICalendarStore
             command.ServiceId, command.RoomId, canonical.ClientIds.Select(id => (id, AppointmentStatus.Scheduled)).ToArray());
     }
 
+    /// <summary>Changes one meeting's placement with an immutable command receipt.</summary>
+    public async Task<UnitResult<ErrorList>> EditAsync(EditCalendarAppointment command, StaffId authorId,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [("meeting", command.MeetingId), ("command", command.CommandId)],
+            cancellationToken);
+        var meeting = await tx.Query("""
+            SELECT starts_at AS "StartsAt", staff_id AS "StaffId", room_id AS "RoomId",
+                duration_minutes AS "DurationMinutes"
+            FROM public.calendar_meetings WHERE id=@id
+            """).WithParameter("id", command.MeetingId).GetSingleOrDefaultAsync<CreatedRow>(cancellationToken);
+        if (meeting is null) return ErrorList.Single(new ModelError.NotFound());
+        var target = command.Placement;
+        var participants = await tx.Query("""
+            SELECT client_id AS "ClientId", status::text AS "Status"
+            FROM public.calendar_meeting_participants WHERE meeting_id=@id
+            """).WithParameter("id", command.MeetingId).GetAllAsync<ParticipantRow>(cancellationToken);
+        if (participants.Count != 1) return ErrorList.Single(new ModelError.InvalidState(), "appointment");
+        var person = participants.Single();
+        var resources = new List<(string, Guid)>
+        {
+            ("client", person.ClientId), ("staff", meeting.StaffId), ("staff", target.StaffId)
+        };
+        if (meeting.RoomId is { } oldRoom) resources.Add(("room", oldRoom));
+        if (target.RoomId is { } newRoom) resources.Add(("room", newRoom));
+        await SchedulingLocks.AcquireAsync(tx, resources, cancellationToken);
+        var liveRoom = await tx.Query("SELECT room_id FROM public.calendar_meetings WHERE id=@id")
+            .WithParameter("id", command.MeetingId).GetSingleOrDefaultAsync<Guid?>(cancellationToken);
+        var before = new CalendarPlacement(meeting.StartsAt, meeting.StaffId, liveRoom);
+        var now = await tx.Query("SELECT clock_timestamp()").GetSingleAsync<DateTime>(cancellationToken);
+        var currentTime = new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc));
+        foreach (var placement in new[] { before, target })
+        {
+            var authorized = await StaffPolicyStore.AuthorizeWriteAsync(tx, authorId,
+                StaffPermission.SchedulePlan, [placement.StartsAt < currentTime ? placement.StartsAt : currentTime],
+                cancellationToken, requireCorrectionComment: false, subjectOwner: new StaffId(placement.StaffId));
+            if (authorized.IsFailure) return authorized.Error;
+        }
+        var role = await tx.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id")
+            .WithParameter("id", authorId.Value).GetSingleAsync<string>(cancellationToken);
+        var today = SchoolTime.Date(currentTime);
+        if (role == "administrator" && new[] { before.StartsAt, target.StartsAt }.Any(at =>
+            at < currentTime && (SchoolTime.Date(at).Year != today.Year || SchoolTime.Date(at).Month != today.Month)))
+            return ErrorList.Single(new ModelError.Forbidden());
+        var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command, Json));
+        var receipt = await tx.Query("""
+            SELECT author_staff_id AS "AuthorId", meeting_id AS "MeetingId", request_fingerprint AS "Fingerprint"
+            FROM public.calendar_commands WHERE operation='appointment.edit' AND command_id=@id
+            """).WithParameter("id", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(cancellationToken);
+        if (receipt is not null)
+            return receipt.AuthorId == authorId.Value && receipt.MeetingId == command.MeetingId
+                && CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, fingerprint)
+                ? UnitResult.Success<ErrorList>()
+                : UnitResult.Failure(ErrorList.Single(new CalendarError.IdempotencyConflict()));
+        if (await tx.Query("SELECT deleted_at IS NOT NULL FROM public.calendar_meetings WHERE id=@id")
+            .WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken))
+            return ErrorList.Single(new ModelError.NotFound());
+        if (before != command.Expected || person.Status == "cancelled")
+            return ErrorList.Single(new ModelError.InvalidState(), "appointment");
+        if (before.StartsAt != target.StartsAt && person.Status != "scheduled")
+            return ErrorList.Single(new ModelError.InvalidState(), "startsAt");
+        if (before == target) return UnitResult.Success<ErrorList>();
+
+        var staffAvailable = await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.staff_access_state WHERE staff_id=@id
+              AND participates_in_scheduling AND NOT is_blocked AND NOT is_archived)
+            """).WithParameter("id", target.StaffId).GetSingleAsync<bool>(cancellationToken);
+        if (!staffAvailable) return ErrorList.Single(new BookingError.StaffUnavailable(), "staffId");
+        if (target.RoomId is { } room)
+        {
+            var roomAvailable = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.rooms WHERE id=@id AND NOT is_archived)")
+                .WithParameter("id", room).GetSingleAsync<bool>(cancellationToken);
+            if (!roomAvailable) return ErrorList.Single(new BookingError.RoomArchived(), "roomId");
+        }
+        var endsAt = target.StartsAt.AddMinutes(meeting.DurationMinutes);
+        var conflict = await CheckAvailabilityAsync(tx, [person.ClientId], target.StaffId, target.RoomId,
+            target.StartsAt, endsAt, command.MeetingId, cancellationToken);
+        if (conflict is not null) return conflict;
+
+        await tx.Query("""
+            INSERT INTO public.calendar_commands(operation, command_id, meeting_id, author_staff_id, request_fingerprint)
+            VALUES ('appointment.edit', @command, @meeting, @author, @fingerprint)
+            """).WithParameter("command", command.CommandId).WithParameter("meeting", command.MeetingId)
+            .WithParameter("author", authorId.Value).WithParameter("fingerprint", fingerprint)
+            .ExecuteAsync(cancellationToken);
+        await tx.Query("""
+            SELECT set_config('melodytrack.calendar.edit_command_id', @command, true),
+                set_config('melodytrack.calendar.author_id', @author, true)
+            """).WithParameter("command", command.CommandId.ToString("D"))
+            .WithParameter("author", authorId.Value.ToString("D")).ExecuteAsync(cancellationToken);
+        await tx.Query("""
+            UPDATE public.calendar_meetings SET starts_at=@start, staff_id=@staff, room_id=@room WHERE id=@id
+            """).WithParameter("id", command.MeetingId).WithParameter("start", target.StartsAt)
+            .WithParameter("staff", target.StaffId).WithParameter("room", target.RoomId)
+            .ExecuteAsync(cancellationToken);
+        if (target.RoomId is { } assignedRoom)
+            await tx.Query("UPDATE public.rooms SET has_been_used=true WHERE id=@id")
+                .WithParameter("id", assignedRoom).ExecuteAsync(cancellationToken);
+        if (before.StartsAt != target.StartsAt || before.StaffId != target.StaffId)
+        {
+            var appointment = new AppointmentId(command.MeetingId);
+            NotificationEvent notification = before.StaffId == target.StaffId
+                ? new NotificationEvent.AppointmentMoved(appointment, before.StartsAt, target.StartsAt)
+                : new NotificationEvent.AppointmentCreated(appointment);
+            var published = await new NotificationPublisher().PublishAsync(tx, new NotificationId(Guid.NewGuid()),
+                new Actor.Staff(new StaffId(target.StaffId), StaffRole.Teacher),
+                notification, currentTime, cancellationToken);
+            if (published.IsFailure) return published.Error;
+        }
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
+    /// <summary>Records deletion of an uncharged meeting while retaining its history.</summary>
+    public async Task<UnitResult<ErrorList>> DeleteAsync(DeleteCalendarAppointment command, StaffId authorId,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [("meeting", command.MeetingId), ("command", command.CommandId)],
+            cancellationToken);
+        var meeting = await tx.Query("""
+            SELECT starts_at AS "StartsAt", staff_id AS "StaffId", room_id AS "RoomId"
+            FROM public.calendar_meetings WHERE id=@id
+            """).WithParameter("id", command.MeetingId).GetSingleOrDefaultAsync<CreatedRow>(cancellationToken);
+        if (meeting is null) return ErrorList.Single(new ModelError.NotFound());
+        if (meeting.RoomId is { } room)
+            await SchedulingLocks.AcquireAsync(tx, [("room", room)], cancellationToken);
+        var now = await tx.Query("SELECT clock_timestamp()").GetSingleAsync<DateTime>(cancellationToken);
+        var currentTime = new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc));
+        var authorized = await StaffPolicyStore.AuthorizeWriteAsync(tx, authorId,
+            StaffPermission.SchedulePlan, [meeting.StartsAt < currentTime ? meeting.StartsAt : currentTime],
+            cancellationToken, requireCorrectionComment: false, subjectOwner: new StaffId(meeting.StaffId));
+        if (authorized.IsFailure) return authorized.Error;
+        var role = await tx.Query("SELECT role::text FROM public.staff_access_state WHERE staff_id=@id")
+            .WithParameter("id", authorId.Value).GetSingleAsync<string>(cancellationToken);
+        if (role == "administrator" && meeting.StartsAt < currentTime
+            && !SchoolTime.SameMonth(meeting.StartsAt, currentTime))
+            return ErrorList.Single(new ModelError.Forbidden());
+
+        var roomId = await tx.Query("SELECT room_id FROM public.calendar_meetings WHERE id=@id")
+            .WithParameter("id", command.MeetingId).GetSingleOrDefaultAsync<Guid?>(cancellationToken);
+        if (command.Expected != new CalendarPlacement(meeting.StartsAt, meeting.StaffId, roomId))
+            return ErrorList.Single(new ModelError.InvalidState(), "appointment");
+        var receipt = await tx.Query("""
+            SELECT meeting_id AS "MeetingId", author_staff_id AS "AuthorId"
+            FROM public.calendar_commands WHERE operation='appointment.delete' AND command_id=@command
+            """).WithParameter("command", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(cancellationToken);
+        if (receipt is not null)
+            return receipt.MeetingId == command.MeetingId && receipt.AuthorId == authorId.Value
+                ? UnitResult.Success<ErrorList>()
+                : UnitResult.Failure(ErrorList.Single(new CalendarError.IdempotencyConflict()));
+        var deleted = await tx.Query("SELECT deleted_at IS NOT NULL FROM public.calendar_meetings WHERE id=@id")
+            .WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken);
+        if (deleted) return ErrorList.Single(new ModelError.NotFound());
+
+        var hasCharge = await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.calendar_active_results WHERE meeting_id=@id AND amount>0)
+            """).WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken);
+        if (hasCharge) return ErrorList.Single(new AppointmentError.ClearResultFirst());
+
+        await tx.Query("""
+            INSERT INTO public.calendar_commands(operation, meeting_id, command_id, author_staff_id)
+            VALUES ('appointment.delete', @id, @command, @author)
+            """).WithParameter("id", command.MeetingId).WithParameter("command", command.CommandId)
+            .WithParameter("author", authorId.Value).ExecuteAsync(cancellationToken);
+        await tx.Query("""
+            SELECT set_config('melodytrack.calendar.delete_command_id', @command, true),
+                set_config('melodytrack.calendar.author_id', @author, true)
+            """).WithParameter("command", command.CommandId.ToString("D"))
+            .WithParameter("author", authorId.Value.ToString("D")).ExecuteAsync(cancellationToken);
+        await tx.Query("UPDATE public.calendar_meetings SET deleted_at=clock_timestamp() WHERE id=@id")
+            .WithParameter("id", command.MeetingId).ExecuteAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
+    private static async Task<ErrorList?> CheckAvailabilityAsync(DatabaseTransaction tx,
+        IReadOnlyList<Guid> clientIds, Guid staffId, Guid? roomId, DateTimeOffset startsAt,
+        DateTimeOffset endsAt, Guid excludedMeetingId, CancellationToken cancellationToken)
+    {
+        var scheduleJson = await tx.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@id")
+            .WithParameter("id", staffId).GetSingleOrDefaultAsync<string>(cancellationToken);
+        if (scheduleJson is null) return ErrorList.Single(new AvailabilityError.ScheduleUnavailable(), "staffId");
+        WorkingScheduleDefinition? schedule;
+        try { schedule = JsonSerializer.Deserialize<WorkingScheduleDefinition>(scheduleJson, Json); }
+        catch (JsonException) { return ErrorList.Single(new AvailabilityError.ScheduleUnavailable(), "staffId"); }
+        var availability = CalendarAvailabilityRules.CheckSchedule(schedule, startsAt, endsAt);
+        if (availability is not null)
+            return ErrorList.Single(availability, availability is AvailabilityError.Conflict conflict ? conflict.Resource : "staffId");
+
+        var staffVacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='staff' AND staff_id=@staff AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
+            .WithParameter("staff", staffId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+        if (staffVacation) return ErrorList.Single(new AvailabilityError.Conflict("staffVacation"), "staffVacation");
+        foreach (var clientId in clientIds)
+        {
+            var vacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='client' AND client_id=@client AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
+                .WithParameter("client", clientId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+            if (vacation) return ErrorList.Single(new AvailabilityError.Conflict("clientVacation"), "clientVacation");
+            var busy = await tx.Query("""
+                SELECT EXISTS(SELECT 1 FROM public.calendar_meeting_participants p JOIN public.calendar_visible_meetings m ON m.id=p.meeting_id
+                  WHERE p.client_id=@client AND p.status IN ('scheduled','completed')
+                    AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+                """).WithParameter("client", clientId).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+            if (busy) return ErrorList.Single(new AvailabilityError.Conflict("client"), "client");
+        }
+        var staffBusy = await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m WHERE m.staff_id=@staff
+              AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
+              AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+            """).WithParameter("staff", staffId).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+        if (staffBusy) return ErrorList.Single(new AvailabilityError.Conflict("staff"), "staff");
+        if (roomId is { } assignedRoom)
+        {
+            var roomBusy = await tx.Query("""
+                SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m WHERE m.room_id=@room
+                  AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
+                  AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+                """).WithParameter("room", assignedRoom).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+            if (roomBusy) return ErrorList.Single(new AvailabilityError.Conflict("room"), "room");
+        }
+        return null;
+    }
+
     private static async Task<CreatedCalendarAppointment?> ReadCreatedAsync(DatabaseTransaction tx, Guid meetingId,
         CancellationToken cancellationToken)
     {
         var meeting = await tx.Query("""
-            SELECT m.starts_at AS "StartsAt", m.duration_minutes AS "DurationMinutes", m.staff_id AS "StaffId",
+            SELECT (audit.changed_fields #>> '{startsAt,after}')::timestamptz AS "StartsAt",
+                m.duration_minutes AS "DurationMinutes",
+                (audit.changed_fields #>> '{staffId,after}')::uuid AS "StaffId",
                 m.service_id AS "ServiceId", (audit.changed_fields #>> '{roomId,after}')::uuid AS "RoomId"
             FROM public.calendar_meetings m
             JOIN public.calendar_audit_entries audit ON audit.meeting_id=m.id AND audit.operation='appointment.create'
@@ -430,7 +623,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore
             .WithParameter("id", meetingId).GetAllAsync<ParticipantRow>(cancellationToken);
         return new CreatedCalendarAppointment(meetingId, meeting.StartsAt,
             meeting.StartsAt.AddMinutes(meeting.DurationMinutes), meeting.DurationMinutes, meeting.StaffId,
-            meeting.ServiceId, meeting.RoomId, participants.Select(item => (item.ClientId, ParseStatus(item.Status))).ToArray());
+            meeting.ServiceId, meeting.RoomId, participants.Select(item => (item.ClientId, AppointmentStatus.Scheduled)).ToArray());
     }
 
     private static CalendarOption Map(CalendarOptionRow row) => new(row.Id, row.Name, row.DurationMinutes);

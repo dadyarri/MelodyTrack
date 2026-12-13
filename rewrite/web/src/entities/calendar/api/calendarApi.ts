@@ -23,6 +23,55 @@ export type CalendarAppointment = {
   participants: CalendarParticipant[];
 };
 
+export type CalendarPlacement = Pick<CalendarAppointment, "startsAt" | "staffId" | "roomId">;
+
+export async function editCalendarAppointment(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expected: CalendarPlacement,
+  placement: CalendarPlacement,
+): Promise<void> {
+  const encode = (value: CalendarPlacement) => ({
+    ...value,
+    startsAt: new Date(value.startsAt),
+  });
+  await api.calendar.appointments.byId(id).put(
+    { commandId, expected: encode(expected), placement: encode(placement) },
+    apiOptions(signal, undefined, {
+      "model.invalid_state:startsAt": "Перед переносом снимите результат занятия.",
+      "model.invalid_state:appointment": "Занятие изменилось или недоступно. Обновите календарь.",
+      "calendar.schedule_unavailable": "У преподавателя нет утверждённого графика.",
+      "calendar.availability_conflict:outsideWorkingHours":
+        "Время вне рабочего графика преподавателя.",
+      "calendar.availability_conflict:break": "В это время у преподавателя перерыв.",
+      "calendar.availability_conflict:staffVacation": "В это время у преподавателя отпуск.",
+      "calendar.availability_conflict:clientVacation": "В это время у клиента отпуск.",
+      "calendar.availability_conflict:staff": "У преподавателя уже есть занятие в это время.",
+      "calendar.availability_conflict:client": "У клиента уже есть занятие в это время.",
+      "calendar.availability_conflict:room": "Помещение уже занято в это время.",
+    }),
+  );
+}
+
+export async function deleteCalendarAppointment(
+  api: Api,
+  signal: AbortSignal,
+  id: string,
+  commandId: string,
+  expected: CalendarPlacement,
+): Promise<void> {
+  await api.calendar.appointments.byId(id).deletion.post(
+    { commandId, expected: { ...expected, startsAt: new Date(expected.startsAt) } },
+    apiOptions(signal, undefined, {
+      "appointment.clear_result_first":
+        "Перед удалением снимите результат с действующим списанием.",
+      "model.invalid_state:appointment": "Занятие изменилось. Обновите календарь перед удалением.",
+    }),
+  );
+}
+
 export type CalendarVacation = {
   id: string;
   startsAt: string;

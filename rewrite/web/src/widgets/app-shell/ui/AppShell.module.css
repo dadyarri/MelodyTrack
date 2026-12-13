@@ -117,6 +117,22 @@
   padding: 32px;
 }
 
+@media (min-width: 768px) {
+  .workspaceMain:has(> .workspaceContent > [data-fit-workspace]) {
+    height: 100dvh;
+  }
+
+  .workspaceMain:has(> .workspaceContent > [data-fit-workspace]) > .workspaceHeader {
+    flex-shrink: 0;
+  }
+
+  .workspaceContent:has(> [data-fit-workspace]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
+
 .workspaceVersionFooter {
   display: flex;
   justify-content: center;

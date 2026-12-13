@@ -115,7 +115,7 @@ public sealed class StaffDirectoryStore(Database database, StaffProfileProtectio
             .GetSingleAsync<bool>(cancellationToken);
         if (updateAccessFields && !values.ParticipatesInScheduling && calendarStorageAvailable
             && await transaction.Query("""
-                SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m
+                SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m
                   WHERE m.staff_id=@staff AND m.starts_at >= clock_timestamp()
                     AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants p
                       WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed')))

@@ -27,7 +27,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
         if (state.Revision != expectedRevision || state.IsArchived) return Conflict();
         var hasFutureAppointments = await tx.Query("""
             SELECT EXISTS (
-                SELECT 1 FROM public.calendar_meetings meeting
+                SELECT 1 FROM public.calendar_visible_meetings meeting
                 WHERE meeting.service_id=@id AND meeting.starts_at >= clock_timestamp()
                   AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
                       WHERE participant.meeting_id=meeting.id AND participant.status IN ('scheduled','completed'))
@@ -70,7 +70,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
             SELECT service.id AS "Id", service.name AS "Name", service.public_name AS "PublicName",
                 service.duration_minutes AS "DurationMinutes", service.is_consultation AS "IsConsultation",
                 service.is_archived AS "IsArchived", service.revision AS "Revision",
-                EXISTS (SELECT 1 FROM public.calendar_meetings meeting
+                EXISTS (SELECT 1 FROM public.calendar_visible_meetings meeting
                     WHERE meeting.service_id=service.id AND meeting.starts_at >= clock_timestamp()
                       AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
                           WHERE participant.meeting_id=meeting.id AND participant.status IN ('scheduled','completed')))

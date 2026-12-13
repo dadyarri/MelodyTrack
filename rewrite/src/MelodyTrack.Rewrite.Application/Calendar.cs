@@ -29,6 +29,10 @@ public sealed record CalendarOptionsEntry(IReadOnlyList<CalendarOption> Clients,
 public sealed record CalendarOption(Guid Id, string Name, int? DurationMinutes = null);
 public sealed record CreateCalendarAppointment(Guid CommandId, IReadOnlyList<Guid> ClientIds, Guid ServiceId,
     Guid StaffId, Guid? RoomId, DateTimeOffset StartsAt);
+public sealed record CalendarPlacement(DateTimeOffset StartsAt, Guid StaffId, Guid? RoomId);
+public sealed record EditCalendarAppointment(Guid CommandId, Guid MeetingId, CalendarPlacement Expected,
+    CalendarPlacement Placement);
+public sealed record DeleteCalendarAppointment(Guid CommandId, Guid MeetingId, CalendarPlacement Expected);
 public sealed record CreatedCalendarAppointment(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
     int DurationMinutes, Guid StaffId, Guid ServiceId, Guid? RoomId,
     IReadOnlyList<(Guid ClientId, AppointmentStatus Status)> Participants);
@@ -45,6 +49,52 @@ public interface ICalendarStore
         CancellationToken cancellationToken);
     Task<Result<CreatedCalendarAppointment, ErrorList>> CreateAsync(CreateCalendarAppointment command,
         StaffId authorId, CancellationToken cancellationToken);
+}
+
+public interface ICalendarEditor
+{
+    Task<UnitResult<ErrorList>> EditAsync(EditCalendarAppointment command, StaffId authorId,
+        CancellationToken cancellationToken);
+    Task<UnitResult<ErrorList>> DeleteAsync(DeleteCalendarAppointment command, StaffId authorId,
+        CancellationToken cancellationToken);
+}
+
+public sealed class CalendarEditor(ICalendarEditor store)
+{
+    public async Task<UnitResult<OperationError>> EditAsync(EditCalendarAppointment command, Actor actor,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff staff) return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
+        if (command.CommandId == Guid.Empty || command.MeetingId == Guid.Empty
+            || !Valid(command.Expected) || !Valid(command.Placement))
+            return UnitResult.Failure<OperationError>(new OperationError.Validation(
+                ErrorList.Single(new ModelError.InvalidValue(), "appointment")));
+        return ToOperationResult(await store.EditAsync(command, staff.Id, cancellationToken));
+    }
+
+    public async Task<UnitResult<OperationError>> DeleteAsync(DeleteCalendarAppointment command, Actor actor,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff staff) return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
+        if (command.CommandId == Guid.Empty || command.MeetingId == Guid.Empty || !Valid(command.Expected))
+            return UnitResult.Failure<OperationError>(new OperationError.Validation(
+                ErrorList.Single(new ModelError.InvalidValue(), "appointment")));
+        return ToOperationResult(await store.DeleteAsync(command, staff.Id, cancellationToken));
+    }
+
+    private static UnitResult<OperationError> ToOperationResult(UnitResult<ErrorList> result)
+    {
+        if (result.IsSuccess) return UnitResult.Success<OperationError>();
+        return UnitResult.Failure<OperationError>(result.Error.Issues.Any(issue => issue.Error is ModelError.Forbidden)
+            ? new OperationError.Forbidden() : result.Error.Issues.Any(issue => issue.Error is ModelError.NotFound)
+                ? new OperationError.NotFound() : new OperationError.Conflict(result.Error));
+    }
+
+    private static bool Valid(CalendarPlacement? value) => value is not null
+        && value.StaffId != Guid.Empty && value.RoomId != Guid.Empty
+        && value.StartsAt.Offset == TimeSpan.Zero && SchoolTime.IsWholeHour(value.StartsAt);
 }
 
 public sealed class CalendarService(ICalendarStore store, ICurrentStaffAccess currentStaffAccess)

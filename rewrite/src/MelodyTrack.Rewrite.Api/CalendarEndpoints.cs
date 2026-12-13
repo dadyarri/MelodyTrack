@@ -36,6 +36,13 @@ public sealed record SaveCalendarResultsRequest(
     [property: JsonRequired] Guid CommandId,
     [property: JsonRequired] IReadOnlyList<CalendarParticipantResult> Participants,
     string? Comment = null);
+public sealed record EditCalendarAppointmentRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] CalendarPlacement Expected,
+    [property: JsonRequired] CalendarPlacement Placement);
+public sealed record DeleteCalendarAppointmentRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] CalendarPlacement Expected);
 
 public static class CalendarEndpoints
 {
@@ -51,6 +58,12 @@ public static class CalendarEndpoints
         Describe(endpoints.MapPost("/api/calendar/appointments/{id:guid}/results", SaveResultsAsync)
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.AppointmentResults))
             .WithName("SaveCalendarResults"));
+        Describe(endpoints.MapPut("/api/calendar/appointments/{id:guid}", EditAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("EditCalendarAppointment"));
+        Describe(endpoints.MapPost("/api/calendar/appointments/{id:guid}/deletion", DeleteAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("DeleteCalendarAppointment"));
         return endpoints;
     }
 
@@ -116,6 +129,18 @@ public static class CalendarEndpoints
         _ => throw new ArgumentOutOfRangeException(nameof(status))
     };
 
+    private static async Task<Results<NoContent, ProblemHttpResult>> EditAsync(Guid id,
+        [FromBody] EditCalendarAppointmentRequest request, CurrentStaff current, CalendarEditor editor,
+        CancellationToken cancellationToken)
+        => (await editor.EditAsync(new EditCalendarAppointment(request.CommandId, id,
+            request.Expected, request.Placement), current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(Guid id,
+        [FromBody] DeleteCalendarAppointmentRequest request, CurrentStaff current, CalendarEditor editor,
+        CancellationToken cancellationToken)
+        => (await editor.DeleteAsync(new DeleteCalendarAppointment(request.CommandId, id, request.Expected),
+            current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
     private static async Task<Results<Ok<SavedCalendarResults>, ProblemHttpResult>> SaveResultsAsync(
         Guid id, [FromBody] SaveCalendarResultsRequest request, CurrentStaff current,
         CalendarResultsService service, CancellationToken cancellationToken)
@@ -149,6 +174,9 @@ public static class CalendarEndpoints
         AppointmentError.OutsideEditableMonth => "Администратор может создать запись только в текущем календарном дне или будущем.",
         AppointmentError.ResultInFuture => "Изменить статус занятия можно только после его окончания.",
         AppointmentError.InvalidState => "Результат занятия уже изменён. Обновите календарь.",
+        AppointmentError.ClearResultFirst => "Перед удалением снимите результат с действующим списанием.",
+        ModelError.InvalidState when issue.Field == "startsAt" => "Перед переносом снимите результат занятия, затем отметьте его заново.",
+        ModelError.InvalidState when issue.Field == "appointment" => "Занятие изменилось или недоступно для редактирования. Обновите календарь.",
         CatalogueError.Required when issue.Field == "comment" => "Укажите причину исправления результата.",
         FinanceError.MissingPrice => "Для услуги не задана цена на начало занятия.",
         FinanceError.AmbiguousCoverage => "Не удалось однозначно определить порядок оплат. Обратитесь к администратору.",

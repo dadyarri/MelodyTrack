@@ -223,7 +223,7 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
         if (validation.IsFailure) return validation;
         var meetings = await tx.Query("""
             SELECT m.starts_at AS "StartsAt", m.starts_at + m.duration_minutes * interval '1 minute' AS "EndsAt"
-            FROM public.calendar_meetings m WHERE m.staff_id=@staff
+            FROM public.calendar_visible_meetings m WHERE m.staff_id=@staff
               AND m.starts_at >= date_trunc('day', clock_timestamp() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
               AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
             ORDER BY m.starts_at, m.id

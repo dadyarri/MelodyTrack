@@ -24,6 +24,51 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
     private static readonly Guid ClientB = Guid.Parse("019a2c63-8c00-7000-8000-000000000706");
     private static readonly Guid ClientC = Guid.Parse("019a2c63-8c00-7000-8000-000000000707");
 
+    [Fact]
+    public async Task Edit_WithConflictThenNewPlacement_PreservesDurationAndReplaysOnce()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        var store = Store(setup.Database);
+        var room = await CreateRoomAsync(setup.Database);
+        var start = FutureStart();
+        var creation = Command(Guid.NewGuid(), [ClientA], start, room);
+        var original = await store.CreateAsync(creation, Author, Token);
+        Assert.True(original.IsSuccess);
+        var blocker = await store.CreateAsync(Command(Guid.NewGuid(), [ClientB], start, staffId: OtherStaff),
+            Author, Token);
+        Assert.True(blocker.IsSuccess);
+        var before = new CalendarPlacement(start, Staff, room);
+        var edit = new EditCalendarAppointment(Guid.NewGuid(), original.Value.Id, before,
+            new CalendarPlacement(start, OtherStaff, null));
+
+        var rejected = await store.EditAsync(edit, Author, Token);
+        Assert.True(rejected.IsFailure);
+        Assert.Contains(rejected.Error.Issues, issue => issue.Error is AvailabilityError.Conflict { Resource: "staff" });
+        await setup.Database.Query("UPDATE public.services SET duration_minutes=45 WHERE id=@id")
+            .WithParameter("id", Service).ExecuteAsync(Token);
+
+        edit = edit with { Placement = edit.Placement with { StartsAt = start.AddHours(1) } };
+        Assert.True((await store.EditAsync(edit, Author, Token)).IsSuccess);
+        Assert.True((await store.EditAsync(edit, Author, Token)).IsSuccess);
+        var meeting = await store.ReadOneAsync(original.Value.Id, Author, true, Token);
+        Assert.NotNull(meeting);
+        Assert.Equal(start.AddHours(1), meeting.StartsAt);
+        Assert.Equal(start.AddHours(2), meeting.EndsAt);
+        Assert.Equal(OtherStaff, meeting.StaffId);
+        Assert.Null(meeting.RoomId);
+        Assert.Equal(ClientA, Assert.Single(meeting.Participants).ClientId);
+        var replay = await store.CreateAsync(creation, Author, Token);
+        Assert.True(replay.IsSuccess);
+        Assert.Equal(start, replay.Value.StartsAt);
+        Assert.Equal(Staff, replay.Value.StaffId);
+        Assert.Equal(room, replay.Value.RoomId);
+        Assert.Equal(1L, await setup.Database.Query("""
+            SELECT count(*) FROM public.change_audit_entries
+            WHERE operation='appointment.edit' AND command_id=@command
+            """).WithParameter("command", edit.CommandId).GetSingleAsync<long>(Token));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -399,7 +444,79 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             .GetSingleAsync<long>(Token));
     }
 
-    private async Task<DatabaseSetup> CreateDatabaseAsync()
+    private const string CalendarHistoryMigration = "0066_ConsolidateCalendarEditAndDeletionHistory.sql";
+
+    [Fact]
+    public async Task Upgrade_LegacyEditAndDeletionWithSameCommandId_PreservesHistoryAndReplays()
+    {
+        var setup = await CreateDatabaseAsync(includeCalendarHistoryMigration: false);
+        await using var dataSource = setup.DataSource;
+        var store = Store(setup.Database);
+        var start = FutureStart();
+        var commandId = Guid.NewGuid();
+        var meeting = Guid.NewGuid();
+        var before = new CalendarPlacement(start, Staff, null);
+        var after = before with { StartsAt = start.AddHours(1) };
+        var edit = new EditCalendarAppointment(commandId, meeting, before, after);
+        var deletion = new DeleteCalendarAppointment(commandId, meeting, after);
+        var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(edit,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        var editedAt = start.AddDays(-1);
+        var deletedAt = editedAt.AddMinutes(1);
+        await using (var transaction = await setup.Database.BeginTransactionAsync(Token))
+        {
+            await transaction.Query("""
+                INSERT INTO public.calendar_meetings(id, starts_at, duration_minutes, staff_id, service_id, created_by_staff_id)
+                VALUES (@meeting, @before, 60, @staff, @service, @author);
+                INSERT INTO public.calendar_meeting_participants(meeting_id, client_id) VALUES (@meeting, @client);
+                INSERT INTO public.calendar_commands(command_id, meeting_id, author_staff_id, request_fingerprint)
+                VALUES (@command, @meeting, @author, @fingerprint);
+                SELECT set_config('melodytrack.calendar.command_id', @command::text, true),
+                    set_config('melodytrack.calendar.author_id', @author::text, true);
+                INSERT INTO public.calendar_edit_commands(command_id, meeting_id, author_staff_id, request_fingerprint,
+                    previous_start, current_start, previous_staff_id, current_staff_id, recorded_at)
+                VALUES (@command, @meeting, @author, @fingerprint, @before, @after, @staff, @staff, @edited_at);
+                SELECT set_config('melodytrack.calendar.edit_command_id', @command::text, true);
+                UPDATE public.calendar_meetings SET starts_at=@after WHERE id=@meeting;
+                INSERT INTO public.calendar_deletions(meeting_id, command_id, author_staff_id, recorded_at)
+                VALUES (@meeting, @command, @author, @deleted_at);
+                """).WithParameter("command", commandId).WithParameter("meeting", meeting)
+                .WithParameter("author", Author.Value).WithParameter("staff", Staff)
+                .WithParameter("service", Service).WithParameter("client", ClientA)
+                .WithParameter("fingerprint", fingerprint).WithParameter("before", before.StartsAt)
+                .WithParameter("after", after.StartsAt).WithParameter("edited_at", editedAt)
+                .WithParameter("deleted_at", deletedAt).ExecuteAsync(Token);
+            await transaction.CommitAsync(Token);
+        }
+
+        await ApplyMigrationAsync(setup.Database, CalendarHistoryMigration);
+
+        Assert.True((await store.EditAsync(edit, Author, Token)).IsSuccess);
+        Assert.True((await store.DeleteAsync(deletion, Author, Token)).IsSuccess);
+        Assert.Null(await store.ReadOneAsync(meeting, Author, true, Token));
+        Assert.Equal(2L, await setup.Database.Query("""
+            SELECT count(*) FROM public.change_audit_entries
+            WHERE entity_type='appointment' AND entity_id=@meeting AND command_id=@command AND author_staff_id=@author
+                AND ((operation='appointment.edit' AND recorded_at=@edited_at
+                    AND (changed_fields #>> '{startsAt,before}')::timestamptz=@before
+                    AND (changed_fields #>> '{startsAt,after}')::timestamptz=@after)
+                    OR (operation='appointment.delete' AND recorded_at=@deleted_at
+                    AND (changed_fields #>> '{deletedAt,after}')::timestamptz=@deleted_at))
+            """).WithParameter("meeting", meeting).WithParameter("command", commandId)
+            .WithParameter("author", Author.Value).WithParameter("edited_at", editedAt)
+            .WithParameter("before", before.StartsAt).WithParameter("after", after.StartsAt)
+            .WithParameter("deleted_at", deletedAt).GetSingleAsync<long>(Token));
+    }
+
+    private static async Task ApplyMigrationAsync(Database database, string migration)
+    {
+        var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+        await using var transaction = await database.BeginTransactionAsync(Token);
+        await transaction.Query(sql).ExecuteAsync(Token);
+        await transaction.CommitAsync(Token);
+    }
+
+    private async Task<DatabaseSetup> CreateDatabaseAsync(bool includeCalendarHistoryMigration = true)
     {
         var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
@@ -415,12 +532,12 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql",
             "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
             "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
-            "0058_FixCalendarParticipantValidation.sql"
+            "0058_FixCalendarParticipantValidation.sql", "0064_RecordCalendarEdits.sql",
+            "0065_RecordCalendarDeletions.sql"
         })
-        {
-            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
-            await database.Query(sql).ExecuteAsync(Token);
-        }
+            await ApplyMigrationAsync(database, migration);
+        if (includeCalendarHistoryMigration)
+            await ApplyMigrationAsync(database, CalendarHistoryMigration);
 
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role,first_name,last_name,participates_in_scheduling)

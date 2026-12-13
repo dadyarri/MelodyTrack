@@ -706,7 +706,7 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             _ => throw new ArgumentOutOfRangeException(nameof(subject))
         };
         return await tx.Query("""
-            SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m
+            SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m
               JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
               WHERE m.starts_at < @end AND m.starts_at + m.duration_minutes * interval '1 minute' > @start
                 AND p.status IN ('scheduled','completed')

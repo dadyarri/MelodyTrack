@@ -23,7 +23,7 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
                 SELECT EXISTS (
                     SELECT 1
                     FROM public.calendar_meeting_participants participant
-                    JOIN public.calendar_meetings meeting ON meeting.id = participant.meeting_id
+                    JOIN public.calendar_visible_meetings meeting ON meeting.id = participant.meeting_id
                     WHERE participant.client_id = @clientId AND meeting.staff_id = @readerId)
                 """).WithParameter("clientId", clientId.Value)
                 .WithParameter("readerId", readerId.Value).GetSingleAsync<bool>(cancellationToken);

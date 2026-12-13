@@ -213,6 +213,7 @@ public sealed class ClientCardsStoreTests(PostgreSqlFixture fixture) : IClassFix
         var database = new Database(dataSource);
         await database.Query("""
             CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, staff_id uuid NOT NULL);
+            CREATE VIEW public.calendar_visible_meetings AS SELECT * FROM public.calendar_meetings;
             CREATE TABLE public.calendar_meeting_participants(meeting_id uuid NOT NULL, client_id uuid NOT NULL);
             """).ExecuteAsync(Token);
         foreach (var migration in new[] { "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0016_CreateClientCardCommands.sql", "0019_TrackContactKindUse.sql", "0024_AddContactKindIcons.sql", "0025_AddContactKindConversions.sql", "0044_ArchiveClientSources.sql" })

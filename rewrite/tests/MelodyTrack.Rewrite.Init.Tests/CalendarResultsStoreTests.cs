@@ -49,6 +49,43 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task Delete_WithActiveChargeThenReversal_PreservesHistoryAndReleasesSlot()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var _ = setup;
+        var start = PastStart();
+        var meeting = await CreateMeeting(setup.Database, [ClientA, ClientB], start);
+        var calendar = new CalendarStore(setup.Database);
+        var deletion = new DeleteCalendarAppointment(Guid.NewGuid(), meeting, new(start, Staff, null));
+        var result = ResultCommand(meeting, [new(ClientA, "scheduled", "completed")]);
+        Assert.True((await setup.Store.SaveAsync(result, Author, Token)).IsSuccess);
+
+        var denied = await calendar.DeleteAsync(deletion, Author, Token);
+        Assert.True(denied.IsFailure);
+        Assert.Contains(denied.Error.Issues, issue => issue.Error is AppointmentError.ClearResultFirst);
+        Assert.NotNull(await calendar.ReadOneAsync(meeting, Author, true, Token));
+
+        var reversal = ResultCommand(meeting, [new(ClientA, "completed", "scheduled")]);
+        Assert.True((await setup.Store.SaveAsync(reversal, Author, Token)).IsSuccess);
+        Assert.True((await calendar.DeleteAsync(deletion, Author, Token)).IsSuccess);
+        Assert.True((await calendar.DeleteAsync(deletion, Author, Token)).IsSuccess);
+        Assert.True((await setup.Store.SaveAsync(reversal, Author, Token)).IsSuccess);
+        var lateResult = await setup.Store.SaveAsync(result with { CommandId = Guid.NewGuid() }, Author, Token);
+        Assert.True(lateResult.IsFailure);
+        Assert.Contains(lateResult.Error.Issues, issue => issue.Error is ModelError.NotFound);
+        Assert.Null(await calendar.ReadOneAsync(meeting, Author, true, Token));
+        var week = await calendar.ReadAsync(new CalendarFilter(start, start.AddHours(1)), Author, true, Token);
+        Assert.Empty(week.Appointments);
+        Assert.Equal(1L, await setup.Database.Query("SELECT count(*) FROM public.calendar_results WHERE meeting_id=@id")
+            .WithParameter("id", meeting).GetSingleAsync<long>(Token));
+        Assert.Equal(1L, await setup.Database.Query("""
+            SELECT count(*) FROM public.change_audit_entries WHERE operation='appointment.delete' AND entity_id=@id
+            """)
+            .WithParameter("id", meeting).GetSingleAsync<long>(Token));
+        Assert.NotEqual(meeting, await CreateMeeting(setup.Database, [ClientA, ClientB], start));
+    }
+
+    [Fact]
     public async Task Save_Consultation_RecordsZeroWithoutFinancialAllocation()
     {
         var setup = await CreateDatabaseAsync();
@@ -460,11 +497,15 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
             "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
             "0055_AddWorkingScheduleNotifications.sql", "0056_ExtendBalanceTransfers.sql",
             "0057_CreateCalendarMeetings.sql", "0058_FixCalendarParticipantValidation.sql",
-            "0059_AddWorkingScheduleRequestNotifications.sql", "0060_CreateCalendarResults.sql"
+            "0059_AddWorkingScheduleRequestNotifications.sql", "0060_CreateCalendarResults.sql",
+            "0064_RecordCalendarEdits.sql", "0065_RecordCalendarDeletions.sql",
+            "0066_ConsolidateCalendarEditAndDeletionHistory.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
-            await database.Query(sql).ExecuteAsync(Token);
+            await using var transaction = await database.BeginTransactionAsync(Token);
+            await transaction.Query(sql).ExecuteAsync(Token);
+            await transaction.CommitAsync(Token);
         }
 
         if (applyUpgrade)

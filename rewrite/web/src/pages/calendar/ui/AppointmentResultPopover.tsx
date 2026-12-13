@@ -8,7 +8,7 @@ import type {
 import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
-import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
+import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import styles from "./calendar.module.css";
 
@@ -26,6 +26,7 @@ export function AppointmentResultPopover({
   onBusyChange,
   online,
   pendingCommand = null,
+  inDrawer = false,
   onSubmit,
 }: {
   appointment: CalendarAppointment;
@@ -34,6 +35,7 @@ export function AppointmentResultPopover({
   onBusyChange?: (busy: boolean) => void;
   online: boolean;
   pendingCommand?: SaveAppointmentResultsCommand | null;
+  inDrawer?: boolean;
   onSubmit: (command: SaveAppointmentResultsCommand) => Promise<void>;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -119,6 +121,91 @@ export function AppointmentResultPopover({
     }
   }
 
+  const fields = (
+    <>
+      {appointment.participants.map((person) => (
+        <div key={person.clientId} className={styles.resultRow}>
+          <span>{person.clientName}</span>
+          <fieldset className={styles.resultChoices}>
+            <legend className={styles.visuallyHidden}>Результат: {person.clientName}</legend>
+            {(["scheduled", "completed", "burned", "cancelled"] as const).map((status) => (
+              <PaperTooltip key={status} title={resultLabels[status]}>
+                <PaperButton
+                  iconOnly
+                  className={styles.resultIcon}
+                  data-result={status}
+                  aria-label={`${resultLabels[status]}: ${person.clientName}`}
+                  aria-pressed={selectedResult(person) === status}
+                  disabled={
+                    busy ||
+                    (disabledByTime && status !== "cancelled" && status !== "scheduled") ||
+                    Boolean(frozenCommand)
+                  }
+                  icon={
+                    <Icon
+                      name={
+                        status === "scheduled"
+                          ? "restore"
+                          : status === "completed"
+                            ? "check"
+                            : status === "burned"
+                              ? "flame"
+                              : "close"
+                      }
+                    />
+                  }
+                  onClick={() => changeResult(person.clientId, status)}
+                />
+              </PaperTooltip>
+            ))}
+          </fieldset>
+        </div>
+      ))}
+      {!online ? (
+        <p className={styles.resultHint} role="status">
+          Для сохранения результатов подключитесь к сети.
+        </p>
+      ) : null}
+      {disabledByTime ? (
+        <p className={styles.resultHint} role="status">
+          Будущее занятие можно отменить. Завершить его или отметить пропуск можно после окончания.
+        </p>
+      ) : null}
+      <div className={styles.resultActions}>
+        <PaperButton
+          size="small"
+          variant="primary"
+          loading={busy}
+          disabled={!canSubmit && !canRetry}
+          onClick={() => void submit()}
+        >
+          {frozenCommand ? "Повторить сохранение" : "Сохранить результат"}
+        </PaperButton>
+      </div>
+      <div className={recordStyles.errorSlot}>
+        {error ? (
+          <p className={recordStyles.inlineError} role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </>
+  );
+
+  if (inDrawer) {
+    return (
+      <PaperDrawer
+        open={open}
+        title="Результат занятия"
+        onClose={() => {
+          if (!busy) onOpenChange(false);
+        }}
+      >
+        {fields}
+      </PaperDrawer>
+    );
+  }
+
   return (
     <Popover.Root
       open={open}
@@ -179,73 +266,7 @@ export function AppointmentResultPopover({
             <Popover.Description className={styles.resultHint}>
               Выберите результат для участников занятия.
             </Popover.Description>
-            {appointment.participants.map((person) => (
-              <div key={person.clientId} className={styles.resultRow}>
-                <span>{person.clientName}</span>
-                <fieldset className={styles.resultChoices}>
-                  <legend className={styles.visuallyHidden}>Результат: {person.clientName}</legend>
-                  {(["scheduled", "completed", "burned", "cancelled"] as const).map((status) => (
-                    <PaperTooltip key={status} title={resultLabels[status]}>
-                      <PaperButton
-                        iconOnly
-                        className={styles.resultIcon}
-                        data-result={status}
-                        aria-label={`${resultLabels[status]}: ${person.clientName}`}
-                        aria-pressed={selectedResult(person) === status}
-                        disabled={
-                          busy ||
-                          (disabledByTime && status !== "cancelled" && status !== "scheduled") ||
-                          Boolean(frozenCommand)
-                        }
-                        icon={
-                          <Icon
-                            name={
-                              status === "scheduled"
-                                ? "restore"
-                                : status === "completed"
-                                  ? "check"
-                                  : status === "burned"
-                                    ? "flame"
-                                    : "close"
-                            }
-                          />
-                        }
-                        onClick={() => changeResult(person.clientId, status)}
-                      />
-                    </PaperTooltip>
-                  ))}
-                </fieldset>
-              </div>
-            ))}
-            {!online ? (
-              <p className={styles.resultHint} role="status">
-                Для сохранения результатов подключитесь к сети.
-              </p>
-            ) : null}
-            {disabledByTime ? (
-              <p className={styles.resultHint} role="status">
-                Будущее занятие можно отменить. Завершить его или отметить пропуск можно после
-                окончания.
-              </p>
-            ) : null}
-            <div className={styles.resultActions}>
-              <PaperButton
-                size="small"
-                variant="primary"
-                loading={busy}
-                disabled={!canSubmit && !canRetry}
-                onClick={() => void submit()}
-              >
-                {frozenCommand ? "Повторить сохранение" : "Сохранить результат"}
-              </PaperButton>
-            </div>
-            <div className={recordStyles.errorSlot}>
-              {error ? (
-                <p className={recordStyles.inlineError} role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </div>
+            {fields}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

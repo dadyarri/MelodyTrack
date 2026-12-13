@@ -3,14 +3,24 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
-import type { CalendarAppointment, CalendarDraft, CalendarFilter } from "@/entities/calendar";
-import { getCalendarAppointment } from "@/entities/calendar";
+import type {
+  CalendarAppointment,
+  CalendarDraft,
+  CalendarFilter,
+  CalendarPlacement,
+} from "@/entities/calendar";
+import {
+  deleteCalendarAppointment,
+  editCalendarAppointment,
+  getCalendarAppointment,
+} from "@/entities/calendar";
 import { useStaffSession } from "@/entities/session";
 import { CalendarSubmissionUnknownError, useCalendarOffline } from "@/features/calendar-offline";
 import { ApiError } from "@/shared/api";
@@ -20,6 +30,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { SnapshotLabel, useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
+  PaperConfirm,
   PaperDialog,
   PaperDrawer,
   PaperInput,
@@ -27,6 +38,7 @@ import {
   PaperTooltip,
 } from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
+import { AppointmentPlacementDrawer } from "./AppointmentPlacementDrawer";
 import { AppointmentResultPopover } from "./AppointmentResultPopover";
 import styles from "./calendar.module.css";
 
@@ -326,7 +338,7 @@ function positions(items: CalendarAppointment[], day: string): EventPosition[] {
 }
 
 export function CalendarPage() {
-  const { staff, request } = useStaffSession();
+  const { staff, request, mutate } = useStaffSession();
   const calendar = useCalendarOffline();
   const [searchParams, setSearchParams] = useSearchParams();
   const appointmentId = searchParams.get("appointment");
@@ -339,6 +351,26 @@ export function CalendarPage() {
     (item) => item.permission === "appointmentResults" && item.allowed,
   );
   const [resultAppointment, setResultAppointment] = useState<CalendarAppointment | null>(null);
+  const [detailAppointment, setDetailAppointment] = useState<CalendarAppointment | null>(null);
+  const [deletingAppointment, setDeletingAppointment] = useState(false);
+  const [deletedAppointments, setDeletedAppointments] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const deletionCommand = useRef<{
+    appointmentId: string;
+    commandId: string;
+    expected: CalendarPlacement;
+  } | null>(null);
+  const [editStartsAt, setEditStartsAt] = useState<string | null>(null);
+  const [droppedAppointment, setDroppedAppointment] = useState<{
+    appointment: CalendarAppointment;
+    startsAt: string;
+    anchor: { getBoundingClientRect: () => DOMRect };
+  } | null>(null);
+  const [editResult, setEditResult] = useState(false);
+  const draggedAppointment = useRef<CalendarAppointment | null>(null);
+  const [dragPreview, setDragPreview] = useState<CalendarAppointment | null>(null);
+  const dragImage = useRef<HTMLCanvasElement>(null);
   const [resultSavingId, setResultSavingId] = useState<string | null>(null);
   const [week, setWeek] = useState(() => weekStart(moscowDate(new Date())));
   const [staffFilter, setStaffFilter] = useState(() =>
@@ -356,6 +388,13 @@ export function CalendarPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
+  const pendingMove = useRef<{
+    id: string;
+    queryKey: string;
+    startsAt: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const dayHeadingsRef = useRef<HTMLDivElement>(null);
   const [hiddenAppointments, setHiddenAppointments] = useState({
     above: false,
@@ -491,7 +530,77 @@ export function CalendarPage() {
     }
   }, [initializedOwn, calendar.options, staff, canFilter, appointmentId, appointmentLink]);
   const options = calendar.options;
-  const visibleCalendar = loadedQueryKey === queryKey ? calendar.calendar : null;
+  const visibleCalendar = useMemo(() => {
+    if (loadedQueryKey !== queryKey) return null;
+    return deletedAppointments.size
+      ? (calendar.calendar?.filter((item) => !deletedAppointments.has(item.id)) ?? null)
+      : calendar.calendar;
+  }, [calendar.calendar, deletedAppointments, loadedQueryKey, queryKey]);
+  useLayoutEffect(() => {
+    const move = pendingMove.current;
+    if (!move) return;
+    if (move.queryKey !== queryKey) {
+      pendingMove.current = null;
+      return;
+    }
+
+    const updated = visibleCalendar?.find((item) => item.id === move.id);
+    if (!updated || Date.parse(updated.startsAt) !== move.startsAt) return;
+    pendingMove.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const container = calendarRef.current;
+    const card = container?.querySelector<HTMLElement>(
+      `[data-appointment-id="${CSS.escape(move.id)}"]`,
+    );
+    if (!container || !card) return;
+    const viewport = container.getBoundingClientRect();
+    const target = card.getBoundingClientRect();
+    const x = move.left - (target.left - viewport.left + container.scrollLeft);
+    const y = move.top - (target.top - viewport.top + container.scrollTop);
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) return;
+
+    card.animate([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], {
+      duration: 320,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    });
+  }, [queryKey, visibleCalendar]);
+  const appointmentDetails = detailAppointment
+    ? (visibleCalendar?.find((item) => item.id === detailAppointment.id) ?? detailAppointment)
+    : null;
+  function canManagePlacement(appointment: CalendarAppointment) {
+    const grant = staff?.permissions.find(
+      (item) => item.permission === "schedulePlan" && item.allowed,
+    );
+    const date = moscowDate(new Date(Math.min(Date.now(), Date.parse(appointment.startsAt))));
+    return Boolean(
+      grant &&
+        (grant.dataScope !== "own" || appointment.staffId === staff?.staffId) &&
+        (grant.timeScope === "any" ||
+          (grant.timeScope === "today" && date === today) ||
+          (grant.timeScope === "currentMonth" && date.slice(0, 7) === today.slice(0, 7))) &&
+        (staff?.role !== "administrator" || date.slice(0, 7) === today.slice(0, 7)),
+    );
+  }
+
+  function canEditPlacement(appointment: CalendarAppointment) {
+    return (
+      appointment.participants.length === 1 &&
+      appointment.participants[0]?.status !== "cancelled" &&
+      canManagePlacement(appointment)
+    );
+  }
+
+  function canEditResult(appointment: CalendarAppointment) {
+    const date = moscowDate(new Date(Math.min(Date.parse(appointment.startsAt), Date.now())));
+    return (
+      resultGrant &&
+      (resultGrant.dataScope !== "own" || appointment.staffId === staff?.staffId) &&
+      (resultGrant.timeScope === "any" ||
+        (resultGrant.timeScope === "currentMonth" && date.slice(0, 7) === today.slice(0, 7)) ||
+        (resultGrant.timeScope === "today" && date === today))
+    );
+  }
   useEffect(() => {
     const linkedId = appointmentLink?.status === "ready" ? appointmentLink.appointment?.id : null;
     if (!linkedId) {
@@ -606,6 +715,136 @@ export function CalendarPage() {
     };
   }, [canRead, visibleCalendar]);
   const eventTop = (minutes: number) => (minutes / 60 - firstHour) * hourHeight;
+  function slotAt(grid: HTMLElement, x: number, y: number) {
+    const column = Array.from(grid.querySelectorAll<HTMLElement>("[data-calendar-day]")).find(
+      (element) => {
+        const rect = element.getBoundingClientRect();
+        return x >= rect.left && x < rect.right;
+      },
+    );
+    const day = column?.dataset.calendarDay;
+    const slot = column?.querySelector<HTMLElement>(`.${styles.hourSlot}`);
+    if (!day || !slot || slot.getClientRects().length === 0) return null;
+    const hour = firstHour + Math.floor((y - slot.getBoundingClientRect().top) / hourHeight);
+    return hour >= firstHour && hour < lastHour ? { day, hour } : null;
+  }
+
+  function clearAppointmentDrag() {
+    draggedAppointment.current = null;
+    setDragPreview(null);
+    setSlotVisible(false);
+  }
+
+  async function deleteAppointment(appointment: CalendarAppointment, close: () => void) {
+    if (deletingAppointment || calendar.offline) return;
+    const expected = {
+      startsAt: appointment.startsAt,
+      staffId: appointment.staffId,
+      roomId: appointment.roomId,
+    };
+    const previous = deletionCommand.current;
+    const command =
+      previous?.appointmentId === appointment.id &&
+      previous.expected.startsAt === expected.startsAt &&
+      previous.expected.staffId === expected.staffId &&
+      previous.expected.roomId === expected.roomId
+        ? previous
+        : { appointmentId: appointment.id, commandId: uuidv7(), expected };
+    deletionCommand.current = command;
+    setDeletingAppointment(true);
+    try {
+      const signal = new AbortController().signal;
+      await mutate(
+        (api, signal) =>
+          deleteCalendarAppointment(
+            api,
+            signal,
+            command.appointmentId,
+            command.commandId,
+            command.expected,
+          ),
+        signal,
+      );
+      deletionCommand.current = null;
+      setDeletedAppointments((current) => new Set(current).add(command.appointmentId));
+      close();
+      setDetailAppointment(null);
+      void calendar.refresh(query);
+    } catch (cause) {
+      toast.error(cause instanceof ApiError ? cause.message : "Не удалось подтвердить удаление.");
+    } finally {
+      setDeletingAppointment(false);
+    }
+  }
+
+  async function savePlacement(
+    expected: CalendarAppointment,
+    commandId: string,
+    placement: CalendarPlacement,
+  ) {
+    const signal = new AbortController().signal;
+    await mutate(
+      (api, signal) =>
+        editCalendarAppointment(
+          api,
+          signal,
+          expected.id,
+          commandId,
+          { startsAt: expected.startsAt, staffId: expected.staffId, roomId: expected.roomId },
+          placement,
+        ),
+      signal,
+    );
+    if (detailAppointment?.id === expected.id) {
+      const refreshed = await request(
+        (api, signal) => getCalendarAppointment(api, signal, expected.id),
+        signal,
+      ).catch(() => null);
+      setDetailAppointment((current) => (current?.id === expected.id ? refreshed : current));
+    }
+    const startsAt = Date.parse(placement.startsAt);
+    const moved = startsAt !== Date.parse(expected.startsAt);
+    const container = calendarRef.current;
+    const card = container?.querySelector<HTMLElement>(
+      `[data-appointment-id="${CSS.escape(expected.id)}"]`,
+    );
+    if (
+      container &&
+      card &&
+      moved &&
+      window.matchMedia("(min-width: 761px) and (prefers-reduced-motion: no-preference)").matches
+    ) {
+      const viewport = container.getBoundingClientRect();
+      const source = card.getBoundingClientRect();
+      pendingMove.current = {
+        id: expected.id,
+        queryKey,
+        startsAt,
+        left: source.left - viewport.left + container.scrollLeft,
+        top: source.top - viewport.top + container.scrollTop,
+      };
+    }
+    if (moved) {
+      // Restore focus outside the source stack before closing the drop form.
+      if (
+        droppedAppointment?.appointment.id === expected.id &&
+        card?.parentElement?.hasAttribute("data-stacked")
+      ) {
+        container?.focus({ preventScroll: true });
+      }
+      setExpanded(null);
+      setHighlightedAppointment((current) => (current === expected.id ? null : current));
+    }
+    void calendar.refresh(query);
+  }
+
+  const previewStart =
+    dragPreview && hoveredSlot
+      ? instantFromMoscow(`${hoveredSlot.day}T${String(hoveredSlot.hour).padStart(2, "0")}:00`)
+      : null;
+  const previewDuration = dragPreview
+    ? Date.parse(dragPreview.endsAt) - Date.parse(dragPreview.startsAt)
+    : 0;
   const today = moscowDate(new Date());
   const formatDay = useCallback(
     (day: string) => fullDate.format(new Date(`${day}T09:00:00+03:00`)),
@@ -735,7 +974,7 @@ export function CalendarPage() {
     );
 
   return (
-    <div className={`${layout.page} ${styles.page}`}>
+    <div className={`${layout.page} ${styles.page}`} data-fit-workspace="">
       <header className={layout.heading}>
         <div>
           <h1>Расписание</h1>
@@ -834,6 +1073,7 @@ export function CalendarPage() {
           className={styles.calendar}
           style={calendarStyle}
           data-guide-target="calendar-week"
+          tabIndex={-1}
           aria-busy={calendar.loading}
         >
           <div ref={dayHeadingsRef} className={styles.dayHeadings}>
@@ -867,19 +1107,80 @@ export function CalendarPage() {
           <section
             className={styles.weekGrid}
             aria-label="Расписание на неделю"
-            onMouseLeave={() => setSlotVisible(false)}
+            onMouseLeave={() => {
+              if (!draggedAppointment.current) setSlotVisible(false);
+            }}
             onBlurCapture={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node)) setSlotVisible(false);
+              if (
+                !draggedAppointment.current &&
+                !event.currentTarget.contains(event.relatedTarget as Node)
+              )
+                setSlotVisible(false);
+            }}
+            onDragOver={(event) => {
+              if (!draggedAppointment.current) return;
+              const target = slotAt(event.currentTarget, event.clientX, event.clientY);
+              setSlotVisible(target !== null);
+              if (!target) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              setHoveredSlot((current) =>
+                current?.day === target.day && current.hour === target.hour ? current : target,
+              );
+            }}
+            onDragLeave={(event) => {
+              if (
+                draggedAppointment.current &&
+                !event.currentTarget.contains(event.relatedTarget as Node)
+              )
+                setSlotVisible(false);
+            }}
+            onDrop={(event) => {
+              const appointment = draggedAppointment.current;
+              if (!appointment) return;
+              event.preventDefault();
+              const target = slotAt(event.currentTarget, event.clientX, event.clientY);
+              clearAppointmentDrag();
+              if (!target) return;
+              const start = instantFromMoscow(
+                `${target.day}T${String(target.hour).padStart(2, "0")}:00`,
+              );
+              if (!start || Date.parse(start) === Date.parse(appointment.startsAt)) return;
+              const point = new DOMRect(event.clientX, event.clientY, 0, 0);
+              setDroppedAppointment({
+                appointment,
+                startsAt: start,
+                anchor: { getBoundingClientRect: () => point },
+              });
             }}
           >
+            <canvas ref={dragImage} width={1} height={1} className={styles.dragImage} inert />
             <div
               aria-hidden="true"
               className={styles.slotHighlight}
               data-visible={slotVisible || undefined}
+              data-drop-target={dragPreview !== null || undefined}
               style={{
                 transform: `translate(${Math.max(0, days.indexOf(hoveredSlot?.day ?? "")) * 100}%, ${((hoveredSlot?.hour ?? firstHour) - firstHour) * hourHeight}px)`,
+                ...(dragPreview && {
+                  ...appointmentColors(dragPreview),
+                  height: (previewDuration / 3_600_000) * hourHeight,
+                }),
               }}
-            />
+            >
+              {dragPreview && previewStart ? (
+                <div className={styles.dragPreview}>
+                  <strong>
+                    {dragPreview.participants.map((person) => person.clientName).join(" + ")}
+                  </strong>
+                  <span>
+                    {timeLabel.format(new Date(previewStart))}–
+                    {timeLabel.format(new Date(Date.parse(previewStart) + previewDuration))}
+                  </span>
+                  <span>{dragPreview.serviceName}</span>
+                </div>
+              ) : null}
+            </div>
             <div className={styles.timeAxis}>
               {hours.map((hour, index) => (
                 <span
@@ -907,6 +1208,7 @@ export function CalendarPage() {
                   key={day}
                   aria-label={formatDay(day)}
                   aria-current={day === today ? "date" : undefined}
+                  data-calendar-day={day}
                   onKeyDown={(event) => {
                     if (event.key === "Escape")
                       setExpanded((current) => (current?.startsWith(`${day}:`) ? null : current));
@@ -1070,21 +1372,12 @@ export function CalendarPage() {
                               "--stack-expanded-lane": lane - anchorLane,
                             } as CSSProperties;
                             const label = `${timeLabel.format(new Date(appointment.startsAt))}–${timeLabel.format(new Date(appointment.endsAt))}, ${appointment.serviceName}${appointment.isConsultation ? ", консультация" : ""}, ${appointment.participants.map((person) => `${person.clientName}: ${statusLabels[person.status]}`).join(" и ")}, ${appointment.staffName}${appointment.roomName ? ` · ${appointment.roomName}` : ""}`;
-                            const resultDate = moscowDate(
-                              new Date(Math.min(Date.parse(appointment.startsAt), Date.now())),
-                            );
-                            const canOpenResult =
-                              resultGrant &&
-                              (resultGrant.dataScope !== "own" ||
-                                appointment.staffId === staff?.staffId) &&
-                              (resultGrant.timeScope === "any" ||
-                                (resultGrant.timeScope === "currentMonth" &&
-                                  resultDate.slice(0, 7) === today.slice(0, 7)) ||
-                                (resultGrant.timeScope === "today" && resultDate === today));
+                            const canOpenResult = canEditResult(appointment);
                             return (
                               <fieldset
                                 key={appointment.id}
                                 data-appointment-id={appointment.id}
+                                data-dragging={dragPreview?.id === appointment.id || undefined}
                                 className={styles.appointment}
                                 aria-label={label}
                                 data-highlighted={
@@ -1126,6 +1419,26 @@ export function CalendarPage() {
                                 <button
                                   type="button"
                                   className={styles.appointmentContent}
+                                  draggable={
+                                    canEditPlacement(appointment) &&
+                                    appointment.participants[0]?.status === "scheduled" &&
+                                    !droppedAppointment &&
+                                    !calendar.offline
+                                  }
+                                  onDragStart={(event) => {
+                                    if (!event.currentTarget.draggable) return;
+                                    draggedAppointment.current = appointment;
+                                    setDragPreview(appointment);
+                                    setSlotVisible(false);
+                                    event.dataTransfer.effectAllowed = "move";
+                                    event.dataTransfer.setData(
+                                      "application/x-melodytrack-appointment",
+                                      appointment.id,
+                                    );
+                                    if (dragImage.current)
+                                      event.dataTransfer.setDragImage(dragImage.current, 0, 0);
+                                  }}
+                                  onDragEnd={clearAppointmentDrag}
                                   aria-label={
                                     group.length > 1
                                       ? `${label}. Пересекающихся занятий: ${group.length}`
@@ -1134,6 +1447,7 @@ export function CalendarPage() {
                                   aria-expanded={group.length > 1 ? open : undefined}
                                   onClick={() => {
                                     if (group.length > 1) setExpanded(stackKey);
+                                    setDetailAppointment(appointment);
                                   }}
                                 >
                                   <strong>
@@ -1190,6 +1504,115 @@ export function CalendarPage() {
           </section>
         </div>
       </div>
+      <PaperDrawer
+        open={appointmentDetails !== null}
+        title={appointmentDetails?.serviceName ?? "Занятие"}
+        onClose={() => {
+          if (deletingAppointment) return;
+          setDetailAppointment(null);
+          setEditStartsAt(null);
+          setEditResult(false);
+        }}
+        footer={
+          appointmentDetails ? (
+            <>
+              {canManagePlacement(appointmentDetails) ? (
+                <PaperConfirm
+                  key={appointmentDetails.id}
+                  trigger={<PaperButton variant="danger">Удалить</PaperButton>}
+                  title="Удалить ошибочную запись?"
+                  confirmLabel="Удалить"
+                  disabled={calendar.offline}
+                  loading={deletingAppointment}
+                  onConfirm={(close) => void deleteAppointment(appointmentDetails, close)}
+                >
+                  Занятие исчезнет из расписания, история сохранится.
+                </PaperConfirm>
+              ) : null}
+              {canEditResult(appointmentDetails) ? (
+                <PaperButton disabled={deletingAppointment} onClick={() => setEditResult(true)}>
+                  Изменить результат
+                </PaperButton>
+              ) : null}
+              {canEditPlacement(appointmentDetails) ? (
+                <PaperButton
+                  variant="primary"
+                  disabled={deletingAppointment}
+                  onClick={() => {
+                    setDetailAppointment(appointmentDetails);
+                    setEditStartsAt(appointmentDetails.startsAt);
+                  }}
+                >
+                  Редактировать
+                </PaperButton>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      >
+        {appointmentDetails ? (
+          <dl className={styles.appointmentDetails}>
+            <dt>Дата и время (Москва)</dt>
+            <dd>
+              {fullDate.format(new Date(appointmentDetails.startsAt))},{" "}
+              {timeLabel.format(new Date(appointmentDetails.startsAt))}–
+              {timeLabel.format(new Date(appointmentDetails.endsAt))}
+            </dd>
+            <dt>Длительность</dt>
+            <dd>
+              {(Date.parse(appointmentDetails.endsAt) - Date.parse(appointmentDetails.startsAt)) /
+                60_000}{" "}
+              мин
+            </dd>
+            <dt>Преподаватель</dt>
+            <dd>{appointmentDetails.staffName}</dd>
+            <dt>Помещение</dt>
+            <dd>{appointmentDetails.roomName ?? "Без помещения"}</dd>
+            <dt>Участники</dt>
+            {appointmentDetails.participants.map((participant) => (
+              <dd key={participant.clientId}>
+                {participant.clientName} · {statusLabels[participant.status]}
+              </dd>
+            ))}
+          </dl>
+        ) : null}
+        {appointmentDetails && editStartsAt ? (
+          <AppointmentPlacementDrawer
+            appointment={detailAppointment ?? appointmentDetails}
+            initialStartsAt={editStartsAt}
+            options={options}
+            online={!calendar.offline}
+            onClose={() => setEditStartsAt(null)}
+            onSave={(commandId, placement) =>
+              savePlacement(detailAppointment ?? appointmentDetails, commandId, placement)
+            }
+          />
+        ) : null}
+        {appointmentDetails && editResult ? (
+          <AppointmentResultPopover
+            inDrawer
+            appointment={appointmentDetails}
+            open
+            online={!calendar.offline}
+            pendingCommand={calendar.pendingResults[appointmentDetails.id] ?? null}
+            onOpenChange={setEditResult}
+            onSubmit={(command) => calendar.saveResults(appointmentDetails.id, command)}
+          />
+        ) : null}
+      </PaperDrawer>
+      {droppedAppointment ? (
+        <AppointmentPlacementDrawer
+          appointment={droppedAppointment.appointment}
+          initialStartsAt={droppedAppointment.startsAt}
+          dropAnchor={droppedAppointment.anchor}
+          options={options}
+          online={!calendar.offline}
+          onClose={() => setDroppedAppointment(null)}
+          onSave={(commandId, placement) =>
+            savePlacement(droppedAppointment.appointment, commandId, placement)
+          }
+        />
+      ) : null}
       {canPlan ? (
         <AppointmentDialog
           open={formOpen}

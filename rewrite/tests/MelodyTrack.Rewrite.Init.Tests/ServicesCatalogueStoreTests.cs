@@ -378,7 +378,7 @@ public sealed class ServicesCatalogueStoreTests(PostgreSqlFixture fixture) : ICl
             "0051_CreateNotifications.sql", "0052_CreateVacations.sql",
             "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
             "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
-            "0058_FixCalendarParticipantValidation.sql"
+            "0058_FixCalendarParticipantValidation.sql", "0065_RecordCalendarDeletions.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);

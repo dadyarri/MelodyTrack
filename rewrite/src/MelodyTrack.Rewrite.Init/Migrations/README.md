@@ -54,6 +54,22 @@ distribution, retaining an explicit unattributed remainder when current funds
 cannot cover the historical amount. Available balances and tariffs are preserved;
 result corrections do not redistribute these transfers.
 
+`0064_RecordCalendarEdits.sql` adds immutable receipts with before/after placement
+for single-client calendar edits. The placement trigger requires a matching receipt;
+room archival continues to use its existing audit path.
+
+`0065_RecordCalendarDeletions.sql` adds immutable deletion receipts and a view
+that excludes deleted meetings from scheduling while keeping their rows and
+references for history.
+
+`0066_ConsolidateCalendarEditAndDeletionHistory.sql` moves edit and deletion
+receipts into `calendar_commands`, scoped by operation to preserve existing
+command IDs. It copies historical changes and their authors and timestamps into
+`change_audit_entries`, backfills `calendar_meetings.deleted_at`, and removes
+the two old tables in the same transaction. New edits and deletions write to
+the shared audit from a meeting trigger. Stop the old API before upgrading
+and start the updated API after the migration commits.
+
 Предметные миграции должны обеспечивать обновление с предыдущей версии с сохранением данных и истории; обратная совместимость схемы не требуется. Создание новой пустой схемы не заменяет перенос. Требования и состояние локальной неизменяемой фикстуры описаны в [плане переноса](../../../docs/data-migration.md). Миграции никогда не выполняются на исходной локальной `melodytrack`: для тестов используются отдельные копии.
 
 Файлы лежат непосредственно в этом каталоге: `0001_CreateClients.sql`, например следующий шаг может называться `0002_UpdateClients.cs`. Имя содержит четыре цифры от `0001`, подчёркивание, PascalCase латинскими буквами и цифрами, `.sql` или `.cs`. Номера общие и уникальные; пропуски допустимы. Новые миграции добавляются после последней применённой.

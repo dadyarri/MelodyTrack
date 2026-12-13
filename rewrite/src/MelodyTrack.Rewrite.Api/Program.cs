@@ -54,6 +54,8 @@ builder.Services.AddSingleton<VacationSubjectsService>();
 builder.Services.AddSingleton<IWorkingSchedulesStore, WorkingSchedulesStore>();
 builder.Services.AddSingleton<WorkingSchedulesService>();
 builder.Services.AddSingleton<ICalendarStore, CalendarStore>();
+builder.Services.AddSingleton<ICalendarEditor, CalendarStore>();
+builder.Services.AddSingleton<CalendarEditor>();
 builder.Services.AddSingleton<CalendarService>();
 builder.Services.AddSingleton<ICalendarResultsStore, CalendarResultsStore>();
 builder.Services.AddSingleton<CalendarResultsService>();

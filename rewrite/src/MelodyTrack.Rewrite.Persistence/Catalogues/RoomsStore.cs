@@ -136,7 +136,7 @@ public sealed class RoomsStore(Database database) : IRoomsStore
         if (archived)
         {
             var futureMeetings = await tx.Query("""
-                SELECT m.id FROM public.calendar_meetings m
+                SELECT m.id FROM public.calendar_visible_meetings m
                 WHERE m.room_id=@room AND m.starts_at >= clock_timestamp()
                   AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants p
                     WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))

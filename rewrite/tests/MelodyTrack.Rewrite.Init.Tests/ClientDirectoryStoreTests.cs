@@ -662,6 +662,7 @@ public sealed class ClientDirectoryStoreTests(PostgreSqlFixture fixture) : IClas
         await database.Query("""
             CREATE TABLE public.calendar_meetings(id uuid PRIMARY KEY, staff_id uuid NOT NULL, service_id uuid,
                 starts_at timestamptz, duration_minutes smallint NOT NULL DEFAULT 60);
+            CREATE VIEW public.calendar_visible_meetings AS SELECT * FROM public.calendar_meetings;
             CREATE TABLE public.calendar_meeting_participants(meeting_id uuid NOT NULL, client_id uuid NOT NULL,
                 status text NOT NULL DEFAULT 'scheduled');
             CREATE TABLE public.calendar_results(meeting_id uuid NOT NULL, client_id uuid NOT NULL, amount numeric NOT NULL);

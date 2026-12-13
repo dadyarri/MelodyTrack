@@ -18,6 +18,7 @@ public sealed class CalendarResultsStore(Database database, PersonalDataProtecto
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [("meeting", command.MeetingId)], cancellationToken);
         await tx.Query("SELECT pg_advisory_xact_lock(hashtextextended(@key,0))")
             .WithParameter("key", "calendar-result-command:" + command.CommandId.ToString("N"))
             .ExecuteAsync(cancellationToken);
@@ -57,6 +58,9 @@ public sealed class CalendarResultsStore(Database database, PersonalDataProtecto
                 return ErrorList.Single(new CalendarError.IdempotencyConflict(), "commandId");
             return new SavedCalendarResults(command.MeetingId);
         }
+        if (await tx.Query("SELECT deleted_at IS NOT NULL FROM public.calendar_meetings WHERE id=@id")
+            .WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken))
+            return ErrorList.Single(new ModelError.NotFound());
         foreach (var participant in command.Participants.OrderBy(item => item.ClientId))
         {
             // Financial commands use the same client row lock; two meetings cannot spend one reserve twice.
@@ -168,21 +172,21 @@ public sealed class CalendarResultsStore(Database database, PersonalDataProtecto
         CancellationToken cancellationToken) => await tx.Query("""
             SELECT CASE
                 WHEN EXISTS (
-                    SELECT 1 FROM public.calendar_meetings other
+                    SELECT 1 FROM public.calendar_visible_meetings other
                     WHERE other.id<>@meetingId AND other.staff_id=@staffId AND other.starts_at<@endsAt
                         AND other.starts_at+other.duration_minutes*interval '1 minute'>@startsAt
                         AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
                             WHERE participant.meeting_id=other.id AND participant.status IN ('scheduled','completed'))
                 ) THEN 'staff'
                 WHEN EXISTS (
-                    SELECT 1 FROM public.calendar_meetings other
+                    SELECT 1 FROM public.calendar_visible_meetings other
                     JOIN public.calendar_meeting_participants participant ON participant.meeting_id=other.id
                     WHERE other.id<>@meetingId AND participant.client_id=@clientId
                         AND participant.status IN ('scheduled','completed') AND other.starts_at<@endsAt
                         AND other.starts_at+other.duration_minutes*interval '1 minute'>@startsAt
                 ) THEN 'client'
                 WHEN @roomId::uuid IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM public.calendar_meetings other
+                    SELECT 1 FROM public.calendar_visible_meetings other
                     WHERE other.id<>@meetingId AND other.room_id=@roomId AND other.starts_at<@endsAt
                         AND other.starts_at+other.duration_minutes*interval '1 minute'>@startsAt
                         AND EXISTS (SELECT 1 FROM public.calendar_meeting_participants participant
