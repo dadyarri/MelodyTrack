@@ -211,6 +211,7 @@ export function PaymentsPage() {
   const deleteCommands = useRef(new Map<string, string>());
   const [createOpen, setCreateOpen] = useState(false);
   const [createDraft, setCreateDraft] = useState<PaymentCreateDraft | null>(null);
+  const [createDraftError, setCreateDraftError] = useState<string | null>(null);
   const [clientQuery, setClientQuery] = useState("");
   const [clientOptions, setClientOptions] = useState<{ id: string; name: string }[]>([]);
   const [clientOptionsHasMore, setClientOptionsHasMore] = useState(false);
@@ -646,6 +647,7 @@ export function PaymentsPage() {
     setClientQuery("");
     setCreateOptions(null);
     setCreateOptionsError(null);
+    setCreateDraftError(null);
     await createDraftWrites.current.catch(() => undefined);
     if (offline.ready && staff?.staffId) {
       try {
@@ -653,6 +655,7 @@ export function PaymentsPage() {
         setCreateDraft(saved === undefined ? null : readPaymentCreateDraft(saved));
       } catch {
         setCreateDraft(null);
+        setCreateDraftError("Не удалось восстановить черновик платежа.");
       }
     } else {
       setCreateDraft(null);
@@ -724,7 +727,6 @@ export function PaymentsPage() {
       } else {
         throw new Error("Офлайн-очередь платежей недоступна на этом устройстве.");
       }
-      await clearCreateDraft();
     } finally {
       setSavingCreate(false);
     }
@@ -1064,6 +1066,7 @@ export function PaymentsPage() {
         canSave={canRecord && canSearchClients}
         saving={savingCreate}
         initialDraft={createDraft}
+        initialDraftError={createDraftError}
         onSearchClients={setClientQuery}
         onLoadPaymentOptions={loadClientPaymentOptions}
         onDraftChange={changeCreateDraft}

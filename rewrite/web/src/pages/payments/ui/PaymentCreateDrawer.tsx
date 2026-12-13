@@ -35,6 +35,7 @@ type Props = {
   canSave: boolean;
   saving: boolean;
   initialDraft: PaymentCreateDraft | null;
+  initialDraftError?: string | null;
   onSearchClients(query: string): void;
   onLoadPaymentOptions(paidAt: string, legacyClientId?: string): undefined | (() => void);
   onDraftChange(draft: PaymentCreateDraft): Promise<void>;
@@ -77,6 +78,7 @@ export function PaymentCreateDrawer({
   canSave,
   saving,
   initialDraft,
+  initialDraftError,
   onSearchClients,
   onLoadPaymentOptions,
   onDraftChange,
@@ -96,6 +98,7 @@ export function PaymentCreateDrawer({
   const [draftCommandId, setDraftCommandId] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const savedCommandId = useRef<string | null>(null);
   const initialDraftRef = useRef(initialDraft);
   if (!open) initialDraftRef.current = initialDraft;
 
@@ -109,10 +112,11 @@ export function PaymentCreateDrawer({
     setPaidAt(draft?.paidAt ? moscowInput(new Date(draft.paidAt)) : emptyPaidAt.current);
     setComment(draft?.comment ?? "");
     setPending(null);
+    savedCommandId.current = null;
     setDraftCommandId(draft?.commandId ?? null);
-    setDraftError(null);
+    setDraftError(initialDraftError ?? null);
     setSubmitError(null);
-  }, [open]);
+  }, [open, initialDraftError]);
 
   const options = paymentOptions?.services ?? [];
   const selectedService = options.find((item) => item.id === serviceId) ?? null;
@@ -159,15 +163,16 @@ export function PaymentCreateDrawer({
       paidAt: instant ?? "",
       comment,
       commandId: pending?.commandId ?? draftCommandId,
-    }).then(
-      () => setDraftError(null),
-      (failure) =>
-        setDraftError(
-          failure instanceof Error
-            ? failure.message
-            : "Черновик платежа не удалось сохранить на устройстве.",
-        ),
-    );
+    })
+      .then(
+        () => setDraftError(null),
+        (failure) =>
+          setDraftError(
+            failure instanceof Error
+              ? failure.message
+              : "Черновик платежа не удалось сохранить на устройстве.",
+          ),
+      );
   }, [
     open,
     clearingDraft,
@@ -226,8 +231,16 @@ export function PaymentCreateDrawer({
       return;
     }
     try {
-      await onSave(command);
-      await onDraftClear();
+      if (savedCommandId.current !== command.commandId) {
+        await onSave(command);
+        savedCommandId.current = command.commandId;
+      }
+      try {
+        await onDraftClear();
+      } catch {
+        setDraftError("Платёж принят, но черновик не удалось удалить.");
+        return;
+      }
       setPending(null);
       setDraftCommandId(null);
       setSelectedClient(null);
@@ -252,6 +265,7 @@ export function PaymentCreateDrawer({
     setSubmitError(null);
     try {
       await onDraftClear();
+      setDraftError(null);
       emptyPaidAt.current = moscowInput();
       setSelectedClient(null);
       setServiceId("");

@@ -123,6 +123,7 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   );
   const openRequest = (item?: WorkingScheduleRequest) => {
     if (!overview?.canPrepare) return;
+    setActionError(null);
     setComment(item?.comment ?? "");
     setEditor({
       kind: "request",
@@ -286,8 +287,12 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
   if (error && !overview)
     return (
       <div>
-        <p className={styles.error} role="alert">{error}</p>
-        <PaperButton onClick={refresh} disabled={!online}>Повторить</PaperButton>
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+        <PaperButton onClick={refresh} disabled={!online}>
+          Повторить
+        </PaperButton>
       </div>
     );
   if (!overview) return null;
@@ -359,13 +364,14 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
             <PaperButton
               variant="primary"
               disabled={!online || busy}
-              onClick={() =>
+              onClick={() => {
+                setActionError(null);
                 setEditor({
                   kind: "direct",
                   employee: ownEmployee,
                   schedule: ownEmployee.schedule ?? emptySchedule(),
-                })
-              }
+                });
+              }}
             >
               {ownEmployee.needsInitialSetup ? "Настроить график" : "Изменить график"}
             </PaperButton>
@@ -424,7 +430,10 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
                       </PaperButton>
                       <PaperButton
                         disabled={!online || busy}
-                        onClick={() => setEditor({ kind: "reject", request: item })}
+                        onClick={() => {
+                          setActionError(null);
+                          setEditor({ kind: "reject", request: item });
+                        }}
                       >
                         Отклонить
                       </PaperButton>

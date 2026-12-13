@@ -1,6 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useStaffSession } from "@/entities/session";
-import { useErrorNotification } from "@/shared/ui/notifications";
 import {
   getVacationPage,
   getVacationRequestPage,
@@ -18,6 +17,7 @@ import {
   type DataViewSort,
 } from "@/shared/ui/data-view";
 import { Icon, type IconName } from "@/shared/ui/Icon";
+import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperBadge, PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import { vacationDateFormat } from "../model/vacationPreview";
