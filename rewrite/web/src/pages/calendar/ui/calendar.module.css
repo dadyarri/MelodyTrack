@@ -597,6 +597,23 @@
   bottom: 4px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .appointment:not(:is(:hover, :focus-within, [data-result-open])) {
+    --appointment-result-inset: 0px;
+  }
+
+  .appointment:not(:is(:hover, :focus-within, [data-result-open])) .completeAppointment {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .completeAppointment {
+    transition: opacity var(--motion-fast) ease;
+  }
+}
+
 .resultPositioner {
   z-index: 1200;
 }

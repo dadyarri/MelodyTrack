@@ -128,19 +128,20 @@ export function AppointmentResultPopover({
         onOpenChange(nextOpen);
       }}
     >
-      <PaperTooltip
-        title={disabledByTime ? "Будущее занятие можно отменить" : "Отметить результаты"}
-      >
-        <Popover.Trigger
-          data-paper-icon-button=""
-          ref={trigger}
-          className={styles.completeAppointment}
-          aria-label={`Отметить результаты: ${appointment.serviceName}, ${appointment.participants.map((person) => person.clientName).join(" и ")}`}
-          onClick={(event) => event.stopPropagation()}
+      <div className={styles.completeAppointment}>
+        <PaperTooltip
+          title={disabledByTime ? "Будущее занятие можно отменить" : "Отметить результаты"}
         >
-          <Icon name="edit" />
-        </Popover.Trigger>
-      </PaperTooltip>
+          <Popover.Trigger
+            data-paper-icon-button=""
+            ref={trigger}
+            aria-label={`Отметить результаты: ${appointment.serviceName}, ${appointment.participants.map((person) => person.clientName).join(" и ")}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Icon name="edit" />
+          </Popover.Trigger>
+        </PaperTooltip>
+      </div>
       <Popover.Portal>
         <Popover.Positioner
           anchor={() => trigger.current?.closest("[data-appointment-id]") ?? null}

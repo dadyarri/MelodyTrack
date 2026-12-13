@@ -190,39 +190,38 @@ function animateAppointmentContent(card: HTMLElement, cardWidth: number) {
   outgoing.onfinish = cleanup;
 }
 function measureAppointmentWidth(card: HTMLElement) {
+  if (!window.matchMedia("(min-width: 761px)").matches) return;
   const style = getComputedStyle(card);
   const inset =
     Number.parseFloat(style.paddingLeft) +
     Number.parseFloat(style.paddingRight) +
     Number.parseFloat(style.borderLeftWidth) +
     Number.parseFloat(style.borderRightWidth);
-  const textWidths = Array.from(
-    card.querySelectorAll<HTMLElement>(
-      ":scope > button > strong, :scope > button > span, :scope > button > small",
-    ),
-  )
-    .filter((line) => line.getClientRects().length > 0)
-    .map((line) => {
-      const computed = getComputedStyle(line);
-      const probe = line.cloneNode(true) as HTMLElement;
-      Object.assign(probe.style, {
-        position: "absolute",
-        visibility: "hidden",
-        pointerEvents: "none",
-        width: "max-content",
-        maxWidth: "none",
-        whiteSpace: "nowrap",
-        display: "block",
-        paddingRight: computed.paddingRight,
-        font: computed.font,
-        letterSpacing: computed.letterSpacing,
-      });
-      probe.setAttribute("aria-hidden", "true");
-      card.append(probe);
-      const width = probe.getBoundingClientRect().width + inset;
-      probe.remove();
-      return width;
+  // A row hidden at the collapsed width can fit once the client name takes fewer lines.
+  const lines = card.querySelectorAll<HTMLElement>(
+    `:scope > button > :is(strong, span, small):not(.${styles.appointmentTime})`,
+  );
+  const textWidths = Array.from(lines, (line) => {
+    const computed = getComputedStyle(line);
+    const probe = line.cloneNode(true) as HTMLElement;
+    Object.assign(probe.style, {
+      position: "absolute",
+      visibility: "hidden",
+      pointerEvents: "none",
+      width: "max-content",
+      maxWidth: "none",
+      whiteSpace: "nowrap",
+      display: "block",
+      paddingRight: computed.paddingRight,
+      font: computed.font,
+      letterSpacing: computed.letterSpacing,
     });
+    probe.setAttribute("aria-hidden", "true");
+    card.append(probe);
+    const width = probe.getBoundingClientRect().width + inset;
+    probe.remove();
+    return width;
+  });
   // Numeric endpoints animate in browsers that cannot interpolate max-content.
   const width = Math.ceil(Math.max(card.parentElement?.clientWidth ?? 0, ...textWidths));
   animateAppointmentContent(card, width);
