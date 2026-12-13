@@ -294,7 +294,10 @@ describe("client directory page", () => {
 
     const snapshot = await screen.findByText(/Снимок от/);
     expect(snapshot.closest("[data-sonner-toast]")).toBeNull();
-    expect(snapshot.title).toContain("Поиск без сети может быть неполным");
+    act(() => snapshot.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "Поиск без сети может быть неполным",
+    );
     expect(screen.getByText(/Справочники на устройстве/)).toBeTruthy();
     fireEvent.click(await screen.findByText("Тестова Анна"));
     await waitFor(() => expect(screen.getAllByText(/Снимок от/)).toHaveLength(2));
