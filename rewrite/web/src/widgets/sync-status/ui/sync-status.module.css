@@ -45,7 +45,7 @@
 }
 
 .summary,
-.changes p {
+.changes p:not([role="alert"]) {
   color: var(--color-muted);
   font-size: 13px;
 }

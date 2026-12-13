@@ -8,8 +8,8 @@ import type {
 import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { Icon } from "@/shared/ui/Icon";
-import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperTooltip } from "@/shared/ui/paper";
+import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import styles from "./calendar.module.css";
 
 const resultLabels: Record<AppointmentResult, string> = {
@@ -51,7 +51,6 @@ export function AppointmentResultPopover({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useErrorNotification(error, { title: "Результат занятия не сохранён" });
 
   const disabledByTime = new Date(appointment.endsAt).getTime() > Date.now();
   const firstResults = appointment.participants.every((person) => person.status === "scheduled");
@@ -229,11 +228,6 @@ export function AppointmentResultPopover({
                 окончания.
               </p>
             ) : null}
-            {error ? (
-              <p className={styles.resultError} role="alert">
-                {error}
-              </p>
-            ) : null}
             <div className={styles.resultActions}>
               <PaperButton
                 size="small"
@@ -244,6 +238,13 @@ export function AppointmentResultPopover({
               >
                 {frozenCommand ? "Повторить сохранение" : "Сохранить результат"}
               </PaperButton>
+            </div>
+            <div className={recordStyles.errorSlot}>
+              {error ? (
+                <p className={recordStyles.inlineError} role="alert">
+                  {error}
+                </p>
+              ) : null}
             </div>
           </Popover.Popup>
         </Popover.Positioner>

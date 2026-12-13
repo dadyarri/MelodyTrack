@@ -282,8 +282,15 @@ describe("CataloguesPage", () => {
     });
     fireEvent.click(within(restoreDialog).getByRole("button", { name: "Восстановить" }));
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/название может быть занято/);
-    fireEvent.click(screen.getByRole("button", { name: "Снять конфликт" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Синхронизация: Синхронизация требует внимания" }),
+    );
+    const queue = await screen.findByRole("dialog", { name: "Синхронизация" });
+    expect(within(queue).getByText(/Проверьте название помещения/)).toBeTruthy();
+    fireEvent.click(within(queue).getByRole("button", { name: "Отказаться от изменения" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Отказаться" }));
+    await within(queue).findByText("Нет ожидающих изменений");
+    fireEvent.click(within(queue).getByRole("button", { name: "Закрыть" }));
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(

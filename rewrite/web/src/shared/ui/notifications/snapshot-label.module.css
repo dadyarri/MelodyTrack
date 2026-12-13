@@ -1,0 +1,5 @@
+.slot {
+  min-block-size: 1.4em;
+  color: var(--color-muted);
+  font-size: 13px;
+}

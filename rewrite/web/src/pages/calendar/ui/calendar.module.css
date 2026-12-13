@@ -689,12 +689,6 @@
   white-space: nowrap;
 }
 
-.resultError {
-  margin: 8px 0 0;
-  color: var(--color-error);
-  font-size: 12px;
-}
-
 .resultActions {
   display: flex;
   justify-content: flex-end;
@@ -795,63 +789,27 @@
 }
 
 .notice,
-.queue p,
 .help p {
   margin: 0;
   color: var(--color-muted);
 }
 
+.readFailure {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background: var(--color-surface);
+}
+
 .error {
   margin: 0;
   color: var(--color-error);
-}
-
-.queue {
-  display: grid;
-  gap: 20px;
-}
-
-.queueSummary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
-.queueEntry {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-  padding-block: 16px;
-  border-top: 1px solid var(--color-line);
-}
-
-.queueEntryHeading,
-.queueMetadata {
-  display: grid;
-  gap: 4px;
-  overflow-wrap: anywhere;
-}
-
-.queueEntryHeading > span,
-.queueMetadata {
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
-.queue .queueError {
-  color: var(--color-error);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.queueActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .form {

@@ -186,6 +186,12 @@ export function PaymentsPage() {
   const [data, setData] = useState<PaymentCreateHistoryPage | null>(null);
   const [options, setOptions] = useState<PaymentHistoryOptions | null>(null);
   const [dataOwner, setDataOwner] = useState<string | null>(null);
+  const [historyCache, setHistoryCache] = useState<{
+    source: "cache" | "server";
+    receivedAt: number;
+    cacheError: boolean;
+  } | null>(null);
+  const loadedHistory = useRef<string | null>(null);
   const [optionsOwner, setOptionsOwner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -258,19 +264,34 @@ export function PaymentsPage() {
     };
     const load = () =>
       request((api, requestSignal) => getPaymentHistory(api, requestSignal, query), signal);
-    const read = offline.readCache(historyCacheKey(query), load, readPaymentHistoryPage, signal);
+    const key = historyCacheKey(query);
+    const read = offline.readCache(key, load, readPaymentHistoryPage, signal);
     void read
       .then((cached) => {
         if (!signal.aborted) {
           setData({ ...cached.value, offlineSnapshotAt: cached.receivedAt });
           setDataOwner(staff?.staffId ?? null);
+          loadedHistory.current = JSON.stringify([staff?.staffId, key]);
+          setHistoryCache({
+            source: cached.source,
+            receivedAt: cached.receivedAt,
+            cacheError: cached.cacheError,
+          });
         }
       })
       .catch((failure) => {
         if (!signal.aborted && !isAbortError(failure)) {
-          setData(null);
-          setDataOwner(null);
-          setError(toApiError(failure).message);
+          const apiError = toApiError(failure);
+          if (
+            loadedHistory.current !== JSON.stringify([staff?.staffId, key]) ||
+            (apiError.status !== 0 && apiError.status < 500 && apiError.status !== 429)
+          ) {
+            setData(null);
+            setDataOwner(null);
+            loadedHistory.current = null;
+            setHistoryCache(null);
+          }
+          setError(apiError.message);
         }
       })
       .finally(() => {
@@ -606,13 +627,21 @@ export function PaymentsPage() {
     offline.get,
     offline.put,
   ]);
-  useErrorNotification(error, { title: "Не удалось загрузить платежи", retry: reload });
+  const hasHistory = canRead && dataOwner === staff?.staffId && data !== null;
+  useErrorNotification(hasHistory ? error : null, {
+    title: "Не удалось загрузить платежи",
+    retry: reload,
+  });
   useErrorNotification(mutationError, { title: "Не удалось удалить платёж" });
   useErrorNotification(optionsError ? "Не удалось загрузить фильтры платежей." : null, {
     title: "Не удалось загрузить услуги",
     retry: reload,
   });
-  useOfflineNotifications({ offline: status === "offline" || !online });
+  useOfflineNotifications({
+    snapshots: [
+      { label: "История платежей", state: hasHistory ? historyCache : null, shownInline: true },
+    ],
+  });
   const openCreate = async () => {
     setClientQuery("");
     setCreateOptions(null);
@@ -917,12 +946,6 @@ export function PaymentsPage() {
           </PaperButton>
         ) : null}
       </header>
-      {status === "offline" || !online ? (
-        <p role="status">
-          Нет подключения к серверу. История может содержать только сохранённые страницы, а
-          локальные изменения показываются поверх них.
-        </p>
-      ) : null}
       {!canRead ? (
         <p role="status">
           История платежей доступна только при наличии доступа к финансовым данным.
@@ -1018,7 +1041,12 @@ export function PaymentsPage() {
               </>
             }
             loading={loading}
-            error={error}
+            error={hasHistory ? null : error}
+            onRetry={reload}
+            snapshotAt={
+              hasHistory && historyCache?.source === "cache" ? historyCache.receivedAt : null
+            }
+            snapshotHint="Доступны только ранее загруженные страницы. Локальные изменения показаны поверх снимка."
             emptyDescription={search || filterCount ? "Ничего не найдено" : "Платежей пока нет"}
           />
         </div>

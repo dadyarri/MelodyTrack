@@ -102,6 +102,8 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [archiveFilter, setArchiveFilter] = useState("active");
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "name", direction: "asc" }]);
@@ -123,9 +125,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         ? "Помещения"
         : "Источники клиентов";
   const commands = offline.commands.filter((command) => command.type === type);
-  const roomConflicts = isRooms
-    ? commands.filter((command) => command.status === "conflict" || command.status === "rejected")
-    : [];
   const acceptedDraft =
     editor.draft !== null && offline.acceptedCommandIds.includes(editor.draft.commandId);
   const canMutate =
@@ -207,7 +206,10 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
     isRooms,
   ]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredEntries.length / pageSize)));
-  useErrorNotification(error ?? editor.error ?? offline.error, { title: "Ошибка справочника" });
+  const retry = () => void load(new AbortController().signal);
+  useErrorNotification(cache.state ? error : null, { title: "Ошибка справочника", retry });
+  useErrorNotification(actionError, { title: "Ошибка справочника" });
+  useErrorNotification(editor.open ? null : editor.error, { title: "Ошибка черновика" });
   useOfflineNotifications({
     preparing:
       (isRooms ? canManageRooms : staff?.role === "superuser") && !offline.ready && !offline.error,
@@ -221,22 +223,23 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           : staff?.role === "superuser"
             ? cache.state
             : null,
-        hint: "Изменения сохраняются в очередь и отправятся после подключения.",
+        shownInline: true,
       },
     ],
   });
 
   if (isRooms ? !canManageRooms : staff?.role !== "superuser") return null;
 
-  async function act(action: () => Promise<void>) {
+  async function act(action: () => Promise<void>, inForm = false) {
     if (saving) return;
     setSaving(true);
-    setError(null);
+    const report = inForm ? setFormError : setActionError;
+    report(null);
     try {
       await action();
     } catch (failure) {
       if (!isAbortError(failure))
-        setError(
+        report(
           failure instanceof Error
             ? failure.message
             : "Не удалось сохранить изменение на устройстве.",
@@ -306,7 +309,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         draft,
       );
       await editor.clear();
-    });
+    }, true);
   }
 
   const columns: DataViewColumn<CatalogueEntry>[] = [
@@ -315,9 +318,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
       title: "Название",
       sortable: true,
       render: (entry) => {
-        const conflict = isRooms
-          ? roomConflicts.find((command) => command.entry.id === entry.id)
-          : undefined;
         return (
           <div>
             <span className={isContactKinds ? styles.contactKindName : undefined}>
@@ -326,15 +326,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               ) : null}
               <span>{entry.name}</span>
             </span>
-            {conflict ? (
-              <p role="alert" className={styles.conflictHint}>
-                {conflict.operation === "restore" && conflict.status === "conflict"
-                  ? "Не удалось восстановить: название может быть занято или помещение изменилось. Обновите данные и при необходимости переименуйте помещение."
-                  : conflict.operation === "restore"
-                    ? "Сервер отклонил восстановление. Проверьте название и комментарий."
-                    : "Команда помещения отклонена. Снимите конфликт и повторите действие."}
-              </p>
-            ) : null}
           </div>
         );
       },
@@ -403,22 +394,8 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         const blocked = commands.some(
           (command) => command.entry.id === entry.id && command.status !== "pending",
         );
-        const conflict = roomConflicts.find((command) => command.entry.id === entry.id);
         return (
           <div className={recordStyles.rowActions}>
-            {conflict ? (
-              <PaperTooltip title={conflict.error ?? "Команда отклонена сервером."}>
-                <button
-                  data-paper-icon-button=""
-                  type="button"
-                  aria-label={`Исправить конфликт помещения ${entry.name}`}
-                  disabled={saving || !canMutate}
-                  onClick={() => void act(() => offline.discard(conflict.commandId))}
-                >
-                  <Icon name="cloudWarning" />
-                </button>
-              </PaperTooltip>
-            ) : null}
             <PaperTooltip title="Изменить">
               <button
                 data-paper-icon-button=""
@@ -552,28 +529,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           </PaperButton>
         )}
       </header>
-      {isRooms && roomConflicts.length > 0 ? (
-        <section className={styles.conflictPanel} aria-label="Отклонённые изменения помещений">
-          {roomConflicts.map((command) => (
-            <div key={command.commandId} role="alert" className={styles.conflictItem}>
-              <p>
-                {command.operation === "restore" && command.status === "conflict"
-                  ? `Не удалось восстановить «${command.entry.name}»: название может быть занято или помещение изменилось. Снимите конфликт, обновите список и при необходимости задайте новое название.`
-                  : command.operation === "restore"
-                    ? `Сервер отклонил восстановление «${command.entry.name}». Проверьте название и комментарий, затем снимите конфликт и повторите.`
-                    : `Изменение помещения «${command.entry.name}» отклонено. Снимите конфликт, чтобы повторить действие.`}
-              </p>
-              <PaperButton
-                size="small"
-                disabled={saving || !canMutate}
-                onClick={() => void act(() => offline.discard(command.commandId))}
-              >
-                Снять конфликт
-              </PaperButton>
-            </div>
-          ))}
-        </section>
-      ) : null}
       <div className={styles.collection} data-guide-target="catalogue-table">
         <CollectionDataView
           ariaLabel={title}
@@ -638,7 +593,9 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
             setPage(1);
           }}
           loading={loading}
-          error={error}
+          error={cache.state ? null : error}
+          onRetry={retry}
+          snapshotAt={cache.state?.source === "cache" ? cache.state.receivedAt : null}
           emptyDescription={
             search.trim()
               ? "Ничего не найдено"
@@ -695,7 +652,7 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
         }
         open={editor.open && editor.draft !== null}
         onClose={() => {
-          if (!saving) void act(editor.close);
+          if (!saving) void act(editor.close, true);
         }}
         footer={
           <div className={`${recordStyles.footer} ${styles.editorFooter}`}>
@@ -703,11 +660,11 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               className={styles.deleteDraft}
               variant="danger"
               disabled={saving || !canMutate}
-              onClick={() => void act(editor.clear)}
+              onClick={() => void act(editor.clear, true)}
             >
               Удалить черновик
             </PaperButton>
-            <PaperButton disabled={saving} onClick={() => void act(editor.close)}>
+            <PaperButton disabled={saving} onClick={() => void act(editor.close, true)}>
               Отмена
             </PaperButton>
             <PaperButton
@@ -722,7 +679,6 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
           </div>
         }
       >
-        {editor.error ? <p role="alert">{editor.error}</p> : null}
         {acceptedDraft ? (
           <p role="status">
             Изменение уже добавлено в очередь. Удалите оставшийся черновик, чтобы продолжить.
@@ -846,6 +802,13 @@ function CatalogueWorkspace({ type }: { type: CatalogueType }) {
               </>
             ) : null}
           </fieldset>
+          <div className={recordStyles.errorSlot}>
+            {formError || editor.error ? (
+              <p className={recordStyles.inlineError} role="alert">
+                {formError ?? editor.error}
+              </p>
+            ) : null}
+          </div>
         </form>
       </PaperDrawer>
     </div>

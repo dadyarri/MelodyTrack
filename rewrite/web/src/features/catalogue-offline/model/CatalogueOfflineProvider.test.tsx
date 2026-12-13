@@ -285,7 +285,8 @@ describe("Catalogue queue persistence", () => {
         commands: [{ commandId: serviceCommandId, status: "pending" }],
       }),
     );
-    await waitFor(() => expect(hook.result.current.error).toBeTruthy());
+    await waitFor(() => expect(hook.result.current.commands[0]?.error).toBeTruthy());
+    expect(hook.result.current.error).toBeNull();
     expect(api.catalogues.services.get).toHaveBeenCalledTimes(1);
     expect(storage.records.has(serviceKey)).toBe(false);
 

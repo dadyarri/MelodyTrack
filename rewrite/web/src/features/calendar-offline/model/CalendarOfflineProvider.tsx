@@ -118,7 +118,7 @@ function readQueue(value: unknown, owner: string): Queue {
       (item: unknown) =>
         isObject(item) &&
         isCommand(item.command) &&
-        (item.state === "pending" || item.state === "conflict") &&
+        (item.state === "pending" || item.state === "conflict" || item.state === "rejected") &&
         typeof item.attempted === "boolean" &&
         (item.error === undefined || typeof item.error === "string"),
     )
@@ -269,9 +269,14 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [error, setError] = useState<string | null>(null);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
   const [cacheWarning, setCacheWarning] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [sendingCommandId, setSendingCommandId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const queryRef = useRef<CalendarFilter | null>(null);
+  const loadedQueryKey = useRef<string | null>(null);
   const optionsClientRef = useRef<string | undefined>(undefined);
   const readController = useRef<AbortController | null>(null);
   const optionsController = useRef<AbortController | null>(null);
@@ -320,6 +325,9 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
     setOptions(null);
     setPending([]);
     setError(null);
+    setOptionsError(null);
+    setSnapshotAt(null);
+    loadedQueryKey.current = null;
     setClientVacationsFor(null);
     setStaffAvailability(null);
     setCalendarRange({ firstHour: 10, lastHour: 21 });
@@ -333,6 +341,8 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
     setUnknownCommand(owner ? (uncertain.current.get(owner) ?? null) : null);
     setSaving(false);
     setCacheWarning(null);
+    setQueueError(null);
+    setSendingCommandId(null);
     setStateIdentity(identity);
     readController.current?.abort();
     optionsController.current?.abort();
@@ -451,7 +461,8 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
   );
   const refresh = useCallback(
     async (query: CalendarFilter) => {
-      const sameQuery = JSON.stringify(queryRef.current) === JSON.stringify(query);
+      const queryKey = JSON.stringify(query);
+      const sameQuery = JSON.stringify(queryRef.current) === queryKey;
       queryRef.current = query;
       const expected = identity;
       readController.current?.abort();
@@ -484,9 +495,11 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         );
         assertCurrent(expected);
         controller.signal.throwIfAborted();
+        loadedQueryKey.current = queryKey;
         setCalendar(result.value.appointments);
         setClientVacations(result.value.clientVacations);
         setOffline(result.source === "cache");
+        setSnapshotAt(result.source === "cache" ? result.receivedAt : null);
         setCalendarRange({ firstHour: result.value.firstHour, lastHour: result.value.lastHour });
         setClientVacationsFor(query.clientId ?? null);
         setStaffAvailability(result.value.staffAvailability ?? null);
@@ -501,10 +514,18 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         );
       } catch (cause) {
         if (!isAbortError(cause) && current.current.identity === expected) {
-          setCalendar(null);
-          setClientVacations([]);
-          setStaffAvailability(null);
-          setError(toApiError(cause).message);
+          const failure = toApiError(cause);
+          if (
+            loadedQueryKey.current !== queryKey ||
+            (failure.status !== 0 && failure.status < 500 && failure.status !== 429)
+          ) {
+            loadedQueryKey.current = null;
+            setCalendar(null);
+            setSnapshotAt(null);
+            setClientVacations([]);
+            setStaffAvailability(null);
+          }
+          setError(failure.message);
         }
       } finally {
         if (readController.current === controller) setLoading(false);
@@ -519,6 +540,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
       optionsController.current?.abort();
       const controller = new AbortController();
       optionsController.current = controller;
+      setOptionsError(null);
       try {
         assertCurrent(expected);
         const result = await readWithServerCache(
@@ -540,7 +562,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
       } catch (cause) {
         if (!isAbortError(cause) && current.current.identity === expected) {
           setOptions(null);
-          setError(toApiError(cause).message);
+          setOptionsError(toApiError(cause).message);
         }
       }
     },
@@ -574,7 +596,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
       return;
     sending.current = true;
     setSaving(true);
-    setError(null);
+    setQueueError(null);
     try {
       await locked(owner, async () => {
         assertCurrent(expected, true);
@@ -582,6 +604,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         for (const entry of [...queue.commands]) {
           if (entry.state !== "pending") continue;
           assertCurrent(expected, true);
+          setSendingCommandId(entry.command.commandId);
           // Persist the send boundary before network I/O. Uncertain commands cannot be discarded.
           queue = {
             ...queue,
@@ -616,14 +639,15 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
             const message = definitive
               ? failure.message
               : `${failure.message} Результат сохранения не подтверждён. Повторите отправку вручную.`;
-            setError(message);
+            const state: CalendarPendingCommand["state"] =
+              definitive && failure.status !== 409 ? "rejected" : "conflict";
             queue = {
               ...queue,
               commands: queue.commands.map((item) =>
                 item.command.commandId === entry.command.commandId
                   ? {
                       ...item,
-                      state: "conflict" as const,
+                      state,
                       attempted: !definitive,
                       error: message,
                     }
@@ -637,11 +661,13 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         }
       });
     } catch (cause) {
-      if (!isAbortError(cause) && current.current.identity === expected) setError(localError);
+      if (!isAbortError(cause) && current.current.identity === expected) setQueueError(localError);
     } finally {
       sending.current = false;
-      if (current.current.identity === expected) setSaving(false);
-      else void syncRef.current();
+      if (current.current.identity === expected) {
+        setSendingCommandId(null);
+        setSaving(false);
+      } else void syncRef.current();
     }
   }, [identity, owner, ready, canPlan, status, active, assertCurrent, persist, mutate]);
   syncRef.current = sync;
@@ -713,7 +739,7 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         if (sending.current) throw new ApiError("Дождитесь завершения текущего сохранения.", 409);
         sending.current = true;
         setSaving(true);
-        setError(null);
+        setSendingCommandId(copy.commandId);
         uncertain.current.set(owner, copy);
         setUnknownCommand(copy);
         try {
@@ -742,7 +768,10 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
           throw cause;
         } finally {
           sending.current = false;
-          if (current.current.identity === identity) setSaving(false);
+          if (current.current.identity === identity) {
+            setSendingCommandId(null);
+            setSaving(false);
+          }
         }
       }
       if (unresolved)
@@ -934,9 +963,13 @@ export function CalendarOfflineProvider({ children }: { children: ReactNode }) {
         options: visible ? options : null,
         loading,
         saving,
+        sendingCommandId: visible ? sendingCommandId : null,
         offline,
         error: visible ? error : null,
+        optionsError: visible ? optionsError : null,
+        snapshotAt: visible ? snapshotAt : null,
         cacheWarning,
+        queueError: visible ? queueError : null,
         pending: visible ? pending : [],
         revision,
         refresh,

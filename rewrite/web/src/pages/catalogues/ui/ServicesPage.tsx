@@ -67,6 +67,8 @@ export function ServicesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [archiveFilter, setArchiveFilter] = useState("active");
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "name", direction: "asc" }]);
@@ -183,29 +185,31 @@ export function ServicesPage() {
   }, [entries, search, sort, now, archiveFilter]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const history = entries.find((entry) => entry.id === historyId) ?? null;
-  useErrorNotification(error ?? editor.error ?? offline.error, {
-    title: "Ошибка справочника услуг",
-  });
+  const retry = () => void load(new AbortController().signal);
+  useErrorNotification(cache.state ? error : null, { title: "Ошибка справочника услуг", retry });
+  useErrorNotification(actionError, { title: "Ошибка справочника услуг" });
+  useErrorNotification(editor.open ? null : editor.error, { title: "Ошибка черновика" });
   useOfflineNotifications({
     preparing: staff?.role === "superuser" && !offline.ready && !offline.error,
     snapshots: [
       {
         label: "Услуги",
         state: staff?.role === "superuser" ? cache.state : null,
-        hint: "Изменения отправятся после подключения.",
+        shownInline: true,
       },
     ],
   });
 
-  async function act(action: () => Promise<void>) {
+  async function act(action: () => Promise<void>, inForm = false) {
     if (saving) return;
     setSaving(true);
-    setError(null);
+    const report = inForm ? setFormError : setActionError;
+    report(null);
     try {
       await action();
     } catch (failure) {
       if (!isAbortError(failure))
-        setError(
+        report(
           failure instanceof Error
             ? failure.message
             : "Не удалось сохранить изменение на устройстве.",
@@ -218,7 +222,7 @@ export function ServicesPage() {
   async function save() {
     if (!draft || !canMutate || acceptedDraft || !draft.name.trim()) return;
     if (!isPrice && (draft.durationMinutes ?? 60) > 775) {
-      setError("Выберите длительность не более 12 ч 55 мин.");
+      setFormError("Выберите длительность не более 12 ч 55 мин.");
       return;
     }
     await act(async () => {
@@ -267,7 +271,7 @@ export function ServicesPage() {
         draft,
       );
       await editor.clear();
-    });
+    }, true);
   }
 
   if (staff?.role !== "superuser") return null;
@@ -514,7 +518,9 @@ export function ServicesPage() {
             setPage(1);
           }}
           loading={loading}
-          error={error}
+          error={cache.state ? null : error}
+          onRetry={retry}
+          snapshotAt={cache.state?.source === "cache" ? cache.state.receivedAt : null}
           emptyDescription={
             search.trim()
               ? "Ничего не найдено"
@@ -564,7 +570,7 @@ export function ServicesPage() {
         }
         open={editor.open && draft !== null}
         onClose={() => {
-          if (!saving) void act(editor.close);
+          if (!saving) void act(editor.close, true);
         }}
         footer={
           <div className={`${recordStyles.footer} ${styles.editorFooter}`}>
@@ -572,11 +578,11 @@ export function ServicesPage() {
               className={styles.deleteDraft}
               variant="danger"
               disabled={saving || !canMutate}
-              onClick={() => void act(editor.clear)}
+              onClick={() => void act(editor.clear, true)}
             >
               Удалить черновик
             </PaperButton>
-            <PaperButton disabled={saving} onClick={() => void act(editor.close)}>
+            <PaperButton disabled={saving} onClick={() => void act(editor.close, true)}>
               Отмена
             </PaperButton>
             <PaperButton
@@ -723,6 +729,13 @@ export function ServicesPage() {
               </>
             )}
           </fieldset>
+          <div className={recordStyles.errorSlot}>
+            {formError || editor.error ? (
+              <p className={recordStyles.inlineError} role="alert">
+                {formError ?? editor.error}
+              </p>
+            ) : null}
+          </div>
         </form>
       </PaperDrawer>
     </div>

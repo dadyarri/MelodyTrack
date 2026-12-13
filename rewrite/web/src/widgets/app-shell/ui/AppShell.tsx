@@ -10,7 +10,7 @@ import type { Appearance } from "@/shared/lib/appearance";
 import { Brand } from "@/shared/ui/Brand";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
-import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
+import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import styles from "./AppShell.module.css";
 
@@ -51,9 +51,8 @@ function ShellContent({
   onToggleAppearance: () => void;
   syncStatus?: ReactNode;
 }) {
-  const { staff, status, signOut, error } = useStaffSession();
+  const { staff, signOut, error } = useStaffSession();
   const notifications = useStaffNotifications();
-  useOfflineNotifications({ offline: status === "offline" });
   const training = useEmployeeTraining();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);

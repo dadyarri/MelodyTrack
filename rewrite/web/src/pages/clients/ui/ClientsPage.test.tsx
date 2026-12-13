@@ -292,13 +292,12 @@ describe("client directory page", () => {
 
     render(<ClientsPage />);
 
-    await screen.findByText(/Список на устройстве/);
-    expect(screen.getByText(/Список на устройстве/).closest("[data-sonner-toast]")).toBeTruthy();
-    expect(screen.getByText(/Поиск без сети может быть неполным/)).toBeTruthy();
+    const snapshot = await screen.findByText(/Снимок от/);
+    expect(snapshot.closest("[data-sonner-toast]")).toBeNull();
+    expect(snapshot.title).toContain("Поиск без сети может быть неполным");
     expect(screen.getByText(/Справочники на устройстве/)).toBeTruthy();
     fireEvent.click(await screen.findByText("Тестова Анна"));
-    await screen.findByText(/Карточка на устройстве/);
-    expect(screen.getByText(/Карточка на устройстве/).closest("[data-sonner-toast]")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/Снимок от/)).toHaveLength(2));
   });
 
   it("shows card write actions only for effective available grants with a supported current time scope", async () => {

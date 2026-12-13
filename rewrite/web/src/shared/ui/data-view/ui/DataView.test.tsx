@@ -141,8 +141,7 @@ describe("data view", () => {
     view.rerender(
       <CollectionDataView {...initial} loading={false} error="Список клиентов пока недоступен." />,
     );
-    expect(screen.getByRole("status").textContent).toContain("Список клиентов пока недоступен.");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Список клиентов пока недоступен.");
 
     view.rerender(<CollectionDataView {...props({ loading: false, error: "Сбой обновления" })} />);
     expect(screen.getByRole("table").textContent).toContain("Бета");

@@ -90,6 +90,8 @@ export function UsersPage() {
   const [entries, setEntries] = useState<StaffDirectoryEntry[]>([]);
   const [cacheState, setCacheState] = useState<Omit<CacheRead<unknown>, "value"> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [invitationError, setInvitationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -142,11 +144,11 @@ export function UsersPage() {
             receivedAt: read.receivedAt,
             cacheError: read.cacheError,
           });
-          setError(null);
+          setReadError(null);
         }
       } catch (failure) {
         if (!signal.aborted && current === sequence.current && !isAbortError(failure))
-          setError(
+          setReadError(
             failure instanceof Error ? failure.message : "Не удалось загрузить сотрудников.",
           );
       } finally {
@@ -198,26 +200,40 @@ export function UsersPage() {
   const scheduleEmployee = entries.find((entry) => entry.id === scheduleStaffId);
   const canManage =
     staff?.role === "superuser" && status === "authenticated" && !loading && !saving;
+  const retry = () => void load(new AbortController().signal);
+  useErrorNotification(cacheState ? readError : null, {
+    title: "Ошибка загрузки пользователей",
+    retry,
+  });
   useErrorNotification(error, { title: "Ошибка справочника пользователей" });
   useOfflineNotifications({
-    snapshots: [{ label: "Пользователи", state: staff?.role === "superuser" ? cacheState : null }],
+    snapshots: [
+      {
+        label: "Пользователи",
+        state: staff?.role === "superuser" ? cacheState : null,
+        shownInline: true,
+      },
+    ],
   });
 
-  async function perform(action: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+  async function perform(
+    action: (signal: AbortSignal) => Promise<void>,
+    report = setError,
+  ): Promise<boolean> {
     if (saving || status !== "authenticated") return false;
     const owner = ownershipRef.current;
     mutation.current?.abort();
     const controller = new AbortController();
     mutation.current = controller;
     setSaving(true);
-    setError(null);
+    report(null);
     try {
       await action(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
       if (ownershipRef.current !== owner) return false;
       return true;
     } catch (failure) {
       if (ownershipRef.current === owner && !controller.signal.aborted && !isAbortError(failure))
-        setError(failure instanceof Error ? failure.message : "Не удалось изменить доступ.");
+        report(failure instanceof Error ? failure.message : "Не удалось изменить доступ.");
       return false;
     } finally {
       if (mutation.current === controller) {
@@ -235,7 +251,7 @@ export function UsersPage() {
         signal,
       );
       if (!signal.aborted && ownershipRef.current === owner) setInviteChallenge(challenge);
-    });
+    }, setInvitationError);
   }
 
   function beginProfileEditing(entry: StaffDirectoryEntry) {
@@ -470,7 +486,9 @@ export function UsersPage() {
             setPage(1);
           }}
           loading={loading}
-          error={error}
+          error={cacheState ? null : readError}
+          onRetry={retry}
+          snapshotAt={cacheState?.source === "cache" ? cacheState.receivedAt : null}
           emptyDescription={
             search.trim() || stateFilter !== "all" ? "Ничего не найдено" : "Сотрудников пока нет"
           }
@@ -557,6 +575,7 @@ export function UsersPage() {
           setSaving(false);
           setInviteOpen(false);
           setInviteChallenge(null);
+          setInvitationError(null);
         }}
         footer={
           <div className={recordStyles.footer}>
@@ -567,6 +586,7 @@ export function UsersPage() {
                 setSaving(false);
                 setInviteOpen(false);
                 setInviteChallenge(null);
+                setInvitationError(null);
               }}
             >
               Закрыть
@@ -593,7 +613,9 @@ export function UsersPage() {
                 void navigator.clipboard.writeText(invitationUrl).then(
                   () => toast.success("Ссылка скопирована."),
                   () =>
-                    setError("Не удалось скопировать ссылку. Выделите её и скопируйте вручную."),
+                    setInvitationError(
+                      "Не удалось скопировать ссылку. Выделите её и скопируйте вручную.",
+                    ),
                 );
               }}
             >
@@ -614,6 +636,11 @@ export function UsersPage() {
             />
           </label>
         )}
+        {invitationError ? (
+          <p className={recordStyles.inlineError} role="alert">
+            {invitationError}
+          </p>
+        ) : null}
       </PaperDrawer>
     </div>
   );

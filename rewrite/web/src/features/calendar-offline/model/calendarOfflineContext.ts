@@ -12,7 +12,7 @@ import type {
 
 export type CalendarPendingCommand = {
   command: CreateAppointmentCommand;
-  state: "pending" | "conflict";
+  state: "pending" | "conflict" | "rejected";
   error?: string;
   /** Once sent, this payload must be retried unchanged after an uncertain response. */
   attempted: boolean;
@@ -35,9 +35,13 @@ type Value = {
   pendingResults: Readonly<Record<string, SaveAppointmentResultsCommand>>;
   loading: boolean;
   saving: boolean;
+  sendingCommandId?: string | null;
   offline: boolean;
   error: string | null;
+  optionsError?: string | null;
+  snapshotAt?: number | null;
   cacheWarning: string | null;
+  queueError?: string | null;
   pending: CalendarPendingCommand[];
   revision: number;
   refresh(query: CalendarFilter): Promise<void>;

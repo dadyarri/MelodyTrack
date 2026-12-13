@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useSearchParams } from "react-router";
+import { toast } from "sonner";
 import type { CalendarAppointment, CalendarDraft, CalendarFilter } from "@/entities/calendar";
 import { getCalendarAppointment } from "@/entities/calendar";
 import { useStaffSession } from "@/entities/session";
@@ -16,7 +17,7 @@ import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateInput, TimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
-import { useErrorNotification } from "@/shared/ui/notifications";
+import { SnapshotLabel, useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
   PaperDialog,
@@ -327,8 +328,7 @@ function positions(items: CalendarAppointment[], day: string): EventPosition[] {
 export function CalendarPage() {
   const { staff, request } = useStaffSession();
   const calendar = useCalendarOffline();
-  useErrorNotification(calendar.error, { title: "Не удалось выполнить действие" });
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const appointmentId = searchParams.get("appointment");
   const canPlan =
     staff?.permissions.some((item) => item.permission === "schedulePlan" && item.allowed) === true;
@@ -353,7 +353,6 @@ export function CalendarPage() {
   const [creationFilters, setCreationFilters] = useState<CreationFilters>({});
   const [hoveredSlot, setHoveredSlot] = useState<{ day: string; hour: number } | null>(null);
   const [slotVisible, setSlotVisible] = useState(false);
-  const [formNotice, setFormNotice] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -386,6 +385,32 @@ export function CalendarPage() {
     [start, end, staffFilter, clientFilter, serviceFilter, roomFilter],
   );
   const queryKey = JSON.stringify(query);
+  const retryCalendar = useCallback(() => void calendar.refresh(query), [calendar.refresh, query]);
+  useErrorNotification(calendar.calendar ? calendar.error : null, {
+    title: "Не удалось обновить календарь",
+    retry: retryCalendar,
+  });
+  useErrorNotification(calendar.ready ? calendar.cacheWarning : null, {
+    title: "Не удалось сохранить данные календаря на устройстве",
+  });
+  useErrorNotification(formOpen ? null : calendar.optionsError, {
+    title: "Не удалось загрузить справочники календаря",
+    retry: () => void calendar.loadOptions(),
+  });
+  useErrorNotification(
+    appointmentLink?.id === appointmentId &&
+      (appointmentLink.status === "unavailable" || appointmentLink.status === "error")
+      ? appointmentLink.message
+      : null,
+    { title: "Не удалось открыть занятие" },
+  );
+  useEffect(() => {
+    if (!searchParams.has("retryCreation")) return;
+    if (canPlan && calendar.unknownCommand) setFormOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("retryCreation");
+    setSearchParams(next, { replace: true });
+  }, [calendar.unknownCommand, canPlan, searchParams, setSearchParams]);
   useEffect(() => {
     if (!initializedOwn) return;
     let active = true;
@@ -720,6 +745,7 @@ export function CalendarPage() {
               new Date(`${addDays(week, 6)}T09:00:00+03:00`),
             )}
           </p>
+          <SnapshotLabel receivedAt={calendar.snapshotAt ?? null} />
         </div>
         <div className={styles.actions}>
           <PaperTooltip title="Помощь">
@@ -766,34 +792,15 @@ export function CalendarPage() {
       {availability && !availability.hasSchedule ? (
         <p className={styles.notice}>Рабочий график не задан</p>
       ) : null}
-      {calendar.offline ? (
-        <p className={styles.notice} role="status">
-          Показаны сохранённые данные календаря. Команды ожидают подключения или подтверждения
-          сервера.
-        </p>
-      ) : null}
-      {calendar.cacheWarning ? (
-        <p className={styles.notice} role="status">
-          {calendar.cacheWarning}
-        </p>
-      ) : null}
-      {formNotice ? (
-        <p className={styles.notice} role="status">
-          {formNotice}
-        </p>
-      ) : null}
-      {calendar.error ? (
-        <p className={styles.error} role="alert">
-          {calendar.error}
-        </p>
-      ) : null}
-      {appointmentLink?.id === appointmentId &&
-      (appointmentLink.status === "unavailable" || appointmentLink.status === "error") ? (
-        <p className={styles.error} role="alert">
-          {appointmentLink.message}
-        </p>
-      ) : null}
       <div className={styles.calendarFrame}>
+        {!calendar.calendar && calendar.error && !calendar.loading ? (
+          <div className={styles.readFailure}>
+            <p className={layout.inlineError} role="alert">
+              {calendar.error}
+            </p>
+            <PaperButton onClick={retryCalendar}>Повторить</PaperButton>
+          </div>
+        ) : null}
         {hiddenAppointments.above ? (
           <div className={styles.scrollIndicator} style={{ top: hiddenAppointments.top }}>
             Занятия выше
@@ -1183,22 +1190,6 @@ export function CalendarPage() {
           </section>
         </div>
       </div>
-      {calendar.unknownCommand ? (
-        <p className={styles.notice} role="alert">
-          Ответ по предыдущему занятию неизвестен. Повторите исходную команду без изменений, чтобы
-          проверить результат.{" "}
-          <PaperButton onClick={() => setFormOpen(true)}>Проверить исходную команду</PaperButton>
-        </p>
-      ) : null}
-      {calendar.pending.length ? (
-        <PendingQueue
-          entries={calendar.pending}
-          options={options}
-          saving={calendar.saving}
-          onRetry={calendar.retry}
-          onDiscard={calendar.discard}
-        />
-      ) : null}
       {canPlan ? (
         <AppointmentDialog
           open={formOpen}
@@ -1207,7 +1198,7 @@ export function CalendarPage() {
           onClose={() => setFormOpen(false)}
           onSaved={(notice) => {
             setFormOpen(false);
-            setFormNotice(notice ?? null);
+            if (notice) toast.info(notice);
             void calendar.refresh(query);
           }}
         />
@@ -1250,140 +1241,6 @@ export function CalendarPage() {
   );
 }
 
-function PendingQueue({
-  entries,
-  options,
-  saving,
-  onRetry,
-  onDiscard,
-}: {
-  entries: {
-    command: {
-      commandId: string;
-      clientIds: string[];
-      serviceId: string;
-      staffId: string;
-      roomId: string | null;
-      startsAt: string;
-    };
-    state: "pending" | "conflict";
-    attempted: boolean;
-    error?: string;
-  }[];
-  options: ReturnType<typeof useCalendarOffline>["options"];
-  saving: boolean;
-  onRetry: (id: string) => Promise<void>;
-  onDiscard: (id: string) => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const optionName = (
-    items: { id: string; name: string }[] | undefined,
-    id: string,
-    fallback: string,
-  ) => items?.find((item) => item.id === id)?.name || fallback;
-  async function retry(id: string) {
-    setActionError(null);
-    try {
-      await onRetry(id);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "Не удалось повторить команду.");
-    }
-  }
-  async function discard(id: string) {
-    setActionError(null);
-    try {
-      await onDiscard(id);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "Не удалось удалить команду.");
-    }
-  }
-  const conflicts = entries.filter((entry) => entry.state === "conflict").length;
-  return (
-    <>
-      <div className={styles.queueSummary}>
-        <span role="status">
-          {conflicts
-            ? `Не сохранено: ${conflicts}`
-            : saving
-              ? `Сохраняем: ${entries.length}`
-              : `Ожидают отправки: ${entries.length}`}
-        </span>
-        <PaperButton size="small" onClick={() => setOpen(true)}>
-          Подробнее
-        </PaperButton>
-      </div>
-      <PaperDrawer
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Несохранённые занятия"
-        footer={<PaperButton onClick={() => setOpen(false)}>Закрыть</PaperButton>}
-      >
-        <div className={styles.queue}>
-          <p>Эти записи появятся в календаре после подтверждения сервера.</p>
-          {actionError ? (
-            <p className={styles.error} role="alert">
-              {actionError}
-            </p>
-          ) : null}
-          {entries.map((entry) => (
-            <article className={styles.queueEntry} key={entry.command.commandId}>
-              <div className={styles.queueEntryHeading}>
-                <strong>
-                  {entry.command.clientIds
-                    .map((id) => optionName(options?.clients, id, "Клиент недоступен"))
-                    .join(" + ")}
-                </strong>
-                <span>
-                  {entry.state === "conflict"
-                    ? "Не сохранено"
-                    : entry.attempted
-                      ? "Ожидает подтверждения"
-                      : "Ожидает отправки"}
-                </span>
-              </div>
-              <div className={styles.queueMetadata}>
-                <span>
-                  {fullDate.format(new Date(entry.command.startsAt))} ·{" "}
-                  {timeLabel.format(new Date(entry.command.startsAt))} МСК
-                </span>
-                <span>
-                  {optionName(options?.services, entry.command.serviceId, "Услуга недоступна")} ·{" "}
-                  {optionName(options?.staff, entry.command.staffId, "Преподаватель недоступен")}
-                  {entry.command.roomId
-                    ? ` · ${optionName(options?.rooms, entry.command.roomId, "Помещение недоступно")}`
-                    : ""}
-                </span>
-              </div>
-              {entry.error ? (
-                <p className={styles.queueError} role="alert">
-                  {entry.error}
-                </p>
-              ) : null}
-              <div className={styles.queueActions}>
-                <PaperButton
-                  size="small"
-                  onClick={() => void retry(entry.command.commandId)}
-                  loading={saving}
-                >
-                  Повторить
-                </PaperButton>
-                <PaperButton
-                  size="small"
-                  disabled={saving || entry.attempted}
-                  onClick={() => void discard(entry.command.commandId)}
-                >
-                  Удалить
-                </PaperButton>
-              </div>
-            </article>
-          ))}
-        </div>
-      </PaperDrawer>
-    </>
-  );
-}
-
 function AppointmentDialog({
   open,
   initialStartsAt,
@@ -1414,7 +1271,6 @@ function AppointmentDialog({
   const [restored, setRestored] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useErrorNotification(open ? error : null, { title: "Занятие не сохранено" });
   const [busy, setBusy] = useState(false);
   const [clearingDraft, setClearingDraft] = useState(false);
   const [uncertainCommand, setUncertainCommand] = useState<ReturnType<typeof createCommand> | null>(
@@ -1567,15 +1423,17 @@ function AppointmentDialog({
     restored &&
       canCreate &&
       !busy &&
+      !calendar.saving &&
       !clearingDraft &&
-      (uncertainCommand ||
-        (options &&
+      (uncertainCommand
+        ? status === "authenticated" && browserOnline
+        : options &&
           clientIds[0] &&
           uniqueClients &&
           selectedService &&
           staffId &&
           draft.startsAt &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt))),
+          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt)),
   );
   const changeField = (setter: (value: string) => void, value: string) => {
     draftCleared.current = false;
@@ -1949,22 +1807,13 @@ function AppointmentDialog({
             Выберите начало на целый час по московскому времени.
           </p>
         ) : null}
-        {calendar.options === null ? <p role="status">Загружаем варианты…</p> : null}
-        {error || calendar.error ? (
-          <p className={styles.error} role="alert">
-            {error ?? calendar.error}
-          </p>
+        {calendar.options === null && !calendar.optionsError ? (
+          <p role="status">Загружаем варианты…</p>
         ) : null}
         {onlineFallback ? (
           <p className={styles.notice}>
             Локальное хранилище недоступно. Черновик не сохранится; занятие можно отправить только
             при подключении к серверу.
-          </p>
-        ) : null}
-        {uncertainCommand ? (
-          <p className={styles.notice} role="alert">
-            Результат отправки пока не подтверждён. Не обновляйте страницу; повторите исходную
-            команду без изменений.
           </p>
         ) : null}
         {calendar.offline ? (
@@ -1973,6 +1822,19 @@ function AppointmentDialog({
             позже.
           </p>
         ) : null}
+        <div className={layout.errorSlot}>
+          {error || calendar.optionsError ? (
+            <p className={layout.inlineError} role="alert">
+              {error ?? calendar.optionsError}
+            </p>
+          ) : uncertainCommand && !busy ? (
+            <p className={styles.notice} role="status">
+              {status === "authenticated" && browserOnline
+                ? "Результат отправки пока не подтверждён. Повторите исходную команду без изменений."
+                : "Подключитесь к сети, чтобы повторить исходную команду."}
+            </p>
+          ) : null}
+        </div>
       </form>
     </PaperDrawer>
   );

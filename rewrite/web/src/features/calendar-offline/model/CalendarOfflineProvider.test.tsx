@@ -457,7 +457,7 @@ describe("Calendar offline command queue", () => {
         endsAt: "2026-12-16T00:00:00.000Z",
       });
     });
-    expect(hook.result.current.calendar).toBeNull();
+    expect(hook.result.current.calendar).toEqual([]);
     expect(hook.result.current.loading).toBe(false);
     expect(hook.result.current.error).toBe("Нет подключения");
   });
@@ -631,7 +631,8 @@ describe("Calendar offline command queue", () => {
     hook.rerender();
 
     await waitFor(() => expect(hook.result.current.pending[0]?.state).toBe("conflict"));
-    expect(hook.result.current.error).toContain("Сервис недоступен");
+    expect(hook.result.current.pending[0]?.error).toContain("Сервис недоступен");
+    expect(hook.result.current.error).toBeNull();
     expect(hook.result.current.pending[0]).toMatchObject({
       attempted: true,
       error: expect.stringContaining("вручную"),

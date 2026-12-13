@@ -7,6 +7,7 @@ import type {
 type CatalogueOfflineContextValue = {
   ready: boolean;
   syncing: boolean;
+  sendingCommandId?: string | null;
   error: string | null;
   commands: CatalogueCommand[];
   enqueue(input: CatalogueCommandInput, expectedDraft?: unknown): Promise<void>;

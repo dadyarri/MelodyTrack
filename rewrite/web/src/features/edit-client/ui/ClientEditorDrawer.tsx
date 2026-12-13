@@ -10,7 +10,6 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperInput, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
@@ -428,8 +427,6 @@ export function ClientEditorDrawer({
     }
     unconfirmedWasSet.current = unconfirmedCreate;
   }, [unconfirmedCreate]);
-
-  useErrorNotification(stale ? null : error, { title: "Ошибка при работе с карточкой клиента" });
 
   useEffect(() => {
     if (validation) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -999,6 +996,11 @@ export function ClientEditorDrawer({
             })}
           </section>
         </fieldset>
+        {!stale && error ? (
+          <p className={recordStyles.inlineError} role="alert">
+            {error}
+          </p>
+        ) : null}
       </form>
     </PaperDrawer>
   );

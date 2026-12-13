@@ -241,7 +241,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const [commands, setCommands] = useState<CatalogueCommand[]>([]);
   const [acceptedCommandIds, setAcceptedCommandIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [sendingCommandId, setSendingCommandId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
@@ -758,7 +758,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
           }
           let serverCommitted = false;
           try {
-            setSyncing(true);
+            setSendingCommandId(candidate.commandId);
             await send(candidate, AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]));
             serverCommitted = true;
             if (
@@ -797,8 +797,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
                 publishQueue(saved);
               } catch {
                 /* Leave the last durable pending command untouched. */
+                setError(cacheConfirmError);
               }
-              setError(cacheConfirmError);
               return;
             }
             const apiError = toApiError(cause);
@@ -840,7 +840,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
       if (!isAbortError(cause) && alive.current && currentStaffId.current === owner)
         setError(safeLocalError(cause));
     } finally {
-      setSyncing(false);
+      setSendingCommandId(null);
       if (controller.current === abort) controller.current = null;
       pumping.current = false;
     }
@@ -1016,7 +1016,8 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
   const value = useMemo(
     () => ({
       ready,
-      syncing: canSync && syncing,
+      syncing: canSync && sendingCommandId !== null,
+      sendingCommandId: canSync ? sendingCommandId : null,
       error,
       commands,
       enqueue,
@@ -1028,7 +1029,7 @@ export function CatalogueOfflineProvider({ children }: { children: ReactNode }) 
     [
       ready,
       canSync,
-      syncing,
+      sendingCommandId,
       error,
       commands,
       enqueue,

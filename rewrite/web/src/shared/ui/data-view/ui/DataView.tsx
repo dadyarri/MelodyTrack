@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingIndicator } from "@/shared/ui/loading";
+import { SnapshotLabel } from "@/shared/ui/notifications";
 import { PaperButton, PaperPagination, PaperTooltip } from "@/shared/ui/paper";
 import inputStyles from "@/shared/ui/paper/PaperInput.module.css";
+import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import styles from "./data-view.module.css";
 
 export type DataViewSort = { key: string; direction: "asc" | "desc" };
@@ -32,8 +34,11 @@ export type DataViewProps<T> = {
   activeFilterCount?: number;
   onResetFilters?: () => void;
   loading?: boolean;
-  /** Describes an empty failed read; errors are reported outside the table shell. */
+  /** Describes an empty failed read. */
   error?: ReactNode;
+  onRetry?: (() => void) | undefined;
+  snapshotAt?: number | null;
+  snapshotHint?: string;
   emptyDescription?: ReactNode;
   /** Pointer convenience; provide a normal button/link in a cell for keyboard activation. */
   onRowClick?: (item: T) => void;
@@ -60,6 +65,9 @@ export function CollectionDataView<T>({
   onResetFilters,
   loading = false,
   error,
+  onRetry,
+  snapshotAt,
+  snapshotHint,
   emptyDescription = "Ничего не найдено",
   onRowClick,
 }: DataViewProps<T>) {
@@ -147,6 +155,9 @@ export function CollectionDataView<T>({
           )}
         </div>
       )}
+      {snapshotAt !== undefined ? (
+        <SnapshotLabel receivedAt={snapshotAt} hint={snapshotHint} />
+      ) : null}
       <div className={styles.results} aria-busy={loading}>
         {loading && items.length > 0 && (
           <div className={styles.updating} role="status">
@@ -222,14 +233,21 @@ export function CollectionDataView<T>({
               {items.length === 0 && (
                 <tr>
                   <td colSpan={columns.length}>
-                    <div className={styles.state} role="status">
+                    <div className={styles.state} role={loading || !error ? "status" : undefined}>
                       {loading ? (
                         <>
                           <LoadingIndicator />
                           <span>Загрузка…</span>
                         </>
+                      ) : error ? (
+                        <>
+                          <div className={recordStyles.inlineError} role="alert">
+                            {error}
+                          </div>
+                          {onRetry ? <PaperButton onClick={onRetry}>Повторить</PaperButton> : null}
+                        </>
                       ) : (
-                        (error ?? emptyDescription)
+                        emptyDescription
                       )}
                     </div>
                   </td>

@@ -6,6 +6,7 @@ type Snapshot = {
   label: string;
   state: Omit<CacheRead<unknown>, "value"> | null | undefined;
   hint?: string;
+  shownInline?: boolean;
 };
 
 function useStatusNotification(
@@ -34,8 +35,8 @@ export function useOfflineNotifications({
   preparing?: boolean;
   snapshots?: readonly Snapshot[];
 }) {
-  const cached = snapshots.flatMap(({ state, ...snapshot }) =>
-    state?.source === "cache" ? [{ ...snapshot, state }] : [],
+  const cached = snapshots.flatMap(({ state, shownInline, ...snapshot }) =>
+    state?.source === "cache" && !shownInline ? [{ ...snapshot, state }] : [],
   );
   const unsaved = snapshots.filter((snapshot) => snapshot.state?.cacheError);
   const description = cached

@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CreateAppointmentCommand } from "@/entities/calendar";
 import type { CatalogueCommand } from "@/entities/catalogues/model/catalogueOffline";
+import type { CalendarPendingCommand } from "@/features/calendar-offline";
 import { SyncStatusMenu } from "./SyncStatusMenu";
 
 const state = vi.hoisted(() => ({
@@ -28,8 +30,10 @@ const state = vi.hoisted(() => ({
     saving: false,
     error: null as string | null,
     cacheWarning: null as string | null,
-    pending: [] as { state: "pending" | "conflict"; error?: string }[],
-    unknownCommand: null as object | null,
+    pending: [] as CalendarPendingCommand[],
+    unknownCommand: null as CreateAppointmentCommand | null,
+    retry: vi.fn(async () => {}),
+    discard: vi.fn(async () => {}),
   },
 }));
 vi.mock("@/entities/session", () => ({
@@ -59,6 +63,8 @@ beforeEach(() => {
   state.calendar.cacheWarning = null;
   state.calendar.pending = [];
   state.calendar.unknownCommand = null;
+  state.calendar.retry.mockClear();
+  state.calendar.discard.mockClear();
 });
 afterEach(cleanup);
 
@@ -86,6 +92,15 @@ function queueChange() {
     },
   ];
 }
+
+const appointment: CreateAppointmentCommand = {
+  commandId: "appointment-create",
+  clientIds: ["client-a"],
+  serviceId: "service-a",
+  staffId: "staff-a",
+  roomId: null,
+  startsAt: "2026-12-14T12:00:00Z",
+};
 
 describe("header synchronization menu", () => {
   it("opens a closable side panel with a concise empty state", async () => {
@@ -150,10 +165,17 @@ describe("header synchronization menu", () => {
     );
   });
 
-  it("includes calendar conflicts and unknown responses in sync attention", async () => {
+  it("shows calendar commands in the same queue and retries the original queued command", async () => {
     state.staff.permissions = [{ permission: "scheduleRead", allowed: true }];
-    state.calendar.pending = [{ state: "conflict" }];
-    state.calendar.unknownCommand = {};
+    state.calendar.pending = [
+      {
+        command: appointment,
+        state: "conflict",
+        attempted: true,
+        error: "Сервер не подтвердил результат.",
+      },
+    ];
+    queueChange();
     renderMenu();
 
     expect(
@@ -163,14 +185,28 @@ describe("header synchronization menu", () => {
       screen.getByRole("button", { name: "Синхронизация: Синхронизация требует внимания" }),
     );
     const panel = await screen.findByRole("dialog", { name: "Синхронизация" });
+    expect(within(panel).getByRole("article", { name: "Выставка — создание" })).toBeTruthy();
+    const card = within(panel).getByRole("article", { name: "Создание занятия" });
+    expect(within(card).getByText("Ответ сервера неизвестен.")).toBeTruthy();
+    expect(within(card).getByRole("alert").textContent).toBe("Сервер не подтвердил результат.");
+    expect(within(card).queryByRole("button", { name: /Отказаться/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Повторить исходную команду" }));
+    await waitFor(() =>
+      expect(state.calendar.retry).toHaveBeenCalledExactlyOnceWith(appointment.commandId),
+    );
+  });
+
+  it("opens the original calendar form for an unconfirmed online submission", async () => {
+    state.staff.permissions = [{ permission: "scheduleRead", allowed: true }];
+    state.calendar.unknownCommand = appointment;
+    renderMenu();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Синхронизация: Синхронизация требует внимания" }),
+    );
+    const panel = await screen.findByRole("dialog", { name: "Синхронизация" });
     expect(
-      within(panel).getByText(
-        "Ответ сервера о создании занятия неизвестен. Повторите исходную команду в календаре.",
-      ),
-    ).toBeTruthy();
-    expect(
-      within(panel).getByRole("link", { name: "Открыть календарь" }).getAttribute("href"),
-    ).toBe("/calendar");
+      within(panel).getByRole("link", { name: "Проверить исходную команду" }).getAttribute("href"),
+    ).toBe("/calendar?retryCreation=1");
   });
 
   it("does not wait for calendar queue access when schedule reading is denied", () => {

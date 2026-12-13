@@ -19,43 +19,43 @@ const dateTime = new Intl.DateTimeFormat("ru-RU", {
 export function CatalogueQueueNotifications({
   commands,
   online,
+  sendingCommandId,
   retry,
   discard,
 }: {
   commands: readonly CatalogueCommand[];
   online: boolean;
+  sendingCommandId?: string | null | undefined;
   retry: (commandId: string) => Promise<void>;
   discard: (commandId: string) => Promise<void>;
 }) {
   return commands.map((command) => {
     const price = command.servicePrice;
     const priceDescription = price
-      ? ` ${money.format(price.amount)} · ${
+      ? `${money.format(price.amount)} · ${
           price.effectiveFrom
             ? `${dateTime.format(new Date(price.effectiveFrom))} МСК`
             : "с момента сохранения на сервере"
         }.`
-      : "";
-    const description =
-      command.error ??
-      (command.status === "pending"
-        ? "Ожидает отправки."
-        : command.status === "conflict"
-          ? "Конфликт изменений."
-          : "Изменение отклонено.");
+      : undefined;
+    const roomConflict =
+      command.type === "rooms" && command.operation === "restore" && command.status === "conflict";
     return (
       <PendingChangeNotification
         key={`${command.ownerStaffId}:${command.commandId}`}
         commandId={command.commandId}
         title={`${command.entry.name} — ${operations[command.operation]}`}
-        description={description + priceDescription}
-        status={command.status}
-        hasError={Boolean(command.error)}
+        description={
+          roomConflict
+            ? "Проверьте название помещения и обновите справочник перед повторным восстановлением."
+            : priceDescription
+        }
+        error={command.error}
+        status={sendingCommandId === command.commandId ? "sending" : command.status}
         online={online}
-        canRetry={command.status === "rejected"}
         discardTitle={`Отказаться от изменения «${command.entry.name}»?`}
-        retry={retry}
-        discard={discard}
+        retry={command.status === "rejected" ? retry : undefined}
+        discard={command.status !== "pending" ? discard : undefined}
       />
     );
   });

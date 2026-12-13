@@ -47,7 +47,11 @@ import {
 } from "@/shared/ui/data-view";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadingState } from "@/shared/ui/loading";
-import { useErrorNotification, useOfflineNotifications } from "@/shared/ui/notifications";
+import {
+  SnapshotLabel,
+  useErrorNotification,
+  useOfflineNotifications,
+} from "@/shared/ui/notifications";
 import { PaperBadge, PaperButton, PaperDrawer, PaperSelect, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
@@ -355,7 +359,10 @@ function ClientDirectory() {
     window.addEventListener("online", retryDirectory);
     return () => window.removeEventListener("online", retryDirectory);
   }, [retryDirectory]);
-  useErrorNotification(error, { title: "Не удалось загрузить клиентов", retry: retryDirectory });
+  useErrorNotification(data ? error : null, {
+    title: "Не удалось загрузить клиентов",
+    retry: retryDirectory,
+  });
   useErrorNotification(optionsError ? "Не удалось загрузить справочники." : null, {
     title: "Не удалось загрузить источники",
     retry: retryOptions,
@@ -1349,6 +1356,9 @@ function ClientDirectory() {
   const selectedCard = selected ? (clientCard?.id === selected.id ? clientCard : selected) : null;
   const editorClient = editorMode === "edit" ? (selectedCard ?? editorBase.current) : null;
   const cardCacheState = selected ? cacheStates[cardCacheKey(selected.id)] : undefined;
+  const directorySnapshot = cacheStates[directoryCacheKey(query)];
+  const snapshotHint =
+    "Доступны только ранее загруженные страницы. Поиск без сети может быть неполным.";
   useOfflineNotifications({
     snapshots:
       allowed &&
@@ -1358,11 +1368,15 @@ function ClientDirectory() {
         ? [
             {
               label: "Список",
-              state: cacheStates[directoryCacheKey(query)],
-              hint: "Доступны только ранее загруженные страницы. Поиск без сети может быть неполным.",
+              state: directorySnapshot,
+              shownInline: true,
             },
             { label: "Справочники", state: cacheStates[optionsCacheKey] },
-            { label: "Карточка", state: editorMode === null ? cardCacheState : undefined },
+            {
+              label: "Карточка",
+              state: editorMode === null ? cardCacheState : undefined,
+              shownInline: true,
+            },
           ]
         : [],
   });
@@ -1495,7 +1509,10 @@ function ClientDirectory() {
               change({ sort: sort.map((entry) => `${entry.key}:${entry.direction}`).join(",") })
             }
             loading={loading}
-            error={error}
+            error={data ? null : error}
+            onRetry={retryDirectory}
+            snapshotAt={directorySnapshot?.source === "cache" ? directorySnapshot.receivedAt : null}
+            snapshotHint={snapshotHint}
             activeFilterCount={filterCount}
             onResetFilters={() =>
               setQuery({ ...initialDirectoryQuery, pageSize: query.pageSize, sort: query.sort })
@@ -1574,9 +1591,11 @@ function ClientDirectory() {
             }}
             width="480px"
           >
-            {clientCardError ? <ClientNotice tone="warning" title={clientCardError} /> : null}
             {selectedCard && (
               <div className={styles["directory-profile"]}>
+                <SnapshotLabel
+                  receivedAt={cardCacheState?.source === "cache" ? cardCacheState.receivedAt : null}
+                />
                 <div className={styles["client-profile-actions"]}>
                   {canWrite ? (
                     <PaperTooltip title="Изменить карточку">

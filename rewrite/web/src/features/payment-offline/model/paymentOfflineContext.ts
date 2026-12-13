@@ -33,6 +33,7 @@ export type ConfirmedPaymentCommand = Omit<PaymentOfflineCommand, "status" | "er
 export type OfflineValue = {
   ready: boolean;
   syncing: boolean;
+  sendingCommandId?: string | null;
   error: string | null;
   commands: PaymentOfflineCommand[];
   confirmedCommands: ConfirmedPaymentCommand[];

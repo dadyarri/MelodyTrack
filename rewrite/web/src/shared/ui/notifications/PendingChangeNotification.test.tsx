@@ -13,14 +13,9 @@ function change() {
   return {
     commandId: "change-a",
     title: "Гитара — изменение",
-    description: "Ожидает отправки.",
     status: "pending" as "pending" | "conflict" | "rejected",
-    hasError: false,
     online: true,
-    canRetry: false,
     discardTitle: "Отказаться от изменения?",
-    retry: vi.fn(async () => {}),
-    discard: vi.fn(async () => {}),
   };
 }
 
@@ -47,12 +42,11 @@ describe("pending change notifications", () => {
     await waitFor(() => expect(screen.queryByText("Ожидает отправки.")).toBeNull());
   });
 
-  it("keeps retry unavailable offline and reports a failed retry in a notification", async () => {
+  it("keeps retry unavailable offline and reports a failed retry inside the queue card", async () => {
     const props = {
       ...change(),
       status: "rejected" as const,
-      hasError: true,
-      canRetry: true,
+      retry: vi.fn(async () => {}),
       online: false,
     };
     props.retry.mockRejectedValue(new Error("Повторная отправка не удалась."));
@@ -78,12 +72,14 @@ describe("pending change notifications", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
 
-    await screen.findByText("Повторная отправка не удалась.");
+    expect(
+      await within(screen.getByRole("article", { name: props.title })).findByRole("alert"),
+    ).toHaveProperty("textContent", "Повторная отправка не удалась.");
     expect(props.retry).toHaveBeenCalledExactlyOnceWith("change-a");
   });
 
   it("requires confirmation before discarding a conflicting change", async () => {
-    const props = { ...change(), status: "conflict" as const, hasError: true };
+    const props = { ...change(), status: "conflict" as const, discard: vi.fn(async () => {}) };
     render(
       <>
         <PendingChangeNotification {...props} />
@@ -97,6 +93,5 @@ describe("pending change notifications", () => {
     fireEvent.click(within(confirmation).getByRole("button", { name: "Отказаться" }));
 
     await waitFor(() => expect(props.discard).toHaveBeenCalledExactlyOnceWith("change-a"));
-    expect(props.retry).not.toHaveBeenCalled();
   });
 });
