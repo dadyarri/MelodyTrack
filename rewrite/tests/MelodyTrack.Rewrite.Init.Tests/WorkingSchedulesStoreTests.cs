@@ -215,7 +215,8 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
         var database = new Database(dataSource);
         foreach (var migration in new[]
         {
-            "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql", "0022_CreateStaffProfiles.sql",
+            "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
+            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0022_CreateStaffProfiles.sql",
             "0019_TrackContactKindUse.sql", "0023_CreateServicesCatalogue.sql", "0026_AddServiceCatalogueCommands.sql", "0031_EnableStaffParticipation.sql",
             "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql", "0052_CreateVacations.sql",
             "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql", "0055_AddWorkingScheduleNotifications.sql",

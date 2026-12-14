@@ -64,8 +64,11 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             SELECT r.id AS "Id", r.staff_id AS "StaffId", r.target_vacation_id AS "TargetVacationId",
                 r.starts_at AS "StartsAt", r.ends_at AS "EndsAt", r.comment AS "Comment", r.decision_comment AS "DecisionComment",
                 r.state AS "State", r.deletes_target AS "IsDeletion", r.result_vacation_id AS "ResultVacationId", r.revision AS "Revision",
-                COALESCE(s.first_name, '') AS "FirstName", COALESCE(s.last_name, '') AS "LastName"
+                COALESCE(NULLIF(btrim(s.first_name), ''),
+                    CASE WHEN NULLIF(btrim(s.last_name), '') IS NULL THEN credential.login END, '') AS "FirstName",
+                COALESCE(s.last_name, '') AS "LastName"
             FROM public.vacation_requests r JOIN public.staff_access_state s ON s.staff_id=r.staff_id
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             WHERE @super OR r.staff_id=@actor ORDER BY r.created_at DESC, r.id
             """).WithParameter("super", actor.Value.Role == StaffRole.Superuser).WithParameter("actor", actorId.Value)
             .GetAllAsync<RequestRow>(cancellationToken);
@@ -114,7 +117,7 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         var inserted = await tx.Query("""
             INSERT INTO public.vacation_commands(command_id, author_staff_id, operation, target_id, fingerprint)
             VALUES (@id,@author,@operation,@target,@fingerprint)
-            ON CONFLICT (command_id) DO NOTHING RETURNING command_id
+            ON CONFLICT DO NOTHING RETURNING command_id
             """).WithParameter("id", command.CommandId).WithParameter("author", command.AuthorId.Value)
             .WithParameter("operation", command.Kind).WithParameter("target", command.TargetId)
             .WithParameter("fingerprint", fingerprint).GetSingleOrDefaultAsync<Guid?>(cancellationToken);
@@ -125,7 +128,7 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
                 FROM public.vacation_commands WHERE command_id=@id
                 """).WithParameter("id", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(cancellationToken);
             if (prior is null || prior.AuthorId != command.AuthorId.Value || prior.Operation != command.Kind
-                || prior.TargetId != command.TargetId || !CryptographicOperations.FixedTimeEquals(prior.Fingerprint, fingerprint))
+                || prior.TargetId != command.TargetId || !MatchesFingerprint(command, fingerprint, prior.Fingerprint))
                 return Invalid("commandId");
             await tx.CommitAsync(cancellationToken);
             return UnitResult.Success<ErrorList>();
@@ -224,6 +227,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             .WithParameter("id", command.TargetId).WithParameter("revision", currentRevision)
             .GetSingleOrDefaultAsync<Guid?>(cancellationToken);
         if (updated is null) return Conflict();
+        if (comment != current.Comment)
+            await AuditContext.SetChangedFieldsAsync(tx, new Dictionary<string, object> { ["commentChanged"] = true }, cancellationToken);
         await AddHistoryAsync(tx, command, command.TargetId, null, "vacation-changed", current.Period,
             period.Value, command.Comment, null, cancellationToken);
         if (current.Subject is VacationSubject.Staff targetStaff)
@@ -254,6 +259,25 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             await NotifyVacationAsync(tx, targetStaff.Id, command.TargetId, command.CommandId, cancellationToken);
         return UnitResult.Success<ErrorList>();
     }
+
+    private static bool MatchesFingerprint(VacationCommand command, byte[] fingerprint, byte[] stored)
+    {
+        if (CryptographicOperations.FixedTimeEquals(stored, fingerprint)) return true;
+
+        var legacyKind = command.Kind switch
+        {
+            VacationCommandKinds.CreateStaffVacation => "staff-vacation-created",
+            VacationCommandKinds.CreateClientVacation => "client-vacation-created",
+            VacationCommandKinds.CreateRequest => RequestCreatedAction(command),
+            _ => null
+        };
+        return legacyKind is not null
+            && CryptographicOperations.FixedTimeEquals(stored, (command with { Kind = legacyKind }).Fingerprint());
+    }
+
+    private static string RequestCreatedAction(VacationCommand command) =>
+        command.TargetVacationId is null ? "request-created"
+        : command.IsDeletion ? "deletion-request-created" : "change-request-created";
 
     private async Task<UnitResult<ErrorList>> CreateRequestAsync(DatabaseTransaction tx,
         VacationCommand command, CancellationToken cancellationToken)
@@ -297,7 +321,7 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (await ExistsAsync(tx, "public.vacation_requests", "id", command.TargetId, cancellationToken)) return Conflict();
         await InsertRequestAsync(tx, request, cancellationToken);
         await AddHistoryAsync(tx, command, targetVacation?.Id.Value, command.TargetId,
-            targetVacation is null ? "request-created" : command.IsDeletion ? "deletion-request-created" : "change-request-created",
+            RequestCreatedAction(command),
             null, requestPeriod, request.Comment, null, cancellationToken);
         await NotifyRequestAsync(tx, request.Id, request.Subject, command.CommandId, cancellationToken);
         return UnitResult.Success<ErrorList>();
@@ -323,6 +347,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         if (await HasOverlapAsync(tx, current.Subject, period.Value, current.Target?.Value, cancellationToken)) return Conflict();
         var updated = await UpdateRequestAsync(tx, command, changed.Value, currentRevision, cancellationToken);
         if (updated.IsFailure) return updated;
+        if (changed.Value.Comment != current.Comment)
+            await AuditContext.SetChangedFieldsAsync(tx, new Dictionary<string, object> { ["commentChanged"] = true }, cancellationToken);
         await AddHistoryAsync(tx, command, current.Target?.Value, command.TargetId, "request-edited",
             current.Period, period.Value, command.Comment, null, cancellationToken);
         await NotifyRequestAsync(tx, current.Id, current.Subject, command.CommandId, cancellationToken);
@@ -479,14 +505,17 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         var ownerColumn = vacation ? "vacation_id" : "request_id";
         var rows = await tx.Query($"""
             SELECT h.sequence AS "Sequence", h.command_id AS "CommandId", h.actor_staff_id AS "ActorId",
-                nullif(btrim(concat_ws(' ', s.last_name, s.first_name)), '') AS "ActorName",
+                COALESCE(NULLIF(btrim(concat_ws(' ', s.last_name, s.first_name)), ''), credential.login) AS "ActorName",
                 h.vacation_id AS "VacationId", h.request_id AS "RequestId", h.action AS "Action", h.occurred_at AS "At", h.before_starts_at AS "BeforeStartsAt",
                 h.before_ends_at AS "BeforeEndsAt", h.after_starts_at AS "AfterStartsAt", h.after_ends_at AS "AfterEndsAt",
                 h.comment AS "Comment", h.decision_comment AS "DecisionComment"
             FROM public.vacation_history h
             LEFT JOIN public.staff_access_state s ON s.staff_id=h.actor_staff_id
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
+                AND (@super OR s.staff_id=@actor)
             WHERE h.{ownerColumn}=@id ORDER BY h.sequence
-            """).WithParameter("id", id).GetAllAsync<HistoryRow>(cancellationToken);
+            """).WithParameter("id", id).WithParameter("super", actor.Value.Role == StaffRole.Superuser)
+            .WithParameter("actor", actorId.Value).GetAllAsync<HistoryRow>(cancellationToken);
         return Result.Success<IReadOnlyList<VacationHistoryEntry>, ErrorList>(rows.Select(row => MapHistory(row, id, vacation)).ToArray());
     }
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MelodyTrack.Rewrite.Domain;
 
 namespace MelodyTrack.Rewrite.Persistence;
@@ -5,6 +6,11 @@ namespace MelodyTrack.Rewrite.Persistence;
 /// <summary>Sets the transaction-local identity required by PostgreSQL audit triggers.</summary>
 public static class AuditContext
 {
+    internal static Task SetChangedFieldsAsync(DatabaseTransaction transaction,
+        IReadOnlyDictionary<string, object> fields, CancellationToken cancellationToken) => transaction.Query("""
+            SELECT set_config('melodytrack.audit.changed_fields', @fields, true)
+            """).WithParameter("fields", JsonSerializer.Serialize(fields)).ExecuteAsync(cancellationToken);
+
     /// <summary>Sets a staff actor and command for the current transaction.</summary>
     public static Task SetStaffAsync(DatabaseTransaction transaction, StaffId authorId, Guid commandId,
         string operation, CancellationToken cancellationToken) => SetAsync(transaction, "staff", authorId.Value,

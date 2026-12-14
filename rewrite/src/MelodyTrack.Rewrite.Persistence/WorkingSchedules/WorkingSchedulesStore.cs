@@ -36,20 +36,24 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
             """).WithParameter("id", actorId.Value).GetSingleOrDefaultAsync<IdentityRow>(cancellationToken);
         if (actor is null || !Enum.TryParse<StaffRole>(actor.Role, true, out var role)) return Forbidden().Error;
         var employeesRows = await tx.Query("""
-            SELECT s.staff_id AS "StaffId", btrim(concat_ws(' ', s.first_name, s.last_name)) AS "Name",
+            SELECT s.staff_id AS "StaffId",
+                COALESCE(NULLIF(btrim(concat_ws(' ', s.first_name, s.last_name)), ''), credential.login, '—') AS "Name",
                 COALESCE(w.revision, 0) AS "Revision", w.schedule::text AS "ScheduleJson"
             FROM public.staff_access_state s
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             LEFT JOIN public.working_schedules w ON w.staff_id=s.staff_id
             WHERE NOT s.is_blocked AND NOT s.is_archived AND (@all OR s.staff_id=@actor)
             ORDER BY s.last_name, s.first_name, s.staff_id
             """).WithParameter("all", actor.CanReadAll).WithParameter("actor", actorId.Value)
             .GetAllAsync<EmployeeRow>(cancellationToken);
         var requestRows = await tx.Query("""
-            SELECT r.id AS "Id", r.staff_id AS "StaffId", btrim(concat_ws(' ', s.first_name, s.last_name)) AS "AuthorName",
+            SELECT r.id AS "Id", r.staff_id AS "StaffId",
+                COALESCE(NULLIF(btrim(concat_ws(' ', s.first_name, s.last_name)), ''), credential.login, '—') AS "AuthorName",
                 r.state AS "State", r.schedule::text AS "ScheduleJson", r.comment AS "Comment",
                 r.decision_comment AS "DecisionComment", r.revision AS "Revision"
             FROM public.working_schedule_requests r
             JOIN public.staff_access_state s ON s.staff_id=r.staff_id
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             WHERE @all OR r.staff_id=@actor ORDER BY r.created_at DESC, r.id
             """).WithParameter("all", actor.CanReadAll).WithParameter("actor", actorId.Value)
             .GetAllAsync<RequestRow>(cancellationToken);
@@ -168,6 +172,8 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
                 """).WithParameter("schedule", scheduleJson).WithParameter("comment", comment)
                 .WithParameter("decision", decision).WithParameter("state", nextState).WithParameter("id", request.Id)
                 .ExecuteAsync(cancellationToken);
+            if (command.Comment is not null && command.Comment != protector.Unprotect(request.Comment, RequestContext(request.Id, "comment")))
+                await AuditContext.SetChangedFieldsAsync(tx, new Dictionary<string, object> { ["commentChanged"] = true }, cancellationToken);
             await AddHistoryAsync(tx, command, new StaffId(request.StaffId), request.ScheduleJson, scheduleJson,
                 command.Comment is null ? null : protector.Protect(command.Comment, HistoryContext(command.CommandId, "comment")),
                 command.DecisionComment is null ? null : protector.Protect(command.DecisionComment, HistoryContext(command.CommandId, "decision")),
@@ -266,7 +272,7 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
         var receipt = await tx.Query("SELECT author_staff_id AS \"AuthorId\", operation AS \"Operation\", target_id AS \"TargetId\", fingerprint AS \"Fingerprint\" FROM public.working_schedule_commands WHERE command_id=@id")
             .WithParameter("id", command.CommandId).GetSingleOrDefaultAsync<ReceiptRow>(token);
         if (receipt is null) return null;
-        return receipt.AuthorId == command.AuthorId.Value && receipt.Operation == command.Kind.ToString()
+        return receipt.AuthorId == command.AuthorId.Value && receipt.Operation == OperationCode(command.Kind)
             && receipt.TargetId == command.TargetId && CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, command.Fingerprint());
     }
 
@@ -277,10 +283,21 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
             INSERT INTO public.working_schedule_commands(command_id, author_staff_id, operation, target_id, fingerprint)
             VALUES (@id,@author,@operation,@target,@fingerprint) ON CONFLICT DO NOTHING RETURNING command_id
             """).WithParameter("id", command.CommandId).WithParameter("author", command.AuthorId.Value)
-            .WithParameter("operation", command.Kind.ToString()).WithParameter("target", command.TargetId)
+            .WithParameter("operation", OperationCode(command.Kind)).WithParameter("target", command.TargetId)
             .WithParameter("fingerprint", command.Fingerprint()).GetSingleOrDefaultAsync<Guid?>(token);
         return inserted is not null;
     }
+
+    private static string OperationCode(WorkingScheduleCommandKind kind) => kind switch
+    {
+        WorkingScheduleCommandKind.CreateRequest => "working-schedule-request.create",
+        WorkingScheduleCommandKind.EditRequest => "working-schedule-request.edit",
+        WorkingScheduleCommandKind.WithdrawRequest => "working-schedule-request.withdraw",
+        WorkingScheduleCommandKind.RejectRequest => "working-schedule-request.reject",
+        WorkingScheduleCommandKind.ApproveRequest => "working-schedule-request.approve",
+        WorkingScheduleCommandKind.ApplyDirect => "working-schedule.apply-direct",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
 
     private static async Task AddHistoryAsync(DatabaseTransaction tx, WorkingScheduleCommand command, StaffId staffId,
         string? before, string? after, string? comment, string? decisionComment, string action,

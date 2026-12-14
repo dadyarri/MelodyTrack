@@ -3,7 +3,10 @@ using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Clients;
+using MelodyTrack.Rewrite.Persistence.Notifications;
 using MelodyTrack.Rewrite.Persistence.Security;
+using MelodyTrack.Rewrite.Persistence.Vacations;
+using MelodyTrack.Rewrite.Persistence.WorkingSchedules;
 using Npgsql;
 using Xunit;
 
@@ -19,6 +22,79 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
     private static readonly Guid SourceService = Guid.Parse("019a2c63-8c00-7000-8000-000000000805");
     private static readonly Guid ClientA = Guid.Parse("019a2c63-8c00-7000-8000-000000000806");
     private static readonly Guid ClientB = Guid.Parse("019a2c63-8c00-7000-8000-000000000807");
+
+    [Fact]
+    public async Task UpgradeTo0070_PreservesHistoryAndReplaysWithOriginalFingerprints()
+    {
+        await using var setup = await CreateDatabaseAsync();
+        var database = setup.Database;
+        await ApplyReceiptMigration(database, "0068_NormalizeCommandReceiptOperations.sql");
+        var id = Guid.NewGuid();
+        var vacation = new VacationCommand(id, Author, VacationCommandKinds.CreateStaffVacation,
+            Guid.NewGuid(), 0, StaffSubjectId: Staff);
+        var schedule = new WorkingScheduleCommand(Guid.NewGuid(), Author, WorkingScheduleCommandKind.ApplyDirect, Staff, 0);
+        await database.Query("""
+            INSERT INTO public.vacation_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@id, @author, 'staff-vacation-created', @vacation, @vacationHash),
+                   (@fixture, @author, 'ui-fixture', @vacation, @vacationHash);
+            INSERT INTO public.working_schedule_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@scheduleId, @author, 'ApplyDirect', @staff, @scheduleHash);
+            INSERT INTO public.working_schedule_history(command_id, actor_staff_id, staff_id, action)
+            VALUES (@scheduleId, @author, @staff, 'schedule_applied');
+            """).WithParameter("id", id).WithParameter("author", Author.Value)
+            .WithParameter("fixture", Guid.NewGuid()).WithParameter("vacation", vacation.TargetId)
+            .WithParameter("vacationHash", (vacation with { Kind = "staff-vacation-created" }).Fingerprint())
+            .WithParameter("scheduleId", schedule.CommandId).WithParameter("staff", Staff)
+            .WithParameter("scheduleHash", schedule.Fingerprint())
+            .ExecuteAsync(Token);
+
+        await ApplyReceiptMigration(database, "0069_KeepSingleCommandReceiptOperation.sql");
+        var calendar = new CalendarStore(database);
+        var create = new CreateCalendarAppointment(Guid.NewGuid(), [ClientA], Lesson, Staff, null, PastStart());
+        var created = await calendar.CreateAsync(create, Author, Token);
+        Assert.True(created.IsSuccess);
+
+        await ApplyReceiptMigration(database, "0070_KeyCommandReceiptsByCommandId.sql");
+
+        Assert.Equal("ui-fixture,vacation.create-staff,working-schedule.apply-direct",
+            await database.Query("""
+                SELECT string_agg(operation, ',' ORDER BY operation COLLATE "C")
+                FROM public.command_receipts WHERE family IN ('vacation', 'working_schedule')
+                """)
+                .GetSingleAsync<string>(Token));
+        Assert.False(await database.Query("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='command_receipts'
+                  AND column_name IN ('replay_operation', 'uniqueness_scope'))
+            """).GetSingleAsync<bool>(Token));
+        Assert.Equal(1L, await database.Query("""
+            SELECT count(*) FROM public.working_schedule_history h JOIN public.command_receipts c
+              ON h.command_scope=c.family AND h.command_id=c.command_id
+            WHERE h.command_id=@id AND h.action='schedule_applied'
+            """).WithParameter("id", schedule.CommandId).GetSingleAsync<long>(Token));
+        var reusedId = await database.Query("""
+            INSERT INTO public.vacation_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@id, @author, 'ui-fixture', @target, @hash)
+            ON CONFLICT DO NOTHING RETURNING command_id
+            """).WithParameter("id", schedule.CommandId).WithParameter("author", Author.Value)
+            .WithParameter("target", vacation.TargetId).WithParameter("hash", vacation.Fingerprint())
+            .GetSingleOrDefaultAsync<Guid?>(Token);
+        Assert.Null(reusedId);
+        var replayed = await calendar.CreateAsync(create, Author, Token);
+        Assert.True(replayed.IsSuccess);
+        Assert.Equal(created.Value.Id, replayed.Value.Id);
+
+        using var protector = new PersonalDataProtector("test",
+            new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
+        var notifications = new NotificationPublisher();
+        var vacations = new VacationsStore(database, protector, notifications);
+        var schedules = new WorkingSchedulesStore(database, protector, notifications);
+        Assert.True((await vacations.ExecuteAsync(vacation, Token)).IsSuccess);
+        Assert.True((await schedules.ExecuteAsync(schedule, Token)).IsSuccess);
+        Assert.True((await vacations.ExecuteAsync(vacation with { Comment = "modified" }, Token)).IsFailure);
+        Assert.True((await schedules.ExecuteAsync(schedule with { ExpectedRevision = 1 }, Token)).IsFailure);
+    }
 
     [Fact]
     public async Task Save_TwoParticipantsWithIndependentResults_CommitsBothTogether()
@@ -401,6 +477,71 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
+    public async Task UpgradeFrom0066_PreservesCalendarAuditAndReceiptScopes()
+    {
+        var setup = await CreateDatabaseAsync(applyUnifiedAudit: false);
+        await using var _ = setup;
+        var calendar = new CalendarStore(setup.Database);
+        var commandId = Guid.NewGuid();
+        var create = new CreateCalendarAppointment(commandId, [ClientA], Lesson, Staff, null, PastStart());
+        var created = await calendar.CreateAsync(create, Author, Token);
+        Assert.True(created.IsSuccess);
+        var meeting = created.Value.Id;
+        var result = ResultCommand(meeting, [new(ClientA, "scheduled", "completed")]);
+        Assert.True((await setup.Store.SaveAsync(result, Author, Token)).IsSuccess);
+        await setup.Database.Query("""
+            INSERT INTO public.catalogue_commands(command_id, author_staff_id, operation, target_id, request_fingerprint)
+            VALUES (@id, @author, 'service.create', @target, decode(repeat('aa', 32), 'hex'));
+            INSERT INTO public.calendar_commands(command_id, author_staff_id, operation, meeting_id, request_fingerprint)
+            VALUES (@id, @author, 'appointment.edit', @meeting, decode(repeat('bb', 32), 'hex'));
+            INSERT INTO public.vacation_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@id, @author, 'create', @target, decode(repeat('cc', 32), 'hex'));
+            INSERT INTO public.working_schedule_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@id, @author, 'apply', @target, decode(repeat('dd', 32), 'hex'));
+            INSERT INTO public.working_schedule_history(command_id, actor_staff_id, staff_id, action)
+            VALUES (@id, @author, @staff, 'schedule_applied');
+            """).WithParameter("id", commandId).WithParameter("author", Author.Value)
+            .WithParameter("meeting", meeting).WithParameter("target", Lesson).WithParameter("staff", Staff)
+            .ExecuteAsync(Token);
+        const string auditSnapshot = """
+            SELECT jsonb_build_array(
+                (SELECT to_jsonb(a) - 'id' FROM public.calendar_audit_entries a WHERE meeting_id=@meeting),
+                (SELECT to_jsonb(a) - 'id' FROM public.calendar_result_audit_entries a WHERE meeting_id=@meeting)
+            )::text
+            """;
+        var before = await setup.Database.Query(auditSnapshot).WithParameter("meeting", meeting).GetSingleAsync<string>(Token);
+
+        await ApplyUnifiedAuditUpgrade(setup.Database);
+
+        var replayed = await calendar.CreateAsync(create, Author, Token);
+        Assert.True(replayed.IsSuccess);
+        Assert.Equal(created.Value.Id, replayed.Value.Id);
+        Assert.Equal(created.Value.StartsAt, replayed.Value.StartsAt);
+        Assert.True((await setup.Store.SaveAsync(result, Author, Token)).IsSuccess);
+        Assert.Equal(before, await setup.Database.Query(auditSnapshot)
+            .WithParameter("meeting", meeting).GetSingleAsync<string>(Token));
+        Assert.Equal(5L, await setup.Database.Query("SELECT count(*) FROM public.command_receipts WHERE command_id=@id")
+            .WithParameter("id", commandId).GetSingleAsync<long>(Token));
+        Assert.Equal(2L, await setup.Database.Query("""
+            SELECT count(*) FROM public.change_audit_entries
+            WHERE entity_type='appointment' AND entity_id=@meeting AND legacy_calendar_entry_id IS NOT NULL
+            """).WithParameter("meeting", meeting).GetSingleAsync<long>(Token));
+        Assert.Equal(1L, await setup.Database.Query("""
+            SELECT count(*) FROM public.working_schedule_history h JOIN public.command_receipts c
+              ON h.command_scope=c.uniqueness_scope AND h.command_id=c.command_id
+            WHERE c.command_id=@id AND c.family='working_schedule'
+            """).WithParameter("id", commandId).GetSingleAsync<long>(Token));
+
+        var duplicate = await setup.Database.Query("""
+            INSERT INTO public.vacation_commands(command_id, author_staff_id, operation, target_id, fingerprint)
+            VALUES (@id, @author, 'delete', @target, decode(repeat('ee', 32), 'hex'))
+            ON CONFLICT DO NOTHING RETURNING command_id
+            """).WithParameter("id", commandId).WithParameter("author", Author.Value)
+            .WithParameter("target", Lesson).GetSingleOrDefaultAsync<Guid?>(Token);
+        Assert.Null(duplicate);
+    }
+
+    [Fact]
     public async Task UpgradeFrom0060_PreservesReceiptsResultsAllocationsAndAudit_AndAllowsCancellationWithoutComment()
     {
         var setup = await CreateDatabaseAsync(applyUpgrade: false);
@@ -478,7 +619,18 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
         await database.Query(sql).ExecuteAsync(Token);
     }
 
-    private async Task<DatabaseSetup> CreateDatabaseAsync(bool applyUpgrade = true)
+    private static Task ApplyUnifiedAuditUpgrade(Database database) =>
+        ApplyReceiptMigration(database, "0067_UnifyCalendarAuditAndCommandReceipts.sql");
+
+    private static async Task ApplyReceiptMigration(Database database, string filename)
+    {
+        var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", filename), Token);
+        await using var transaction = await database.BeginTransactionAsync(Token);
+        await transaction.Query(sql).ExecuteAsync(Token);
+        await transaction.CommitAsync(Token);
+    }
+
+    private async Task<DatabaseSetup> CreateDatabaseAsync(bool applyUpgrade = true, bool applyUnifiedAudit = true)
     {
         var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
         var database = new Database(dataSource);
@@ -513,6 +665,8 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
             await ApplyResultsUpgrade(database);
             await ApplyCorrectionsUpgrade(database);
             await ApplyTransferSourceSnapshotsUpgrade(database);
+            if (applyUnifiedAudit)
+                await ApplyUnifiedAuditUpgrade(database);
         }
 
         await database.Query("""

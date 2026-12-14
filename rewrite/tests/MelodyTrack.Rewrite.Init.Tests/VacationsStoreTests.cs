@@ -319,6 +319,18 @@ public sealed class VacationsStoreTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.True((await store.ExecuteAsync(Command(VacationCommandKinds.CreateRequest, id, Owner,
             start: start, end: start.AddDays(1), comment: "synthetic request"), Token)).IsSuccess);
 
+        const string login = "vacation-owner@example.test";
+        await database.Query("""
+            UPDATE public.staff_access_state SET first_name=NULL,last_name=NULL WHERE staff_id=@owner;
+            INSERT INTO public.staff_credentials (staff_id, login, normalized_login)
+            VALUES (@owner, @login, @login)
+            ON CONFLICT (staff_id) DO UPDATE SET login=EXCLUDED.login, normalized_login=EXCLUDED.normalized_login
+            """).WithParameter("owner", Owner.Value).WithParameter("login", login).ExecuteAsync(Token);
+        var unnamed = await store.ReadRequestsAsync(Super, Token);
+        var byEmail = await store.ReadRequestPageAsync(Super, new(Q: login), Token);
+        Assert.Equal(login, Assert.Single(unnamed.Value).Name);
+        Assert.Equal(login, Assert.Single(byEmail.Value.Items).Name);
+
         await database.Query("UPDATE public.staff_access_state SET first_name='Synthetic',last_name='Renamed' WHERE staff_id=@owner")
             .WithParameter("owner", Owner.Value).ExecuteAsync(Token);
 
@@ -450,6 +462,7 @@ public sealed class VacationsStoreTests(PostgreSqlFixture fixture) : IClassFixtu
         foreach (var migration in new[]
         {
             "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
+            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql",
             "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql", "0023_CreateServicesCatalogue.sql", "0026_AddServiceCatalogueCommands.sql",
             "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql",
             "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
