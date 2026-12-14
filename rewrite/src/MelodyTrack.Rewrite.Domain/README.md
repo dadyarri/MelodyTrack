@@ -31,7 +31,7 @@ API должен входить через Application. Публичность �
 | `Scheduling.cs`, `Appointments.cs` | `Rules/SchedulingRules.cs`, `Rules/AppointmentsRules.cs`, `Booking`, `Availability` | `AppointmentOperations`: роли, месяц исправления, проверка старой и новой даты |
 | `WorkingSchedules.cs`, `SeriesConflicts.cs` | `WorkingScheduleRules`, `SeriesConflictRules`, `SeriesEffects` | Согласование графика, права разбора конфликтов, `SeriesOperations` |
 | `Money.cs`, `Finance.cs`, `SettlementSelection.cs` | `Rules/FinanceRules.cs`, `SettlementSelection`, `ClientBalance` | `AppointmentAccounting`: выбор платежа и согласование результата со списанием |
-| `Marketing.cs`, `Forecast.cs` | `MarketingCampaignRules`, `DiscountActivationRules`, `DiscountRules`, `MonthlyForecastRules` | Управление/активация кампаний в `Operations/MarketingOperations.cs` |
+| `Discount.cs`, `Forecast.cs` | `DiscountRules`, `MonthlyForecastRules` | Расчёт скидки к платежу и месячный прогноз |
 | `Courses.cs` | `CourseRules`, `CourseEnrollmentRules`, `PersonalAssignmentRules` | Назначенный преподаватель, область прав администратора, доступ к своему уроку/ДЗ |
 | `LearningDocuments.cs`, `Practice.cs` | Локальные значения документа и `PracticeAttemptRules` | `PracticeAttemptOperations`: личная/учебная область чтения, право копировать конфигурацию и экспортировать видео |
 | `Tasks.cs` | `WorkItemRules`, `TaskTemplateRules`, `CalendarTaskRules`, `SystemTaskRules` | Общие правила только суперу, рабочие действия ресепшену |

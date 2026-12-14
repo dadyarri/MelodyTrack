@@ -9,7 +9,7 @@ public sealed record PaymentChange(Payment Before, Payment After, StaffId Author
 public static class PaymentOperations
 {
     public static Result<Payment, ErrorList> Create(PaymentId id, ClientId clientId, Service service, int quantity,
-        DateTimeOffset paidAt, DateTimeOffset now, string? comment, DiscountActivation? discount,
+        DateTimeOffset paidAt, DateTimeOffset now, string? comment, Discount? discount,
         IEnumerable<Payment> previous, IEnumerable<AppointmentSettlement> settlements, Actor actor)
     {
         var validation = actor.Validate();
@@ -23,7 +23,7 @@ public static class PaymentOperations
     }
 
     public static Result<PaymentChange, ErrorList> Edit(this Payment model, Service service, int quantity,
-        DateTimeOffset paidAt, DateTimeOffset now, string? comment, DiscountActivation? discount,
+        DateTimeOffset paidAt, DateTimeOffset now, string? comment, Discount? discount,
         IEnumerable<Payment> previous, IEnumerable<AppointmentSettlement> history, Actor actor)
     {
         var validation = actor.Validate();

@@ -58,12 +58,6 @@ public partial struct ExpenseCategoryId { }
 public partial struct SettlementId { }
 
 [StronglyTypedId]
-public partial struct MarketingCampaignId { }
-
-[StronglyTypedId]
-public partial struct DiscountActivationId { }
-
-[StronglyTypedId]
 public partial struct CourseId { }
 
 [StronglyTypedId]

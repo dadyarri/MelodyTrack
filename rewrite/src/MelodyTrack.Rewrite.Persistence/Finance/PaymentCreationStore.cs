@@ -133,7 +133,7 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
         var payment = result.Value;
         var terms = payment.Conditions;
         if (payment.Id.Value != command.Id || payment.ClientId != command.ClientId || terms is null
-            || terms.ServiceId != service.Value.Id || terms.DiscountId is not null || terms.Discount is not null
+            || terms.ServiceId != service.Value.Id || terms.Discount is not null
             || terms.Quantity != command.Values.Quantity)
             return ErrorList.Single(new ModelError.InvalidState(), "payment");
 
@@ -185,7 +185,7 @@ public sealed class PaymentCreationStore(Database database, PersonalDataProtecto
         if (price.IsFailure) return price.Error;
         return PaymentRules.Restore(new(row.Id), new(row.ClientId), money.Value,
             new DateTimeOffset(row.PaidAt, TimeSpan.Zero), comment,
-            new(new ServiceId(row.ServiceId), quantity, price.Value, null, null));
+            new(new ServiceId(row.ServiceId), quantity, price.Value, null));
     }
 
     private static string PaymentContext(Guid id, string field) => $"payments/{id:N}/{field}";

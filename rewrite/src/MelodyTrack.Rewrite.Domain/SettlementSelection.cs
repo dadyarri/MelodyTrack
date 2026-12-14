@@ -10,7 +10,7 @@ public static class SettlementSelection
         IEnumerable<Payment> payments, IEnumerable<AppointmentSettlement> history, DateTimeOffset recordedAt)
     {
         if (service.Id != appointment.ServiceId) return ErrorList.Single(new ModelError.InvalidValue(), "serviceId");
-        if (service.IsConsultation) return new SettlementSource.Uncovered(Money.Create(0).Value, null);
+        if (service.IsConsultation) return new SettlementSource.Uncovered(Money.Create(0).Value);
         var snapshot = history.ToImmutableArray();
         var allPayments = payments.Where(item => item.ClientId == appointment.ClientId).ToArray();
         var validation = PaymentSnapshotRules.Validate(appointment.ClientId, appointment.ServiceId, allPayments, snapshot);
@@ -40,6 +40,6 @@ public static class SettlementSelection
         if (price is null) return ErrorList.Single(new FinanceError.MissingPrice());
         var amount = Money.Create(price.Value);
         if (amount.IsFailure) return amount.Error;
-        return new SettlementSource.Uncovered(amount.Value, null);
+        return new SettlementSource.Uncovered(amount.Value);
     }
 }

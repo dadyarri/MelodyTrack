@@ -29,7 +29,7 @@ public sealed record Payment
 }
 
 public sealed record PaymentDebtCoverage(SettlementId SettlementId, Money Amount);
-public sealed record PaymentConditions(ServiceId ServiceId, int Quantity, Money UnitPrice, DiscountActivationId? DiscountId, Discount? Discount);
+public sealed record PaymentConditions(ServiceId ServiceId, int Quantity, Money UnitPrice, Discount? Discount);
 public sealed record PaymentFinancialTerms(int? Quantity, decimal? UnitPrice, decimal Amount);
 public sealed record ServiceBalance(ServiceId ServiceId, decimal Amount, int RemainingLessons, int DiscountedLessons);
 
@@ -77,7 +77,7 @@ public sealed record Expense
 public closed record SettlementSource
 {
     public sealed record Prepaid(PaymentId Id, Money Amount, SettlementId? RecoveredDebtId = null) : SettlementSource;
-    public sealed record Uncovered(Money Amount, DiscountActivationId? DiscountId) : SettlementSource;
+    public sealed record Uncovered(Money Amount) : SettlementSource;
 }
 
 /// <summary>One historical result charge. Reversal preserves its original source.</summary>
@@ -118,7 +118,7 @@ public static class ClientBalance
         var validation = PaymentSnapshotRules.Validate(clientId, serviceId, paid, history);
         if (validation.IsFailure) return validation.Error;
         var charges = history.Where(item => item.ClientId == clientId && item.ServiceId == serviceId && !item.IsReversed).ToArray();
-        if (paid.Any(item => item.Conditions is null) || charges.Any(item => item.Source is SettlementSource.Uncovered { DiscountId: not null }))
+        if (paid.Any(item => item.Conditions is null))
             return ErrorList.Single(new ModelError.DecisionRequired());
         var servicePayments = paid.Where(item => item.Conditions!.ServiceId == serviceId).ToArray();
         if (servicePayments.Any(item => item.RemainingLessons(charges) < 0)) return ErrorList.Single(new FinanceError.InconsistentSettlement());
@@ -130,7 +130,7 @@ public static class ClientBalance
             SettlementSource.Prepaid prepaid => prepaid.Amount.Amount
         });
         var remaining = servicePayments.Sum(item => item.RemainingLessons(history));
-        var discounted = servicePayments.Where(item => item.Conditions!.DiscountId is not null).Sum(item => item.RemainingLessons(history));
+        var discounted = servicePayments.Where(item => item.Conditions!.Discount is not null).Sum(item => item.RemainingLessons(history));
         return new ServiceBalance(serviceId, amount, remaining, discounted);
     }
 }

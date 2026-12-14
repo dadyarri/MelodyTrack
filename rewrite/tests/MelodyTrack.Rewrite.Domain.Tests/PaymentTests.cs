@@ -93,41 +93,26 @@ public sealed class PaymentTests
     }
 
     private static Actor Super => new Actor.Staff(TestData.StaffId, StaffRole.Superuser);
-    private static DiscountActivation Activation(int id = 200, Discount? discount = null)
-    {
-        var campaign = Ok(MarketingCampaignOperations.Create(new(Guid(id)), "PAY", Period(Utc(1, 0), Utc(10, 0)),
-            discount ?? new Discount.Fixed(Ok(Money.Create(100))), new DiscountTerms.Payment(), null, Super, []));
-        return Ok(campaign.Activate(new(Guid(id + 1)), TestData.ClientId, TestData.ServiceId, Utc(2, 0), null, [], Super));
-    }
+    private static Discount FixedDiscount() => new Discount.Fixed(Ok(Money.Create(100)));
 
     [Fact]
     public void Create_DiscountedPayment_StoresServiceQuantityAndRoundedTotal()
     {
-        var activation = Activation(discount: Ok(Discount.Percentage.Create(12.5m)));
+        var discount = Ok(Discount.Percentage.Create(12.5m));
         var service = MakeService(2244);
 
-        var payment = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, service, 1, Utc(3, 0), "Оплата", activation, [], []));
+        var payment = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, service, 1, Utc(3, 0), "Оплата", discount, [], []));
 
         Assert.Equal(1960m, payment.Amount.Amount);
-        Assert.Equal(new PaymentConditions(service.Id, 1, Ok(Money.Create(2244)), activation.Id, activation.Discount), payment.Conditions);
+        Assert.Equal(new PaymentConditions(service.Id, 1, Ok(Money.Create(2244)), discount), payment.Conditions);
         Assert.Equal("Оплата", payment.Comment);
-    }
-
-    [Fact]
-    public void Create_SameActivationAlreadyUsed_RejectsReuse()
-    {
-        var activation = Activation();
-        var first = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 2, Utc(3, 0), null, activation, [], []));
-
-        AssertError(new FinanceError.DiscountUnavailable(), PaymentRules.Create(new(Guid(101)), TestData.ClientId, MakeService(),
-            2, Utc(4, 0), null, activation, [first], []));
     }
 
     [Fact]
     public void CalculateForService_TwoDiscountedPaymentsAndOrdinaryPayment_KeepsIndependentDiscountedRemainders()
     {
-        var first = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 2, Utc(3, 0), null, Activation(), [], []));
-        var second = Ok(PaymentRules.Create(new(Guid(101)), TestData.ClientId, MakeService(), 2, Utc(4, 0), null, Activation(202), [first], []));
+        var first = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 2, Utc(3, 0), null, FixedDiscount(), [], []));
+        var second = Ok(PaymentRules.Create(new(Guid(101)), TestData.ClientId, MakeService(), 2, Utc(4, 0), null, FixedDiscount(), [first], []));
         var ordinary = Ok(PaymentRules.Create(new(Guid(102)), TestData.ClientId, MakeService(), 3, Utc(5, 0), null, null, [first, second], []));
         var change = Ok(AppointmentAccounting.SetResult(MakeAppointment(103, Utc(6, 15)), AppointmentStatus.Completed,
             new(Guid(104)), MakeService(), [ordinary, second, first], [], Super, Utc(6, 17), "Результат"));
@@ -145,7 +130,7 @@ public sealed class PaymentTests
     public void Select_FractionalDistribution_RequiresDecisionWithoutChangingPayment()
     {
         var payment = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 3, Utc(3, 0), null,
-            Activation(), [], []));
+            FixedDiscount(), [], []));
 
         AssertError(new ModelError.DecisionRequired(), SettlementSelection.Select(MakeAppointment(101, Utc(5, 15)), MakeService(), [payment], [], Utc(5, 17)));
         Assert.Equal(2900m, payment.Amount.Amount);
@@ -155,7 +140,7 @@ public sealed class PaymentTests
     [Fact]
     public void Select_OldPaymentExhausted_ConsumesNextPayment()
     {
-        var first = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 1, Utc(3, 0), null, Activation(), [], []));
+        var first = Ok(PaymentRules.Create(new(Guid(100)), TestData.ClientId, MakeService(), 1, Utc(3, 0), null, FixedDiscount(), [], []));
         var second = Ok(PaymentRules.Create(new(Guid(101)), TestData.ClientId, MakeService(), 1, Utc(4, 0), null, null, [first], []));
         var completed = Ok(AppointmentAccounting.SetResult(MakeAppointment(102, Utc(5, 15)), AppointmentStatus.Completed,
             new(Guid(103)), MakeService(), [second, first], [], Super, Utc(5, 17), "Проведено"));

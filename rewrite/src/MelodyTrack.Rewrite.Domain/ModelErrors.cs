@@ -23,8 +23,6 @@ public closed record FinanceError(string Code) : DomainError(Code)
     public sealed record AmbiguousCoverage() : FinanceError("finance.ambiguous_coverage");
     public sealed record AmbiguousDiscount() : FinanceError("finance.ambiguous_discount");
     public sealed record MissingPrice() : FinanceError("finance.missing_price");
-    public sealed record CampaignUnavailable() : FinanceError("finance.campaign_unavailable");
-    public sealed record DiscountUnavailable() : FinanceError("finance.discount_unavailable");
     public sealed record InsufficientBalance() : FinanceError("finance.insufficient_balance");
 }
 

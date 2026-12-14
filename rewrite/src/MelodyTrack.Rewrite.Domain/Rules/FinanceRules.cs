@@ -6,7 +6,7 @@ namespace MelodyTrack.Rewrite.Domain.Rules;
 public static class PaymentRules
 {
     public static Result<Payment, ErrorList> Create(PaymentId id, ClientId clientId, Service service, int quantity,
-        DateTimeOffset paidAt, string? comment, DiscountActivation? discount, IEnumerable<Payment> previous,
+        DateTimeOffset paidAt, string? comment, Discount? discount, IEnumerable<Payment> previous,
         IEnumerable<AppointmentSettlement> history)
     {
         var validation = Validation.Collect(Validation.Identifier(id.Value), Validation.Identifier(clientId.Value, "clientId"));
@@ -21,13 +21,10 @@ public static class PaymentRules
             .SelectMany(payment => payment.DebtCoverage).Select(coverage => coverage.SettlementId).ToHashSet();
         var debts = settlements.Where(settlement => settlement.ClientId == clientId && settlement.ServiceId == service.Id
                 && !settlement.IsReversed && !coveredIds.Contains(settlement.Id)
-                && settlement.Source is SettlementSource.Uncovered { Amount.Amount: > 0, DiscountId: null })
+                && settlement.Source is SettlementSource.Uncovered { Amount.Amount: > 0 })
             .OrderBy(settlement => settlement.StartsAt).ThenBy(settlement => settlement.Id.Value).ToArray();
         if (discount is not null && debts.Length > 0)
             return ErrorList.Single(new ModelError.DecisionRequired(), "discountedDebtAllocation");
-        if (discount is not null && (discount.ClientId != clientId || discount.ServiceId != service.Id || paidAt < discount.ActivatedAt
-            || payments.Any(item => item.Conditions?.DiscountId == discount.Id)))
-            return ErrorList.Single(new FinanceError.DiscountUnavailable());
         if (service.PriceAt(paidAt) is not { } price) return ErrorList.Single(new FinanceError.MissingPrice());
         try
         {
@@ -35,10 +32,10 @@ public static class PaymentRules
                 new PaymentDebtCoverage(settlement.Id, ((SettlementSource.Uncovered)settlement.Source).Amount)).ToImmutableArray();
             var total = Money.Create(coverage.Sum(item => item.Amount.Amount) + price * (quantity - coverage.Length));
             if (total.IsFailure) return total.Error;
-            var amount = discount is null ? total : discount.Discount.ApplyToPayment(total.Value);
+            var amount = discount is null ? total : discount.ApplyToPayment(total.Value);
             if (amount.IsFailure) return amount.Error;
             return new Payment(id, clientId, amount.Value, paidAt, Validation.OptionalText(comment),
-                new(service.Id, quantity, Money.Create(price).Value, discount?.Id, discount?.Discount), coverage);
+                new(service.Id, quantity, Money.Create(price).Value, discount), coverage);
         }
         catch (OverflowException) { return ErrorList.Single(new ModelError.InvalidValue(), "quantity"); }
     }
@@ -50,14 +47,13 @@ public static class PaymentRules
         if (validation.IsFailure) return validation.Error;
         if (conditions is { } terms)
         {
-            if (terms.Quantity <= 0 || terms.ServiceId.Value == Guid.Empty || (terms.Discount is null) != (terms.DiscountId is null)
-                || terms.DiscountId is { Value: var discountId } && discountId == Guid.Empty)
+            if (terms.Quantity <= 0 || terms.ServiceId.Value == Guid.Empty)
                 return ErrorList.Single(new ModelError.InvalidValue(), "conditions");
         }
         var coverage = (debtCoverage ?? []).ToImmutableArray();
         if (!coverage.IsEmpty)
         {
-            if (conditions is null || conditions.DiscountId is not null || coverage.Length > conditions.Quantity
+            if (conditions is null || conditions.Discount is not null || coverage.Length > conditions.Quantity
                 || coverage.Any(item => item.SettlementId.Value == Guid.Empty || item.Amount.Amount <= 0)
                 || coverage.Select(item => item.SettlementId).Distinct().Count() != coverage.Length)
                 return ErrorList.Single(new ModelError.InvalidValue(), "debtCoverage");
@@ -195,7 +191,6 @@ public static class AppointmentSettlementRules
         {
             SettlementSource.Prepaid payment => Validation.Collect(Validation.Identifier(payment.Id.Value, "paymentId"),
                 payment.RecoveredDebtId is { } debt ? Validation.Identifier(debt.Value, "recoveredDebtId") : UnitResult.Success<ErrorList>()),
-            SettlementSource.Uncovered { DiscountId: { } discount } => Validation.Identifier(discount.Value, "discountId"),
             SettlementSource.Uncovered => UnitResult.Success<ErrorList>()
         };
         if (sourceValidation.IsFailure) return sourceValidation.Error;

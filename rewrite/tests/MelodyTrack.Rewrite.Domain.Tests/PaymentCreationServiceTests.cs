@@ -29,7 +29,7 @@ public sealed class PaymentCreationServiceTests
         var payment = Assert.IsType<Payment>(result.Value);
         Assert.Equal(new PaymentId(Guid(100)), payment.Id);
         Assert.Equal(3703.68m, payment.Amount.Amount);
-        Assert.Equal(new PaymentConditions(ServiceId, 3, Ok(Money.Create(1234.56m)), null, null), payment.Conditions);
+        Assert.Equal(new PaymentConditions(ServiceId, 3, Ok(Money.Create(1234.56m)), null), payment.Conditions);
         Assert.Equal(new DateTimeOffset(2026, 11, 10, 1, 0, 0, TimeSpan.Zero), payment.PaidAt);
         Assert.Equal("Оплата", payment.Comment);
         Assert.Empty(payment.DebtCoverage);

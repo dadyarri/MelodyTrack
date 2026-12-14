@@ -1,7 +1,6 @@
 using MelodyTrack.Rewrite.Domain.Rules;
 using MelodyTrack.Rewrite.Init.Migrations;
 using MelodyTrack.Rewrite.Persistence;
-using MelodyTrack.Rewrite.Persistence.Marketing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
@@ -13,26 +12,53 @@ public sealed class MarketingCodeMigrationTests(PostgreSqlFixture fixture) : ICl
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public Task RunAsync_RawHistoricalCode_RoundTripsAndReplaysWithoutTrimming() => WithDatabase(async dataSource =>
+    public Task RunAsync_RawHistoricalCode_BackfillsWithoutTrimming() => WithDatabase(async dataSource =>
     {
         var database = new Database(dataSource);
         const string code = "  StArT  ";
-        var id = await InsertOriginal(database, code);
+        await InsertOriginal(database, code);
 
         await ApplyMigration(dataSource);
-        var store = new MarketingCampaignStore(database);
-        var found = await store.FindAsync(new(id), Token);
-
-        Assert.True(found.IsSuccess);
-        var original = Assert.IsType<MelodyTrack.Rewrite.Domain.MarketingCampaign>(found.Value);
-        Assert.Equal(code, original.Code);
-        var replay = await store.InsertAsync(original, Token);
-        Assert.True(replay.IsSuccess);
-        Assert.Equal(code, replay.Value.Code);
         var row = Assert.Single(await database.Query("SELECT code AS \"Code\", normalized_code AS \"Key\" FROM public.marketing_campaigns")
             .GetAllAsync<CodeRow>(Token));
         Assert.Equal(code, row.Code);
         Assert.Equal(MarketingCodeRules.Normalize(code), row.Key);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task RemoveCampaigns_DropsOnlyEmptyTable(bool hasRecords) => WithDatabase(async dataSource =>
+    {
+        var database = new Database(dataSource);
+        const string code = "Historical";
+        if (hasRecords) await InsertOriginal(database, code);
+        await ApplyMigration(dataSource);
+
+        var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema",
+            "0071_RemoveMarketingCampaigns.sql"), Token);
+        async Task ApplyRemoval()
+        {
+            await using var transaction = await database.BeginTransactionAsync(Token);
+            await transaction.Query(sql).ExecuteAsync(Token);
+            await transaction.CommitAsync(Token);
+        }
+
+        if (hasRecords)
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(ApplyRemoval);
+            Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+            Assert.Equal(code, await database.Query("SELECT code FROM public.marketing_campaigns").GetSingleAsync<string>(Token));
+        }
+        else
+        {
+            await ApplyRemoval();
+            Assert.True(await database.Query("""
+                SELECT to_regclass('public.marketing_campaigns') IS NULL
+                    AND to_regtype('public.marketing_discount_kind') IS NULL
+                    AND to_regtype('public.marketing_terms_kind') IS NULL
+                """).GetSingleAsync<bool>(Token));
+        }
     });
 
     [Fact]

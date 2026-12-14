@@ -5,7 +5,6 @@ using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Access;
 using MelodyTrack.Rewrite.Persistence.Clients;
 using MelodyTrack.Rewrite.Persistence.Finance;
-using MelodyTrack.Rewrite.Persistence.Marketing;
 using MelodyTrack.Rewrite.Persistence.Notifications;
 using MelodyTrack.Rewrite.Persistence.Catalogues;
 using MelodyTrack.Rewrite.Persistence.Vacations;
@@ -80,8 +79,6 @@ builder.Services.AddSingleton<IClientPaymentsReadStore, ClientPaymentsReadStore>
 builder.Services.AddSingleton<ClientPaymentsReadService>();
 builder.Services.AddSingleton<IFinanceReadStore, FinanceReadStore>();
 builder.Services.AddSingleton<FinanceReadService>();
-builder.Services.AddSingleton<IMarketingCampaignStore, MarketingCampaignStore>();
-builder.Services.AddSingleton<MarketingCampaignService>();
 builder.Services.AddCurrentStaffAccess();
 builder.Services.AddBrowserAccess();
 builder.Services.AddScoped<IStaffAccessTokenStore, StaffAccessTokenStore>();

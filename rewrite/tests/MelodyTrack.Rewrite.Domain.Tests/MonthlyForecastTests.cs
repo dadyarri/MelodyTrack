@@ -41,7 +41,7 @@ public sealed class MonthlyForecastTests
         var past = Ok(MakeAppointment(100, Utc(5, 15)).Complete(Utc(5, 17)));
         var future = MakeAppointment(101, Utc(10, 15));
         var historical = Ok(AppointmentSettlementRules.Create(new(Guid(102)), past,
-            new SettlementSource.Uncovered(Ok(Money.Create(100)), null), Utc(5, 17), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(100))), Utc(5, 17), []));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1, [past, future], [service], [historical], Utc(6, 0)));
 
@@ -123,7 +123,7 @@ public sealed class MonthlyForecastTests
     {
         var past = Ok(MakeAppointment(100, Utc(2, 15)).Complete(Utc(2, 17)));
         var debt = Ok(AppointmentSettlementRules.Create(new(Guid(200)), past,
-            new SettlementSource.Uncovered(Ok(Money.Create(800)), null), Utc(2, 17), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(800))), Utc(2, 17), []));
         var payment = Ok(PaymentRules.Create(new(Guid(201)), TestData.ClientId, MakeService(1000), 2, Utc(3, 0), null, null, [], [debt]));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1,
@@ -139,7 +139,7 @@ public sealed class MonthlyForecastTests
     {
         var past = Ok(MakeAppointment(100, Utc(2, 15)).Complete(Utc(2, 17)));
         var debt = Ok(AppointmentSettlementRules.Create(new(Guid(200)), past,
-            new SettlementSource.Uncovered(Ok(Money.Create(800)), null), Utc(2, 17), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(800))), Utc(2, 17), []));
         var payment = Ok(PaymentRules.Create(new(Guid(201)), TestData.ClientId, MakeService(1000), 2, Utc(3, 0), null, null, [], [debt]));
         var reversed = debt.Reverse();
 
@@ -156,7 +156,7 @@ public sealed class MonthlyForecastTests
     {
         var discount = Ok(Discount.Percentage.Create(12.5m));
         var payment = Ok(PaymentRules.Restore(new(Guid(200)), TestData.ClientId, Ok(Money.Create(1960)), Now, null,
-            new(TestData.ServiceId, 2, Ok(Money.Create(1122)), new DiscountActivationId(Guid(201)), discount)));
+            new(TestData.ServiceId, 2, Ok(Money.Create(1122)), discount)));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1,
             [MakeAppointment(100, Utc(5, 15)), MakeAppointment(101, Utc(6, 15)), MakeAppointment(102, Utc(7, 15))],
@@ -171,7 +171,7 @@ public sealed class MonthlyForecastTests
     {
         var past = Ok(MakeAppointment(100, Utc(2, 15)).Complete(Utc(2, 17)));
         var debt = Ok(AppointmentSettlementRules.Create(new(Guid(200)), past,
-            new SettlementSource.Uncovered(Ok(Money.Create(800)), null), Utc(2, 17), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(800))), Utc(2, 17), []));
         var payment = Ok(PaymentRules.Create(new(Guid(201)), TestData.ClientId, MakeService(), 1,
             Utc(5, 15).AddMinutes(10), null, null, [], [debt]));
         var current = MakeAppointment(101, Utc(5, 15));
@@ -190,7 +190,7 @@ public sealed class MonthlyForecastTests
     {
         var payment = Ok(PaymentRules.Restore(new(Guid(200)), differentClient ? new ClientId(Guid(201)) : TestData.ClientId,
             Ok(Money.Create(800)), Now, null,
-            new(differentClient ? TestData.ServiceId : new ServiceId(Guid(202)), 1, Ok(Money.Create(800)), null, null)));
+            new(differentClient ? TestData.ServiceId : new ServiceId(Guid(202)), 1, Ok(Money.Create(800)), null)));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1, [MakeAppointment(100, Utc(5, 15))],
             [MakeService(1500)], [], Now, [payment]));
@@ -224,7 +224,7 @@ public sealed class MonthlyForecastTests
     public void Create_SubKopeckReserveAllocation_ReportsExistingAccountingLimitation()
     {
         var payment = Ok(PaymentRules.Restore(new(Guid(200)), TestData.ClientId, Ok(Money.Create(1000)), Now, null,
-            new(TestData.ServiceId, 3, Ok(Money.Create(400)), null, null)));
+            new(TestData.ServiceId, 3, Ok(Money.Create(400)), null)));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1, [MakeAppointment(100, Utc(5, 15))],
             [MakeService(1500)], [], Now, [payment]));
@@ -313,7 +313,7 @@ public sealed class MonthlyForecastTests
     {
         var appointment = Ok(MakeAppointment(100, Utc(5, 15)).Complete(Utc(5, 17)));
         var charge = Ok(AppointmentSettlementRules.Create(new(Guid(101)), appointment,
-            new SettlementSource.Uncovered(Ok(Money.Create(700m)), null), new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(700m))), new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero), []));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1, [appointment], [MakeService(5000m)], [charge], charge.RecordedAt));
 
@@ -341,7 +341,7 @@ public sealed class MonthlyForecastTests
         var completed = Ok(MakeAppointment(101, Utc(5, 17)).Complete(Utc(5, 19)));
         var future = MakeAppointment(102, Utc(7, 15));
         var charge = Ok(AppointmentSettlementRules.Create(new(Guid(103)), completed,
-            new SettlementSource.Uncovered(Ok(Money.Create(700m)), null), Utc(6, 0), []));
+            new SettlementSource.Uncovered(Ok(Money.Create(700m))), Utc(6, 0), []));
 
         var forecast = Ok(MonthlyForecastRules.Create(2026, 1, [pastWithoutResult, completed, future],
             [MakeService()], [charge], Utc(6, 0)));
