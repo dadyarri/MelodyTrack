@@ -32,12 +32,14 @@ public sealed partial class VacationsStore
             SELECT v.id AS "Id", v.subject_type AS "SubjectType", v.client_id AS "ClientId", v.staff_id AS "StaffId",
                 v.starts_at AS "StartsAt", v.ends_at AS "EndsAt", v.comment AS "Comment",
                 v.is_deleted AS "IsDeleted", v.revision AS "Revision",
-                COALESCE(CASE WHEN v.subject_type='client' THEN c.first_name ELSE s.first_name END, '') AS "FirstName",
+                COALESCE(c.first_name, NULLIF(btrim(s.first_name), ''),
+                    CASE WHEN NULLIF(btrim(s.last_name), '') IS NULL THEN credential.login END, '') AS "FirstName",
                 COALESCE(CASE WHEN v.subject_type='client' THEN c.last_name ELSE s.last_name END, '') AS "LastName",
                 c.middle_name AS "MiddleName"
             FROM public.vacations v
             LEFT JOIN public.clients c ON c.id=v.client_id
             LEFT JOIN public.staff_access_state s ON s.staff_id=v.staff_id
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             WHERE ((@subjectType='client' AND v.subject_type='client' AND (CAST(@client AS uuid) IS NULL OR v.client_id=@client))
                 OR (@subjectType='staff' AND CAST(@client AS uuid) IS NULL AND v.subject_type='staff' AND (@super OR v.staff_id=@actor)))
                 AND (@state='all' OR (NOT v.is_deleted AND (
@@ -87,8 +89,11 @@ public sealed partial class VacationsStore
             SELECT r.id AS "Id", r.staff_id AS "StaffId", r.target_vacation_id AS "TargetVacationId",
                 r.starts_at AS "StartsAt", r.ends_at AS "EndsAt", r.comment AS "Comment", r.decision_comment AS "DecisionComment",
                 r.state AS "State", r.deletes_target AS "IsDeletion", r.result_vacation_id AS "ResultVacationId", r.revision AS "Revision",
-                COALESCE(s.first_name, '') AS "FirstName", COALESCE(s.last_name, '') AS "LastName"
+                COALESCE(NULLIF(btrim(s.first_name), ''),
+                    CASE WHEN NULLIF(btrim(s.last_name), '') IS NULL THEN credential.login END, '') AS "FirstName",
+                COALESCE(s.last_name, '') AS "LastName"
             FROM public.vacation_requests r JOIN public.staff_access_state s ON s.staff_id=r.staff_id
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             WHERE (@super OR r.staff_id=@actor) AND (@state='all' OR r.state=@state)
             """).WithParameter("super", actor.Value.Role == StaffRole.Superuser).WithParameter("actor", actorId.Value)
             .WithParameter("state", query.State).GetAllAsync<RequestRow>(cancellationToken);
@@ -123,7 +128,7 @@ public sealed partial class VacationsStore
     private static string Name(params string?[] parts)
     {
         var name = string.Join(' ', parts.Where(part => !string.IsNullOrWhiteSpace(part)));
-        return name.Length > 0 ? name : "Сотрудник";
+        return name.Length > 0 ? name : "—";
     }
 
     private static string VacationState(VacationEntry entry, DateTimeOffset now) => entry.IsDeleted ? "Удалён"

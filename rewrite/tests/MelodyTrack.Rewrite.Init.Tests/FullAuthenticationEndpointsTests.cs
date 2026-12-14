@@ -36,7 +36,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Password_SameBrowser_ReusesSessionWithoutRevivingOldTokens(string state)
     {
         await using var host = await HostAsync();
-        var original = await RegisterTeacherAsync(host, "repeat-sign-in");
+        var original = await RegisterTeacherAsync(host, "repeat-sign-in@example.test");
         var sessionId = await SessionIdAsync(host, original.RefreshToken!);
         if (state == "logout")
         {
@@ -49,7 +49,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
                     : "UPDATE public.staff_sessions SET revoked_at=clock_timestamp() WHERE id=@id")
                 .WithParameter("id", sessionId).ExecuteAsync(Token);
 
-        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "repeat-sign-in", password = Password });
+        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "repeat-sign-in@example.test", password = Password });
 
         Assert.Equal(sessionId, await SessionIdAsync(host, signedIn.RefreshToken!));
         Assert.Equal(1, await host.Database.Query("SELECT count(*)::integer FROM public.staff_sessions WHERE staff_id=@staff")
@@ -68,12 +68,12 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Password_AnotherBrowser_KeepsIndependentSessionUsable()
     {
         await using var host = await HostAsync();
-        var original = await RegisterTeacherAsync(host, "two-browsers");
+        var original = await RegisterTeacherAsync(host, "two-browsers@example.test");
         var originalId = await SessionIdAsync(host, original.RefreshToken!);
         using var browser = host.CreateBrowser();
 
-        var other = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers", password = Password }, browser: browser);
-        var repeated = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers", password = Password }, browser: browser);
+        var other = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers@example.test", password = Password }, browser: browser);
+        var repeated = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "two-browsers@example.test", password = Password }, browser: browser);
 
         Assert.NotEqual(originalId, await SessionIdAsync(host, repeated.RefreshToken!));
         Assert.Equal(2, await host.Database.Query("SELECT count(*)::integer FROM public.staff_sessions WHERE staff_id=@staff")
@@ -90,7 +90,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Password_LegacyDuplicates_RetiresOtherSessionsOnlyInSameBrowser()
     {
         await using var host = await HostAsync();
-        var original = await RegisterTeacherAsync(host, "legacy-browser-sessions");
+        var original = await RegisterTeacherAsync(host, "legacy-browser-sessions@example.test");
         var originalId = await SessionIdAsync(host, original.RefreshToken!);
         var duplicateId = Guid.CreateVersion7();
         await host.Database.Query("""
@@ -100,7 +100,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
             """).WithParameter("duplicate", duplicateId).WithParameter("original", originalId)
             .WithParameter("hash", OpaqueTokens.Hash(new string('L', 64))).ExecuteAsync(Token);
 
-        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "legacy-browser-sessions", password = Password });
+        var signedIn = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "legacy-browser-sessions@example.test", password = Password });
 
         Assert.Equal(duplicateId, await SessionIdAsync(host, signedIn.RefreshToken!));
         Assert.True(await host.Database.Query("SELECT revoked_at IS NOT NULL FROM public.staff_sessions WHERE id=@id")
@@ -117,12 +117,12 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Password_ConcurrentSignInsInSameBrowser_LeavesOneSessionWithLatestCredentials()
     {
         await using var host = await HostAsync();
-        var original = await RegisterTeacherAsync(host, "concurrent-sign-in");
+        var original = await RegisterTeacherAsync(host, "concurrent-sign-in@example.test");
         var sessionId = await SessionIdAsync(host, original.RefreshToken!);
 
         var results = await Task.WhenAll(
-            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in", password = Password }),
-            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in", password = Password }));
+            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in@example.test", password = Password }),
+            PostStaffAsync(host, "/api/auth/staff/password", new { login = "concurrent-sign-in@example.test", password = Password }));
 
         Assert.Equal(sessionId, await host.Database.Query("SELECT id FROM public.staff_sessions WHERE staff_id=@staff")
             .WithParameter("staff", original.StaffId).GetSingleAsync<Guid>(Token));
@@ -136,7 +136,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Restore_CurrentBrowserCookie_RotatesSessionWithoutJsonCredentials()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "cookie-restored-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "cookie-restored-teacher@example.test");
 
         using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/restore", null, origin: host.Origin);
         var restored = (await response.Content.ReadFromJsonAsync<StaffCredentialResponse>(Token))!;
@@ -159,7 +159,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Restore_UntrustedOrigin_RejectsWithoutConsumingCookieSession(string? origin)
     {
         await using var host = await HostAsync();
-        await RegisterTeacherAsync(host, "cookie-origin-teacher");
+        await RegisterTeacherAsync(host, "cookie-origin-teacher@example.test");
 
         using var denied = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/restore", null, origin: origin);
         using var restored = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/restore", null, origin: host.Origin);
@@ -175,7 +175,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Restore_RevokedOrExpiredSession_ReturnsUnauthorized(bool expired)
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "cookie-rejected-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "cookie-rejected-teacher@example.test");
         var sql = expired
             ? "UPDATE public.staff_sessions SET refresh_expires_at=clock_timestamp()-INTERVAL '1 second' WHERE refresh_hash=@hash"
             : "UPDATE public.staff_sessions SET revoked_at=clock_timestamp() WHERE refresh_hash=@hash";
@@ -192,7 +192,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Restore_InactiveBrowserSession_DoesNotReactivateRememberedAccount()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "cookie-inactive-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "cookie-inactive-teacher@example.test");
         await host.Database.Query("""
             UPDATE public.browser_access_contexts SET active_kind=NULL,active_session_id=NULL
             WHERE active_session_id=(SELECT id FROM public.staff_sessions WHERE refresh_hash=@hash)
@@ -215,7 +215,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "cookie-protected-administrator", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "cookie-protected-administrator@example.test", authenticator: true);
         var signedIn = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
         {
             challenge = registration.Challenge, authenticatorCode = await CodeAsync(host, registration.AuthenticatorSecret!)
@@ -234,7 +234,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Logout_CookieSession_ClearsBrowserRestoreAccess()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "cookie-logout-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "cookie-logout-teacher@example.test");
 
         using var logout = await host.SendAsync(HttpMethod.Post, "/api/auth/logout", null, signedIn.AccessToken);
         using var restore = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/restore", null, origin: host.Origin);
@@ -307,7 +307,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, role);
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-authenticator", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-authenticator@example.test", authenticator: true);
         await host.Database.Query("UPDATE public.staff_credential_challenges SET expires_at=clock_timestamp()+INTERVAL '2 minutes' WHERE token_hash=@hash")
             .WithParameter("hash", OpaqueTokens.Hash(registration.Challenge!)).ExecuteAsync(Token);
         var originalExpiry = await host.Database.Query("SELECT expires_at FROM public.staff_credential_challenges WHERE token_hash=@hash")
@@ -324,7 +324,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         Assert.Null(advanced.AuthenticatorSecret);
         Assert.Null(advanced.AccessToken);
         Assert.Null(advanced.RefreshToken);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-authenticator'")
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-authenticator@example.test'")
             .GetSingleAsync<int>(Token));
         Assert.False(await host.Database.Query("SELECT consumed FROM public.staff_credential_links WHERE token_hash=@hash")
             .WithParameter("hash", OpaqueTokens.Hash(invitation)).GetSingleAsync<bool>(Token));
@@ -349,7 +349,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
         var invitation = await InviteAsync(host, role);
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-passkey-factor", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-passkey-factor@example.test", authenticator: true);
 
         var advanced = await PostStaffAsync(host, "/api/auth/staff/register/authenticator", new
         {
@@ -374,7 +374,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         });
 
         Assert.NotNull(verified.AccessToken);
-        Assert.True(await host.Database.Query("SELECT protected_authenticator IS NULL AND NOT second_factor_enabled FROM public.staff_credentials WHERE login='staged-passkey-factor'")
+        Assert.True(await host.Database.Query("SELECT protected_authenticator IS NULL AND NOT second_factor_enabled FROM public.staff_credentials WHERE login='staged-passkey-factor@example.test'")
             .GetSingleAsync<bool>(Token));
     }
 
@@ -383,13 +383,13 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "teacher");
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-password-only", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-password-only@example.test", authenticator: true);
 
         var advanced = await PostStaffAsync(host, "/api/auth/staff/register/authenticator", new { challenge = registration.Challenge, skip = true });
         var completed = await PostStaffAsync(host, "/api/auth/staff/register/complete", new { challenge = advanced.Challenge });
 
         Assert.NotNull(completed.AccessToken);
-        Assert.True(await host.Database.Query("SELECT protected_authenticator IS NULL AND NOT second_factor_enabled FROM public.staff_credentials WHERE login='staged-password-only'")
+        Assert.True(await host.Database.Query("SELECT protected_authenticator IS NULL AND NOT second_factor_enabled FROM public.staff_credentials WHERE login='staged-password-only@example.test'")
             .GetSingleAsync<bool>(Token));
     }
 
@@ -400,13 +400,13 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, role);
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-no-factor", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-no-factor@example.test", authenticator: true);
         var advanced = await PostStaffAsync(host, "/api/auth/staff/register/authenticator", new { challenge = registration.Challenge, skip = true });
 
         using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/complete", new { challenge = advanced.Challenge });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-no-factor'")
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-no-factor@example.test'")
             .GetSingleAsync<int>(Token));
         Assert.False(await host.Database.Query("SELECT consumed FROM public.staff_credential_links WHERE token_hash=@hash")
             .WithParameter("hash", OpaqueTokens.Hash(invitation)).GetSingleAsync<bool>(Token));
@@ -417,7 +417,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-short-invitation", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-short-invitation@example.test", authenticator: true);
         await host.Database.Query("UPDATE public.staff_credential_links SET expires_at=clock_timestamp()+INTERVAL '1 minute' WHERE token_hash=@hash")
             .WithParameter("hash", OpaqueTokens.Hash(invitation)).ExecuteAsync(Token);
         var invitationExpiry = await host.Database.Query("SELECT expires_at FROM public.staff_credential_links WHERE token_hash=@hash")
@@ -440,7 +440,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-invalid-completion", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-invalid-completion@example.test", authenticator: true);
         var advanced = await PostStaffAsync(host, "/api/auth/staff/register/authenticator", new
         {
             challenge = registration.Challenge, code = await CodeAsync(host, registration.AuthenticatorSecret!), skip = false
@@ -458,7 +458,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/complete", new { challenge = advanced.Challenge });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-invalid-completion'")
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-invalid-completion@example.test'")
             .GetSingleAsync<int>(Token));
     }
 
@@ -472,14 +472,14 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         var invitation = await InviteAsync(host, role);
         var registration = await PostStaffAsync(host, "/api/auth/staff/register/options", new
         {
-            link = invitation, login = "staged-passwordless", password = (string?)null, authenticator = true, secondFactor = true
+            link = invitation, login = "staged-passwordless@example.test", password = (string?)null, authenticator = true, secondFactor = true
         });
 
         using var advancedResponse = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/authenticator",
             new { challenge = registration.Challenge, skip = true });
 
         Assert.Equal(expected, advancedResponse.StatusCode);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-passwordless'")
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-passwordless@example.test'")
             .GetSingleAsync<int>(Token));
         Assert.False(await host.Database.Query("SELECT consumed FROM public.staff_credential_links WHERE token_hash=@hash")
             .WithParameter("hash", OpaqueTokens.Hash(invitation)).GetSingleAsync<bool>(Token));
@@ -506,7 +506,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "staged-invalid", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "staged-invalid@example.test", authenticator: true);
         var code = await CodeAsync(host, registration.AuthenticatorSecret!);
         if (state == "expired-proof")
             await host.Database.Query("UPDATE public.staff_credential_challenges SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE token_hash=@hash")
@@ -526,8 +526,21 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-invalid'")
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='staged-invalid@example.test'")
             .GetSingleAsync<int>(Token));
+    }
+
+    [Fact]
+    public async Task Register_RejectsInvalidEmailBeforeStartingSetup()
+    {
+        await using var host = await HostAsync();
+        var invitation = await InviteAsync(host, "teacher");
+        using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/options",
+            new { link = invitation, login = "teacher.demo", password = Password, authenticator = false, secondFactor = false });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        var options = await BeginRegistrationAsync(host, invitation, "  teacher.demo+school@example.test  ");
+        Assert.NotNull(options.Challenge);
     }
 
     [Fact]
@@ -535,7 +548,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "teacher");
-        var registration = await BeginRegistrationAsync(host, invitation, "teacher-one");
+        var registration = await BeginRegistrationAsync(host, invitation, "teacher-one@example.test");
 
         var signedIn = await PostStaffAsync(host, "/api/auth/staff/register/complete", new { challenge = registration.Challenge });
 
@@ -544,15 +557,15 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         using var me = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, signedIn.AccessToken);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         using var document = JsonDocument.Parse(await me.Content.ReadAsStringAsync(Token));
-        Assert.Equal("teacher-one", document.RootElement.GetProperty("login").GetString());
+        Assert.Equal("teacher-one@example.test", document.RootElement.GetProperty("login").GetString());
         Assert.Equal("teacher", document.RootElement.GetProperty("role").GetString());
-        var passwordSession = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "TEACHER-ONE", password = Password });
+        var passwordSession = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "TEACHER-ONE@example.test", password = Password });
         Assert.NotNull(passwordSession.AccessToken);
         Assert.NotEqual(signedIn.AccessToken, passwordSession.AccessToken);
         using var reused = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/options",
-            new { link = invitation, login = "second-account", password = Password, authenticator = false, secondFactor = false });
+            new { link = invitation, login = "second-account@example.test", password = Password, authenticator = false, secondFactor = false });
         Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
-        Assert.Equal(1, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='teacher-one'").GetSingleAsync<int>(Token));
+        Assert.Equal(1, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='teacher-one@example.test'").GetSingleAsync<int>(Token));
     }
 
     [Fact]
@@ -560,7 +573,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "administrator-one", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "administrator-one@example.test", authenticator: true);
         var signup = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
         {
             challenge = registration.Challenge,
@@ -568,7 +581,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         });
         Assert.NotNull(signup.AccessToken);
 
-        var password = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "administrator-one", password = Password });
+        var password = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "administrator-one@example.test", password = Password });
 
         Assert.Null(password.AccessToken);
         Assert.Null(password.RefreshToken);
@@ -633,8 +646,8 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         await using var host = await HostAsync();
         using var first = new WebAuthnTestAuthenticator();
         using var second = new WebAuthnTestAuthenticator();
-        var selected = await RegisterPasskeyTeacherAsync(host, "selected-discoverable", first);
-        await RegisterPasskeyTeacherAsync(host, "other-discoverable", second);
+        var selected = await RegisterPasskeyTeacherAsync(host, "selected-discoverable@example.test", first);
+        await RegisterPasskeyTeacherAsync(host, "other-discoverable@example.test", second);
         var options = await PostStaffAsync(host, "/api/auth/staff/passkey/options", null);
         using var assertion = JsonDocument.Parse(first.Assert(options.OptionsJson!));
 
@@ -665,7 +678,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
-        var account = await RegisterPasskeyTeacherAsync(host, "rejected-discoverable", authenticator);
+        var account = await RegisterPasskeyTeacherAsync(host, "rejected-discoverable@example.test", authenticator);
         var options = await PostStaffAsync(host, "/api/auth/staff/passkey/options", null);
         var assertion = JsonNode.Parse(authenticator.Assert(options.OptionsJson!,
             origin: state == "wrong-origin" ? "https://untrusted.invalid" : "https://localhost",
@@ -701,7 +714,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
-        await RegisterPasskeyTeacherAsync(host, "replayed-discoverable", authenticator);
+        await RegisterPasskeyTeacherAsync(host, "replayed-discoverable@example.test", authenticator);
         var options = await PostStaffAsync(host, "/api/auth/staff/passkey/options", null);
         using var assertion = JsonDocument.Parse(authenticator.Assert(options.OptionsJson!));
         var request = new { challenge = options.Challenge, response = assertion.RootElement };
@@ -719,7 +732,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
         using var otherBrowser = host.CreateBrowser();
-        await RegisterPasskeyTeacherAsync(host, "browser-bound-discoverable", authenticator);
+        await RegisterPasskeyTeacherAsync(host, "browser-bound-discoverable@example.test", authenticator);
         var options = await PostStaffAsync(host, "/api/auth/staff/passkey/options", null);
         using var assertion = JsonDocument.Parse(authenticator.Assert(options.OptionsJson!));
         var request = new { challenge = options.Challenge, response = assertion.RootElement };
@@ -739,7 +752,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
         var invitation = await InviteAsync(host, role);
-        var registration = await BeginRegistrationAsync(host, invitation, "passkey-administrator", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "passkey-administrator@example.test", authenticator: true);
         using var attestation = JsonDocument.Parse(authenticator.Register(registration.OptionsJson!));
         var signup = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
         {
@@ -775,7 +788,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Refresh_RotatesSecret_RejectsOldRefreshAndPreservesFiveMinuteAccessAfterExpiry()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "refresh-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "refresh-teacher@example.test");
 
         var refreshed = await PostStaffAsync(host, "/api/auth/staff/refresh", new { refreshToken = signedIn.RefreshToken });
 
@@ -798,8 +811,8 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         using var otherBrowser = host.CreateBrowser();
-        var own = await RegisterTeacherAsync(host, "  MiXeD.Login  ");
-        var other = await RegisterTeacherAsync(host, "other-login", otherBrowser);
+        var own = await RegisterTeacherAsync(host, "  MiXeD.Login@example.test  ");
+        var other = await RegisterTeacherAsync(host, "other-login@example.test", otherBrowser);
         await host.Database.Query("UPDATE public.staff_access_state SET first_name=@name,last_name=@last WHERE staff_id=@id")
             .WithParameter("name", "Анна").WithParameter("last", "Иванова")
             .WithParameter("id", own.StaffId).ExecuteAsync(Token);
@@ -812,7 +825,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         Assert.True(response.Headers.CacheControl?.NoStore);
         var identity = (await response.Content.ReadFromJsonAsync<CurrentStaffResponse>(Token))!;
         Assert.Equal(own.StaffId, identity.StaffId);
-        Assert.Equal("MiXeD.Login", identity.Login);
+        Assert.Equal("MiXeD.Login@example.test", identity.Login);
         Assert.Equal("Анна", identity.FirstName);
     }
 
@@ -820,7 +833,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task GetMe_CredentialRecordRemoved_ReturnsUnauthorizedInsteadOfIncompleteIdentity()
     {
         await using var host = await HostAsync();
-        var own = await RegisterTeacherAsync(host, "removed-login");
+        var own = await RegisterTeacherAsync(host, "removed-login@example.test");
         await host.Database.Query("DELETE FROM public.staff_credentials WHERE staff_id=@id")
             .WithParameter("id", own.StaffId!.Value).ExecuteAsync(Token);
 
@@ -838,7 +851,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task GetMe_TeacherPromotedWithoutVerifiedFactor_DeniesOldSession()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "promoted-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "promoted-teacher@example.test");
         await host.Database.Query("UPDATE public.staff_access_state SET role='administrator' WHERE staff_id=@id")
             .WithParameter("id", signedIn.StaffId!.Value).ExecuteAsync(Token);
 
@@ -855,7 +868,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task AccessChange_CurrentSuperuserCannotChangeOwnRoleOrBlockSelf_Forbidden(bool blockSelf)
     {
         await using var host = await HostAsync();
-        var staffId = await host.Database.Query("SELECT staff_id FROM public.staff_credentials WHERE login='fixture-super'")
+        var staffId = await host.Database.Query("SELECT staff_id FROM public.staff_credentials WHERE login='fixture-super@example.test'")
             .GetSingleAsync<Guid>(Token);
         var request = blockSelf ? new { Role = (string?)null, Blocked = (bool?)true } : new { Role = (string?)"administrator", Blocked = (bool?)null };
 
@@ -879,25 +892,25 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
             .WithParameter("hash", OpaqueTokens.Hash(invitation)).ExecuteAsync(Token);
 
         using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/options",
-            new { link = invitation, login = "expired-invite", password = Password, authenticator = false, secondFactor = false });
+            new { link = invitation, login = "expired-invite@example.test", password = Password, authenticator = false, secondFactor = false });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='expired-invite'").GetSingleAsync<int>(Token));
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credentials WHERE login='expired-invite@example.test'").GetSingleAsync<int>(Token));
     }
 
     [Fact]
     public async Task Recovery_OneUseLink_RevokesPreviousAccessAndReplacesLostCredentials()
     {
         await using var host = await HostAsync();
-        var original = await RegisterTeacherAsync(host, "recovery-teacher");
+        var original = await RegisterTeacherAsync(host, "recovery-teacher@example.test");
         using var secondBrowser = host.CreateBrowser();
-        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "recovery-teacher", password = Password }, browser: secondBrowser);
+        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "recovery-teacher@example.test", password = Password }, browser: secondBrowser);
 
         var recovery = await PostStaffAsync(host, $"/api/auth/staff/{original.StaffId}/recovery", new { }, host.SuperToken);
 
         using var firstAccess = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, original.AccessToken);
         using var secondAccess = await host.SendAsync(HttpMethod.Get, "/api/auth/me", null, second.AccessToken, secondBrowser);
-        using var oldPassword = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/password", new { login = "recovery-teacher", password = Password });
+        using var oldPassword = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/password", new { login = "recovery-teacher@example.test", password = Password });
         using var oldRefresh = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/refresh", new { refreshToken = original.RefreshToken });
         Assert.Equal(HttpStatusCode.Unauthorized, firstAccess.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, secondAccess.StatusCode);
@@ -909,53 +922,53 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         const string replacementPassword = "Replacement synthetic passphrase 28!";
         var setup = await PostStaffAsync(host, "/api/auth/staff/register/options", new
         {
-            link = recovery.Challenge, login = "recovery-teacher", password = replacementPassword, authenticator = false, secondFactor = false
+            link = recovery.Challenge, login = "recovery-teacher@example.test", password = replacementPassword, authenticator = false, secondFactor = false
         });
         var restored = await PostStaffAsync(host, "/api/auth/staff/register/complete", new { challenge = setup.Challenge });
         Assert.Equal(original.StaffId, restored.StaffId);
         Assert.NotNull(restored.AccessToken);
         using var reusedLink = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/options", new
         {
-            link = recovery.Challenge, login = "recovery-teacher", password = replacementPassword, authenticator = false, secondFactor = false
+            link = recovery.Challenge, login = "recovery-teacher@example.test", password = replacementPassword, authenticator = false, secondFactor = false
         });
         Assert.Equal(HttpStatusCode.Unauthorized, reusedLink.StatusCode);
-        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "recovery-teacher", password = replacementPassword })).AccessToken);
+        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "recovery-teacher@example.test", password = replacementPassword })).AccessToken);
     }
 
     [Fact]
     public async Task ChangePassword_WrongOldPassword_LeavesExistingPasswordUsable()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "password-rejection");
+        var signedIn = await RegisterTeacherAsync(host, "password-rejection@example.test");
 
         using var response = await host.SendAsync(HttpMethod.Put, "/api/auth/staff/security/password",
             new { oldPassword = "Wrong synthetic password", newPassword = "New synthetic passphrase 28!" }, signedIn.AccessToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "password-rejection", password = Password })).AccessToken);
+        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "password-rejection@example.test", password = Password })).AccessToken);
     }
 
     [Fact]
     public async Task ChangePassword_CorrectOldPassword_ReplacesPasswordVerification()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "password-change");
+        var signedIn = await RegisterTeacherAsync(host, "password-change@example.test");
         const string replacement = "New synthetic passphrase 28!";
 
         using var response = await host.SendAsync(HttpMethod.Put, "/api/auth/staff/security/password",
             new { oldPassword = Password, newPassword = replacement }, signedIn.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var previous = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/password", new { login = "password-change", password = Password });
+        using var previous = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/password", new { login = "password-change@example.test", password = Password });
         Assert.Equal(HttpStatusCode.Unauthorized, previous.StatusCode);
-        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "password-change", password = replacement })).AccessToken);
+        Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "password-change@example.test", password = replacement })).AccessToken);
     }
 
     [Fact]
     public async Task ConfirmAuthenticator_EnrolledSecret_ActivatesFactorOnlyAfterProof()
     {
         await using var host = await HostAsync();
-        var signedIn = await RegisterTeacherAsync(host, "enrolled-teacher");
+        var signedIn = await RegisterTeacherAsync(host, "enrolled-teacher@example.test");
         var enrollment = await PostStaffAsync(host, "/api/auth/staff/security/authenticator/options", new { }, signedIn.AccessToken);
         using var before = await host.SendAsync(HttpMethod.Get, "/api/auth/staff/security", null, signedIn.AccessToken);
         Assert.Equal(HttpStatusCode.OK, before.StatusCode);
@@ -969,7 +982,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         }, signedIn.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
-        var after = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "enrolled-teacher", password = Password });
+        var after = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "enrolled-teacher@example.test", password = Password });
         Assert.Null(after.AccessToken);
         Assert.Equal("authenticatorOrPasskey", after.Factor);
     }
@@ -979,7 +992,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "factor-removal", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "factor-removal@example.test", authenticator: true);
         var signedIn = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
         {
             challenge = registration.Challenge, authenticatorCode = await CodeAsync(host, registration.AuthenticatorSecret!)
@@ -989,7 +1002,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
             new { code = await CodeAsync(host, registration.AuthenticatorSecret!, futureStep: true) }, signedIn.AccessToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var login = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "factor-removal", password = Password });
+        var login = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "factor-removal@example.test", password = Password });
         Assert.Null(login.AccessToken);
         Assert.Equal("authenticatorOrPasskey", login.Factor);
     }
@@ -999,7 +1012,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         using var authenticator = new WebAuthnTestAuthenticator();
-        var signedIn = await RegisterPasskeyTeacherAsync(host, "passkey-only", authenticator);
+        var signedIn = await RegisterPasskeyTeacherAsync(host, "passkey-only@example.test", authenticator);
 
         using var removal = await host.SendAsync(HttpMethod.Delete,
             $"/api/auth/staff/security/passkeys/{authenticator.CredentialId}", null, signedIn.AccessToken);
@@ -1016,7 +1029,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         await using var host = await HostAsync();
         using var original = new WebAuthnTestAuthenticator();
         using var replacement = new WebAuthnTestAuthenticator();
-        var signedIn = await RegisterPasskeyTeacherAsync(host, "two-passkeys", original);
+        var signedIn = await RegisterPasskeyTeacherAsync(host, "two-passkeys@example.test", original);
         var options = await PostStaffAsync(host, "/api/auth/staff/security/passkeys/options", new { }, signedIn.AccessToken);
         using var registration = JsonDocument.Parse(replacement.Register(options.OptionsJson!));
 
@@ -1037,11 +1050,11 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task RevokeSession_SelectedOwnDevice_PreservesOtherDevicesAndAccounts()
     {
         await using var host = await HostAsync();
-        var first = await RegisterTeacherAsync(host, "session-owner");
+        var first = await RegisterTeacherAsync(host, "session-owner@example.test");
         using var secondBrowser = host.CreateBrowser();
         using var unrelatedBrowser = host.CreateBrowser();
-        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "session-owner", password = Password }, browser: secondBrowser);
-        var other = await RegisterTeacherAsync(host, "other-session-owner", unrelatedBrowser);
+        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "session-owner@example.test", password = Password }, browser: secondBrowser);
+        var other = await RegisterTeacherAsync(host, "other-session-owner@example.test", unrelatedBrowser);
         var secondSession = await SessionIdAsync(host, second.RefreshToken!);
         using var profile = await host.SendAsync(HttpMethod.Get, "/api/auth/staff/security", null, first.AccessToken);
         Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
@@ -1065,11 +1078,11 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task RevokeAllSessions_CurrentAccount_PreservesOtherAccount()
     {
         await using var host = await HostAsync();
-        var current = await RegisterTeacherAsync(host, "all-sessions-owner");
+        var current = await RegisterTeacherAsync(host, "all-sessions-owner@example.test");
         using var secondBrowser = host.CreateBrowser();
         using var unrelatedBrowser = host.CreateBrowser();
-        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "all-sessions-owner", password = Password }, browser: secondBrowser);
-        var other = await RegisterTeacherAsync(host, "unrelated-account", unrelatedBrowser);
+        var second = await PostStaffAsync(host, "/api/auth/staff/password", new { login = "all-sessions-owner@example.test", password = Password }, browser: secondBrowser);
+        var other = await RegisterTeacherAsync(host, "unrelated-account@example.test", unrelatedBrowser);
 
         using var revoked = await host.SendAsync(HttpMethod.Delete, "/api/auth/staff/sessions", null, current.AccessToken);
 
@@ -1086,7 +1099,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task SwitchAccount_StaffToClient_DeniesInactiveAccessAndBackgroundRefresh()
     {
         await using var host = await HostAsync();
-        var staff = await RegisterTeacherAsync(host, "switched-teacher");
+        var staff = await RegisterTeacherAsync(host, "switched-teacher@example.test");
         var link = await ClientLinkAsync(host);
 
         var client = await PostClientAsync(host, "/api/auth/client/sign-in", link);
@@ -1110,12 +1123,12 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     {
         await using var host = await HostAsync();
         var invitation = await InviteAsync(host, "administrator");
-        var registration = await BeginRegistrationAsync(host, invitation, "remembered-administrator", authenticator: true);
+        var registration = await BeginRegistrationAsync(host, invitation, "remembered-administrator@example.test", authenticator: true);
         var administrator = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
         {
             challenge = registration.Challenge, authenticatorCode = await CodeAsync(host, registration.AuthenticatorSecret!)
         });
-        var teacher = await RegisterTeacherAsync(host, "active-teacher");
+        var teacher = await RegisterTeacherAsync(host, "active-teacher@example.test");
 
         var pending = await PostStaffAsync(host, "/api/auth/staff/resume", new { refreshToken = administrator.RefreshToken });
 
@@ -1141,12 +1154,12 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
     public async Task Resume_MissingOrDifferentBrowserContext_CannotActivateRememberedGrant(bool establishedForeignBrowser)
     {
         await using var host = await HostAsync();
-        var inactive = await RegisterTeacherAsync(host, "remembered-teacher");
-        var current = await RegisterTeacherAsync(host, "current-teacher");
+        var inactive = await RegisterTeacherAsync(host, "remembered-teacher@example.test");
+        var current = await RegisterTeacherAsync(host, "current-teacher@example.test");
         using var foreignBrowser = host.CreateBrowser(cookies: establishedForeignBrowser);
         StaffCredentialResponse? foreignAccount = null;
         if (establishedForeignBrowser)
-            foreignAccount = await RegisterTeacherAsync(host, "foreign-browser-teacher", foreignBrowser);
+            foreignAccount = await RegisterTeacherAsync(host, "foreign-browser-teacher@example.test", foreignBrowser);
 
         using var attempted = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/resume",
             new { refreshToken = inactive.RefreshToken }, browser: foreignBrowser);
@@ -1349,7 +1362,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
             Assert.True(invitation.IsSuccess);
             var registration = await PostStaffAsync(host, "/api/auth/staff/register/options", new
             {
-                link = invitation.Value, login = "fixture-super", password = Password, authenticator = true, secondFactor = true
+                link = invitation.Value, login = "fixture-super@example.test", password = Password, authenticator = true, secondFactor = true
             }, browser: host.SuperBrowser);
             var completed = await PostStaffAsync(host, "/api/auth/staff/register/complete", new
             {

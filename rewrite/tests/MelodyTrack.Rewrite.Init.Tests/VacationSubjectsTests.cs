@@ -102,6 +102,7 @@ public sealed class VacationSubjectsTests(PostgreSqlFixture fixture) : IClassFix
         foreach (var migration in new[]
         {
             "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
+            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql",
             "0022_CreateStaffProfiles.sql"
         })
         {

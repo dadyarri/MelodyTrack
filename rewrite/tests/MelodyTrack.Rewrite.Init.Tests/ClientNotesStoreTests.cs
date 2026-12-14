@@ -253,7 +253,7 @@ public sealed class ClientNotesStoreTests(PostgreSqlFixture fixture) : IClassFix
     private static void AssertHistoryEntry(ClientNotesChange expected, ClientNotesHistoryEntry actual)
     {
         Assert.Equal(expected.Id, actual.Id);
-        Assert.Equal("Сотрудник", actual.AuthorName);
+        Assert.Equal("—", actual.AuthorName);
         Assert.Equal(expected.ChangedAt, actual.ChangedAt);
         Assert.Equal(expected.Before, actual.Before);
         Assert.Equal(expected.After, actual.After);

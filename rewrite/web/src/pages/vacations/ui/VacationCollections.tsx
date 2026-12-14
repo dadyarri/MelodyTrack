@@ -164,7 +164,18 @@ function useServerCollection<T, Q extends VacationPageQuery | VacationRequestPag
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [request, load, revision, retryKey, debouncedSearch, sort, page, pageSize, buildQuery, enabled]);
+  }, [
+    request,
+    load,
+    revision,
+    retryKey,
+    debouncedSearch,
+    sort,
+    page,
+    pageSize,
+    buildQuery,
+    enabled,
+  ]);
   return {
     items,
     total,
@@ -236,8 +247,7 @@ export function VacationCollection({
       previous ? (collection.items.find((item) => item.id === previous.id) ?? previous) : null,
     );
   }, [collection.items]);
-  const name = (item: Vacation) =>
-    item.name ?? (item.subjectType === "client" ? "Клиент" : "Сотрудник");
+  const name = (item: Vacation) => item.name ?? (item.subjectType === "client" ? "Клиент" : "—");
   const detailAction = (item: Vacation) => (
     <RowAction label="Подробнее об отпуске" icon="eye" onClick={() => setSelected(item)} />
   );
@@ -463,7 +473,7 @@ export function VacationRequestCollection({
       previous ? (collection.items.find((item) => item.id === previous.id) ?? previous) : null,
     );
   }, [collection.items]);
-  const name = (item: VacationRequest) => item.name ?? "Сотрудник";
+  const name = (item: VacationRequest) => item.name ?? "—";
   const columns: DataViewColumn<VacationRequest>[] = [
     { key: "name", title: "Сотрудник", sortable: true, render: name },
     { key: "kind", title: "Заявка", sortable: true, render: requestKind },

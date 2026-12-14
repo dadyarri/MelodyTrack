@@ -328,8 +328,7 @@ function VacationHistoryPanel({ target, onClose }: { target: HistoryTarget; onCl
               <strong>{actions[item.action] ?? "Изменение"}</strong>
               <p className={styles.muted}>{vacationDateFormat.format(new Date(item.at))}</p>
               <p className={styles.muted}>
-                Автор:{" "}
-                {item.actorId === staff?.staffId ? "Вы" : item.actorName?.trim() || "Сотрудник"}
+                Автор: {item.actorId === staff?.staffId ? "Вы" : item.actorName?.trim() || "—"}
               </p>
               {item.beforePeriod ? <p>До: {vacationPeriod(item.beforePeriod)}</p> : null}
               {item.afterPeriod ? <p>После: {vacationPeriod(item.afterPeriod)}</p> : null}

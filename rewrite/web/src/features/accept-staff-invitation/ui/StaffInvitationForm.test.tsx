@@ -68,8 +68,10 @@ afterEach(() => {
 });
 
 async function enterPassword() {
-  await screen.findByLabelText("Логин");
-  fireEvent.change(screen.getByLabelText("Логин"), { target: { value: "teacher.demo" } });
+  await screen.findByLabelText("Электронная почта");
+  fireEvent.change(screen.getByLabelText("Электронная почта"), {
+    target: { value: "teacher.demo@example.test" },
+  });
   fireEvent.change(screen.getByLabelText("Пароль", { exact: true }), {
     target: { value: "test-only" },
   });
@@ -92,6 +94,19 @@ async function advanceTeacherToPasskey(fetch: ReturnType<typeof vi.fn>, onComple
 }
 
 describe("invitation acceptance", () => {
+  it("rejects an invalid email before starting passwordless registration", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(jsonResponse({ role: "teacher" }));
+    vi.stubGlobal("fetch", fetch);
+    render(<StaffInvitationForm invitation="synthetic-invitation" onComplete={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Электронная почта"), {
+      target: { value: "teacher.demo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Пропустить пароль" }));
+
+    expect(await screen.findByText("Введите корректный адрес электронной почты.")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("confirms the authenticator before reaching the passkey step and completing registration", async () => {
     const fetch = vi
       .fn()
@@ -109,7 +124,7 @@ describe("invitation acceptance", () => {
     const options = fetch.mock.calls[1]?.[1] as RequestInit;
     expect(await new Response(options.body).json()).toEqual({
       link: "synthetic-invitation",
-      login: "teacher.demo",
+      login: "teacher.demo@example.test",
       password: "test-only",
       authenticator: true,
       secondFactor: false,
@@ -139,8 +154,10 @@ describe("invitation acceptance", () => {
       .mockResolvedValueOnce(jsonResponse(initialSetup));
     vi.stubGlobal("fetch", fetch);
     render(<StaffInvitationForm invitation="synthetic-invitation" onComplete={vi.fn()} />);
-    await screen.findByLabelText("Логин");
-    fireEvent.change(screen.getByLabelText("Логин"), { target: { value: "teacher.demo" } });
+    await screen.findByLabelText("Электронная почта");
+    fireEvent.change(screen.getByLabelText("Электронная почта"), {
+      target: { value: "teacher.demo@example.test" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Пропустить пароль" }));
     await screen.findByLabelText("Код из приложения");
@@ -148,7 +165,7 @@ describe("invitation acceptance", () => {
     const options = fetch.mock.calls[1]?.[1] as RequestInit;
     expect(await new Response(options.body).json()).toEqual({
       link: "synthetic-invitation",
-      login: "teacher.demo",
+      login: "teacher.demo@example.test",
       authenticator: true,
       secondFactor: false,
     });
@@ -184,7 +201,7 @@ describe("invitation acceptance", () => {
 
     await screen.findByText("Приглашение недействительно или уже использовано.");
 
-    expect(screen.queryByLabelText("Логин")).toBeNull();
+    expect(screen.queryByLabelText("Электронная почта")).toBeNull();
     expect(session.completeRegistration).not.toHaveBeenCalled();
   });
 
@@ -198,7 +215,7 @@ describe("invitation acceptance", () => {
         .mockResolvedValueOnce(jsonResponse(initialSetup)),
     );
     render(<StaffInvitationForm invitation="synthetic-invitation" onComplete={vi.fn()} />);
-    await screen.findByLabelText("Логин");
+    await screen.findByLabelText("Электронная почта");
 
     expect(
       (screen.getByRole("button", { name: "Пропустить пароль" }) as HTMLButtonElement).disabled,
@@ -284,7 +301,7 @@ describe("invitation acceptance", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Начать заново" }));
     expect(confirmationSignal?.aborted).toBe(true);
-    expect(screen.getByLabelText("Логин")).toBeTruthy();
+    expect(screen.getByLabelText("Электронная почта")).toBeTruthy();
 
     await act(async () => {
       finishConfirmation?.(jsonResponse(nextSetup));
@@ -316,7 +333,7 @@ describe("invitation acceptance", () => {
 
     expect(session.completeRegistration).not.toHaveBeenCalled();
     expect(onComplete).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Логин")).toBeTruthy();
+    expect(screen.getByLabelText("Электронная почта")).toBeTruthy();
   });
 
   it("cancels a pending completion and ignores its late success after restart", async () => {
@@ -340,6 +357,6 @@ describe("invitation acceptance", () => {
 
     expect(session.completeRegistration).toHaveBeenCalledWith("passkey-test", undefined, undefined);
     expect(onComplete).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Логин")).toBeTruthy();
+    expect(screen.getByLabelText("Электронная почта")).toBeTruthy();
   });
 });

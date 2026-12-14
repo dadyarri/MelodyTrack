@@ -71,11 +71,15 @@ public sealed class VacationSubjectsStore(Database database) : IVacationSubjects
         VacationSubjectQuery query, CancellationToken cancellationToken)
     {
         return tx.Query("""
-            SELECT staff_id AS "Id", btrim(concat_ws(' ', last_name, first_name)) AS "Name",
-                COALESCE(first_name, '') AS "FirstName", COALESCE(last_name, '') AS "LastName", NULL::text AS "MiddleName"
-            FROM public.staff_access_state
-            WHERE (CAST(@id AS uuid) IS NULL OR staff_id=CAST(@id AS uuid))
-            ORDER BY lower(concat_ws(' ', last_name, first_name)), staff_id
+            SELECT s.staff_id AS "Id",
+                COALESCE(NULLIF(btrim(concat_ws(' ', s.last_name, s.first_name)), ''), credential.login, '—') AS "Name",
+                COALESCE(NULLIF(btrim(s.first_name), ''),
+                    CASE WHEN NULLIF(btrim(s.last_name), '') IS NULL THEN credential.login END, '') AS "FirstName",
+                COALESCE(s.last_name, '') AS "LastName", NULL::text AS "MiddleName"
+            FROM public.staff_access_state s
+            LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
+            WHERE (CAST(@id AS uuid) IS NULL OR s.staff_id=CAST(@id AS uuid))
+            ORDER BY lower(COALESCE(NULLIF(btrim(concat_ws(' ', s.last_name, s.first_name)), ''), credential.login)), s.staff_id
             """)
             .WithParameter("id", query.Id)
             .GetAllAsync<SubjectRow>(cancellationToken);

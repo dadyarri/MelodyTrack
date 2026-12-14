@@ -524,7 +524,7 @@ export function UsersPage() {
         onEdit={beginProfileEditing}
       />
       <PaperDrawer
-        title={`График: ${scheduleEmployee ? staffDisplayName(scheduleEmployee) : "сотрудник"}`}
+        title={scheduleEmployee ? `График: ${staffDisplayName(scheduleEmployee)}` : "График работы"}
         open={scheduleStaffId !== null}
         onClose={() => openSchedule(null)}
       >

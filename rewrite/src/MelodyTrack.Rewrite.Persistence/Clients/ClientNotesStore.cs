@@ -25,7 +25,7 @@ public sealed class ClientNotesStore(Database database, ClientDataProtection pro
         if (current.IsFailure) return current.Error;
         var rows = await database.Query("""
             SELECT h.id AS "Id", h.client_id AS "ClientId", h.author_staff_id AS "AuthorId", h.changed_at AS "ChangedAt",
-                   h.protected_before AS "Before", h.protected_after AS "After", COALESCE(c.login, 'Сотрудник') AS "AuthorName"
+                   h.protected_before AS "Before", h.protected_after AS "After", COALESCE(c.login, '—') AS "AuthorName"
             FROM public.client_notes_history h LEFT JOIN public.staff_credentials c ON c.staff_id=h.author_staff_id
             WHERE h.client_id = @clientId ORDER BY h.changed_at, h.id
             """).WithParameter("clientId", clientId.Value).GetAllAsync<HistoryRow>(cancellationToken);
@@ -149,6 +149,6 @@ public sealed class ClientNotesStore(Database database, ClientDataProtection pro
         public DateTime ChangedAt { get; init; }
         public string? Before { get; init; }
         public string? After { get; init; }
-        public string AuthorName { get; init; } = "Сотрудник";
+        public string AuthorName { get; init; } = "—";
     }
 }

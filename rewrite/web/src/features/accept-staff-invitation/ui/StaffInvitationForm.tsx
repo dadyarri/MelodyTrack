@@ -33,6 +33,8 @@ type Setup = (
   | ({ step: "passkey"; authenticatorConfirmed: boolean } & ReturnType<typeof readPasskeySetup>)
 ) & { login: string; hasPassword: boolean };
 type Credentials = { login: string; password: string; confirmation: string };
+const registrationEmailPattern =
+  /^(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 type FactorValues = { code: string };
 
 const steps = ["Пароль", "Аутентификатор", "Ключ доступа"];
@@ -135,7 +137,7 @@ export function StaffInvitationForm({
         },
         apiOptions(
           controller.signal,
-          "Не удалось начать регистрацию. Проверьте логин и приглашение.",
+          "Не удалось начать регистрацию. Проверьте адрес электронной почты и приглашение.",
         ),
       );
       if (id !== generation.current) return;
@@ -298,10 +300,11 @@ export function StaffInvitationForm({
           noValidate
         >
           <div className={styles.field}>
-            <label htmlFor="registration-login">Логин</label>
+            <label htmlFor="registration-login">Электронная почта</label>
             <PaperInput
               id="registration-login"
               autoComplete="username"
+              inputMode="email"
               autoCapitalize="none"
               spellCheck={false}
               disabled={busy}
@@ -310,10 +313,13 @@ export function StaffInvitationForm({
                 form.formState.errors.login ? "registration-login-error" : undefined
               }
               {...form.register("login", {
-                required: "Введите логин до 256 символов.",
-                validate: (value) =>
-                  (value.trim().length > 0 && value.trim().length <= 256) ||
-                  "Введите логин до 256 символов.",
+                validate: (value) => {
+                  const email = value.trim();
+                  return (
+                    (email.length <= 254 && registrationEmailPattern.test(email)) ||
+                    "Введите корректный адрес электронной почты."
+                  );
+                },
               })}
             />
             {form.formState.errors.login && (

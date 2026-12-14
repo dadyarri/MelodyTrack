@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Diagnostics.CodeAnalysis;
 using CSharpFunctionalExtensions;
 using MelodyTrack.Rewrite.Domain;
@@ -77,7 +78,7 @@ public interface ICurrentStaffLogin
     Task<Result<string, ErrorList>> GetLoginAsync(StaffId staffId, CancellationToken cancellationToken);
 }
 
-public sealed class StaffCredentialFlows(IStaffCredentialStore store, ICredentialSecurity security) : ICurrentStaffLogin
+public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, ICredentialSecurity security) : ICurrentStaffLogin
 {
     public Task<Result<string, ErrorList>> GetLoginAsync(StaffId staffId, CancellationToken cancellationToken) =>
         store.ExecuteAsync<string>(async (tx, ct) =>
@@ -117,7 +118,7 @@ public sealed class StaffCredentialFlows(IStaffCredentialStore store, ICredentia
         bool authenticator, bool secondFactor, CancellationToken cancellationToken) => store.ExecuteAsync<StaffCredentialResult>(async (tx, ct) =>
     {
         var invitation = await LinkAsync(tx, link, ct);
-        if (invitation is null || string.IsNullOrWhiteSpace(login) || login.Trim().Length > 256 || password is { Length: < 8 } or { Length: > 1024 })
+        if (invitation is null || !IsRegistrationEmail(login) || password is { Length: < 8 } or { Length: > 1024 })
             return Invalid<StaffCredentialResult>();
         var existing = await tx.AccountAsync(null, Normalize(login), ct);
         if (existing is not null && existing.Id != invitation.StaffId || invitation.ExpiresAt <= tx.Now) return Invalid<StaffCredentialResult>();
@@ -173,6 +174,7 @@ public sealed class StaffCredentialFlows(IStaffCredentialStore store, ICredentia
         if (pending is null) return Invalid<StaffCredentialResult>();
         var registration = JsonSerializer.Deserialize<RegistrationPayload>(pending.Payload)!;
         var account = registration.Account;
+        if (!IsRegistrationEmail(account.Login)) return Invalid<StaffCredentialResult>();
         var invitation = await RegistrationLinkAsync(tx, registration, ct);
         if (invitation is null) return Invalid<StaffCredentialResult>();
         var original = invitation.StaffId is { } existingId ? await tx.AccountAsync(existingId, null, ct) : null;
@@ -456,6 +458,12 @@ public sealed class StaffCredentialFlows(IStaffCredentialStore store, ICredentia
     }
     private static bool Active([NotNullWhen(true)] StaffCredentialAccount? account) => account is { Blocked: false, Archived: false };
     private static bool RequiresFactor(StaffCredentialAccount account) => account.Role != StaffRole.Teacher || account.SecondFactorEnabled;
+    private static bool IsRegistrationEmail(string? login) =>
+        login?.Trim() is { Length: > 0 and <= 254 } email && RegistrationEmailPattern().IsMatch(email);
+
+    [GeneratedRegex("""\A(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\z""")]
+    private static partial Regex RegistrationEmailPattern();
+
     private static string Normalize(string login) => login.Trim().ToUpperInvariant();
     private static string NewSecret() => OpaqueTokens.Create();
     private static string Hash(string secret) => OpaqueTokens.Hash(secret);
