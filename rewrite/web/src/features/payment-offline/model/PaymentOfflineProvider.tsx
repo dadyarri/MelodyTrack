@@ -514,7 +514,6 @@ export function PaymentOfflineProvider({ children }: { children: ReactNode }) {
             relevant.filter((item) => item.operation === "delete").length,
         ),
         totalPages: page?.totalPages ?? 1,
-        historyIsComplete: page?.historyIsComplete ?? false,
         ...(page?.offlineSnapshotAt === undefined
           ? {}
           : { offlineSnapshotAt: page.offlineSnapshotAt }),

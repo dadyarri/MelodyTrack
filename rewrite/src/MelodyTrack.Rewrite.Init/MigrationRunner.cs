@@ -8,7 +8,7 @@ public static class MigrationRunner
     // Stable session lock key: ASCII "MTRACKIN". All Init versions use the same key.
     private const long LockKey = 0x4D545241434B494E;
 
-    public static async Task PrepareAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    public static async Task PrepareAsync(NpgsqlConnection connection, CancellationToken cancellationToken, bool createHistory = true)
     {
         await using var sourceCommand = new NpgsqlCommand("SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL", connection);
         if (await sourceCommand.ExecuteScalarAsync(cancellationToken) is true)
@@ -17,6 +17,8 @@ public static class MigrationRunner
         await using var lockCommand = new NpgsqlCommand("SELECT pg_try_advisory_lock($1)", connection);
         lockCommand.Parameters.AddWithValue(LockKey);
         if (await lockCommand.ExecuteScalarAsync(cancellationToken) is not true) throw new MigrationLockUnavailableException();
+        if (!createHistory) return;
+
         await using var historyCommand = new NpgsqlCommand("""
             CREATE TABLE IF NOT EXISTS public.schema_migrations (
                 version bigint PRIMARY KEY CHECK (version > 0),

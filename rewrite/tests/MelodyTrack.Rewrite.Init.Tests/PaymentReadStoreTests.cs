@@ -1,5 +1,6 @@
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
+using MelodyTrack.Rewrite.Init.Import;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Access;
 using MelodyTrack.Rewrite.Persistence.Finance;
@@ -83,7 +84,7 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         });
 
     [Fact]
-    public Task Read_ReturnsProtectedRowsNewestFirstAndCompleteProvenance() => WithStore(async setup =>
+    public Task Read_ReturnsProtectedRowsNewestFirst() => WithStore(async setup =>
     {
         await setup.AddPaymentAsync(Guid.Parse("019a2c63-8c00-7000-8000-000000009911"), DateTime.UtcNow.AddDays(-2), "older");
         var newest = Guid.Parse("019a2c63-8c00-7000-8000-000000009912");
@@ -93,7 +94,6 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         var result = await setup.ReadService.ReadAsync(Client, new(1, 1), actor, Token);
 
         Assert.True(result.IsSuccess);
-        Assert.True(result.Value.HistoryIsComplete);
         Assert.Equal(2, result.Value.TotalCount);
         Assert.Equal(2, result.Value.TotalPages);
         var item = Assert.Single(result.Value.Items);
@@ -107,18 +107,22 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
     });
 
     [Fact]
-    public Task Read_ImportedClientReportsIncompleteHistoryAndReturnsKnownRows() => WithStore(async setup =>
+    public Task Read_ReturnsPaymentsAfterImportCleanup() => WithStore(async setup =>
     {
         var payment = Guid.Parse("019a2c63-8c00-7000-8000-000000009913");
         await setup.AddPaymentAsync(payment, DateTime.UtcNow, "known");
         await setup.Database.Query("INSERT INTO public.import_id_map(source_table,source_id,target_id) VALUES ('Clients',@source,@id)")
             .WithParameter("source", new byte[16]).WithParameter("id", Client.Value).ExecuteAsync(Token);
+        await using (var connection = await setup.DataSource.OpenConnectionAsync(Token))
+        {
+            await ImportCommand.CleanupAsync(connection, Token);
+            await ImportCommand.CleanupAsync(connection, Token);
+        }
         var actor = (await setup.Policies.ResolveAsync(Reader, Token)).Value;
 
         var result = await setup.ReadService.ReadAsync(Client, new(), actor, Token);
 
         Assert.True(result.IsSuccess);
-        Assert.False(result.Value.HistoryIsComplete);
         Assert.Equal(payment, Assert.Single(result.Value.Items).Id);
         Assert.Equal("known", result.Value.Items[0].Comment);
     });
@@ -177,7 +181,6 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         var second = await setup.ReadService.ReadAsync(Client, new(2, 1), actor, Token);
 
         Assert.True(first.IsSuccess);
-        Assert.False(first.Value.HistoryIsComplete);
         Assert.Equal(2, first.Value.TotalCount);
         Assert.Equal(2, first.Value.TotalPages);
         var historical = Assert.Single(first.Value.Items);
@@ -202,7 +205,8 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
         {
             "0001_CreateClients.sql", "0002_CreateImportMappings.sql", "0003_CreateClientNotesHistory.sql",
             "0008_CreateStaffPermissions.sql",
-            "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql", "0029_CreatePayments.sql",
+            "0016_CreateClientCardCommands.sql", "0023_CreateServicesCatalogue.sql",
+            "0027_EnableServiceImport.sql", "0029_CreatePayments.sql",
             "0030_EnablePaymentImport.sql", "0033_UnifyPayments.sql",
             "0036_AddPaymentDeletePermission.sql", "0037_AddPaymentRevisionsAndReceipts.sql"
         })
@@ -225,10 +229,10 @@ public sealed class PaymentReadStoreTests(PostgreSqlFixture fixture) : IClassFix
             ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         });
         var store = new ClientPaymentsReadStore(database, protector);
-        await scenario(new StoreSetup(database, store, protector, new StaffPolicyStore(database)));
+        await scenario(new StoreSetup(dataSource, database, store, protector, new StaffPolicyStore(database)));
     }
 
-    private sealed record StoreSetup(Database Database, ClientPaymentsReadStore Store,
+    private sealed record StoreSetup(NpgsqlDataSource DataSource, Database Database, ClientPaymentsReadStore Store,
         PersonalDataProtector Protection, StaffPolicyStore Policies)
     {
         public ClientPaymentsReadService ReadService => new(Store);

@@ -214,7 +214,6 @@ async function installApi(
         pageSize: 3,
         totalCount: payments.length,
         totalPages: payments.length ? 1 : 0,
-        historyIsComplete: true,
       });
     }
     if (path.endsWith("/clients/options"))

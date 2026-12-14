@@ -64,12 +64,7 @@ export function readClientPaymentOptions(value: unknown): PaymentOptions {
 }
 
 export function readClientPaymentPage(value: unknown): ClientPaymentPage {
-  if (
-    !isObject(value) ||
-    !Array.isArray(value.items) ||
-    typeof value.historyIsComplete !== "boolean"
-  )
-    throw invalidResponse();
+  if (!isObject(value) || !Array.isArray(value.items)) throw invalidResponse();
   return {
     items: value.items.map((entry: unknown): ClientPayment => {
       if (!isObject(entry)) throw invalidResponse();
@@ -92,7 +87,6 @@ export function readClientPaymentPage(value: unknown): ClientPaymentPage {
     pageSize: requiredNumber(value.pageSize),
     totalCount: requiredNumber(value.totalCount),
     totalPages: requiredNumber(value.totalPages),
-    historyIsComplete: value.historyIsComplete,
   };
 }
 

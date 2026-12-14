@@ -46,12 +46,18 @@ internal static class Program
             stage = "Проверка конфигурации";
             logger.LogInformation("Этап: {Stage}.", stage);
             var importEnabled = builder.Configuration.GetValue<bool>("Import:Enabled");
+            var importCleanup = builder.Configuration.GetValue<bool>("Import:Cleanup");
+            var bootstrap = builder.Configuration.GetValue<bool>("Auth:Bootstrap");
             if (builder.Configuration.GetValue<bool>("Import:Clients")
                 || builder.Configuration.GetValue<bool>("Import:ExpenseCategories"))
             {
                 logger.LogError("Для импорта всех реализованных сущностей используйте Import:Enabled вместо отдельных флагов.");
             }
-            else if (importEnabled && builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
+            else if (importCleanup && (importEnabled || bootstrap))
+            {
+                logger.LogError("Import:Cleanup нельзя сочетать с Import:Enabled или Auth:Bootstrap.");
+            }
+            else if (importEnabled && bootstrap)
             {
                 logger.LogError("Import:Enabled нельзя сочетать с Auth:Bootstrap.");
             }
@@ -79,11 +85,14 @@ internal static class Program
                     await Database.CheckConnectionAsync(connection, cancellationToken);
                     stage = "Проверка целевой базы, блокировка Init и подготовка истории";
                     logger.LogInformation("Этап: {Stage}.", stage);
-                    await MigrationRunner.PrepareAsync(connection, cancellationToken);
+                    await MigrationRunner.PrepareAsync(connection, cancellationToken, createHistory: !importCleanup);
                     stage = "Сверка истории и контрольных сумм миграций";
                     logger.LogInformation("Этап: {Stage}.", stage);
                     var pending = await MigrationHistory.GetPendingAsync(connection, migrations, cancellationToken);
                     logger.LogInformation("История миграций проверена. Ожидают применения: {MigrationCount}.", pending.Length);
+                    if (importCleanup && pending.Length > 0)
+                        throw new InvalidMigrationException("Перед очисткой данных импорта примените ожидающие миграции обычным запуском Init.");
+
                     foreach (var migration in pending)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -94,7 +103,15 @@ internal static class Program
                         logger.LogInformation("Миграция {MigrationName} применена за {ElapsedMs} мс.", migration.Name, migrationElapsed.ElapsedMilliseconds);
                     }
                     logger.LogInformation("Подготовка схемы завершена. Применено миграций: {MigrationCount}.", pending.Length);
-                    if (builder.Configuration.GetValue<bool>("Auth:Bootstrap"))
+                    if (importCleanup)
+                    {
+                        stage = "Очистка служебных данных импорта";
+                        logger.LogInformation("Этап: {Stage}.", stage);
+                        await ImportCommand.CleanupAsync(connection, cancellationToken);
+                        logger.LogInformation("Очистка служебных данных импорта завершена.");
+                        exitCode = 0;
+                    }
+                    else if (bootstrap)
                     {
                         stage = "Создание или восстановление доступа суперпользователя";
                         logger.LogInformation("Этап: {Stage}.", stage);

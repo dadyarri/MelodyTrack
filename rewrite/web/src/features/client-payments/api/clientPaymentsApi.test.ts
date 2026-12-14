@@ -41,7 +41,6 @@ describe("client payment API", () => {
       pageSize: 10,
       totalCount: 1,
       totalPages: 1,
-      historyIsComplete: false,
     });
     const api = {
       clients: { byClientId: () => ({ financialHistory: { get } }) },
@@ -53,7 +52,6 @@ describe("client payment API", () => {
       command.clientId,
     );
 
-    expect(result.historyIsComplete).toBe(false);
     expect(get).toHaveBeenCalledWith(expect.objectContaining({ queryParameters: { limit: 3 } }));
     expect(result.items[0]).toMatchObject({
       amount: 1234.56,

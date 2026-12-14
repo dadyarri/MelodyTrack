@@ -50,9 +50,8 @@ public sealed record ClientPaymentEntry(
 /// <param name="PageSize">Requested bounded page size.</param>
 /// <param name="TotalCount">Number of persisted payment rows.</param>
 /// <param name="TotalPages">Number of pages.</param>
-/// <param name="HistoryIsComplete">Whether rewrite provenance proves the client's full history is represented.</param>
 public sealed record ClientPaymentsPage(IReadOnlyList<ClientPaymentEntry> Items, int Page, int PageSize,
-    int TotalCount, int TotalPages, bool HistoryIsComplete)
+    int TotalCount, int TotalPages)
 {
     /// <summary>Returns a value-safe diagnostic label.</summary>
     public override string ToString() => nameof(ClientPaymentsPage);

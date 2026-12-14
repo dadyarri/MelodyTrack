@@ -19,7 +19,6 @@ const completePage: ClientPaymentPage = {
   pageSize: 10,
   totalCount: 0,
   totalPages: 0,
-  historyIsComplete: true,
 };
 
 function renderPanel(overrides: Partial<ComponentProps<typeof ClientPaymentsPanel>> = {}) {
@@ -48,7 +47,6 @@ describe("client payments panel", () => {
     renderPanel({
       page: {
         ...completePage,
-        historyIsComplete: false,
         totalCount: 1,
         totalPages: 1,
         items: [
@@ -162,8 +160,8 @@ describe("client payments panel", () => {
     expect(props.onCreate).not.toHaveBeenCalled();
   });
 
-  it("shows known payments and allows payment entry when history is incomplete", () => {
-    const incompletePage: ClientPaymentPage = {
+  it("shows historical payments and allows payment entry", () => {
+    const historicalPage: ClientPaymentPage = {
       ...completePage,
       items: [
         {
@@ -180,10 +178,9 @@ describe("client payments panel", () => {
       ],
       totalCount: 1,
       totalPages: 1,
-      historyIsComplete: false,
     };
 
-    renderPanel({ page: incompletePage });
+    renderPanel({ page: historicalPage });
 
     expect(screen.getByText("Оплата")).not.toBeNull();
     expect(screen.getByText(/Гитара · 1 ×/)).not.toBeNull();

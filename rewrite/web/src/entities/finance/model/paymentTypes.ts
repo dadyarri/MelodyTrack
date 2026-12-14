@@ -22,7 +22,6 @@ export type ClientPaymentPage = {
   pageSize: number;
   totalCount: number;
   totalPages: number;
-  historyIsComplete: boolean;
   /** Local cache freshness marker used to keep acknowledged offline projections until this snapshot catches up. */
   offlineSnapshotAt?: number;
 };

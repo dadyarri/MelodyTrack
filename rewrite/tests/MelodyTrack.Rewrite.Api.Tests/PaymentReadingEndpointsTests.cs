@@ -31,7 +31,6 @@ public sealed class PaymentReadingEndpointsTests
         Assert.True(listResponse.Headers.CacheControl!.NoStore);
         var list = await listResponse.Content.ReadFromJsonAsync<ClientPaymentsPage>(Token);
         Assert.NotNull(list);
-        Assert.False(list.HistoryIsComplete);
         Assert.Equal((1, 3), (list.Page, list.PageSize));
         Assert.Equal((1, 3), (reader.LastQuery!.Page, reader.LastQuery.PageSize));
 
@@ -118,7 +117,7 @@ public sealed class PaymentReadingEndpointsTests
             Calls++;
             LastQuery = query;
             return Task.FromResult(Result.Success<ClientPaymentsPage, ErrorList>(new([], query.Page,
-                query.PageSize, 0, 0, false)));
+                query.PageSize, 0, 0)));
         }
 
         public Task<Result<PaymentOptions, ErrorList>> ReadOptionsAsync(ClientId clientId, StaffId readerId,

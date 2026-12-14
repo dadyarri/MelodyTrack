@@ -5,7 +5,7 @@ using MelodyTrack.Rewrite.Persistence.Security;
 
 namespace MelodyTrack.Rewrite.Persistence.Finance;
 
-/// <summary>Reads persisted client payment rows and reports whether their history has rewrite provenance.</summary>
+/// <summary>Reads persisted client payment rows.</summary>
 /// <param name="database">Database used for reads and transaction-scoped current authorization.</param>
 /// <param name="protection">Protector used to decrypt payment comments after authorization.</param>
 public sealed class ClientPaymentsReadStore(Database database, PersonalDataProtector protection) : IClientPaymentsReadStore
@@ -77,14 +77,6 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
             .WithParameter("id", clientId.Value).GetSingleAsync<bool>(cancellationToken);
         if (!clientExists) return ErrorList.Single(new ModelError.NotFound(), "clientId");
 
-        var historyIsComplete = await transaction.Query("""
-            SELECT EXISTS (
-                SELECT 1 FROM public.client_card_commands
-                WHERE client_id=@clientId AND operation='create'
-            ) AND NOT EXISTS (
-                SELECT 1 FROM public.import_id_map WHERE source_table='Clients' AND target_id=@clientId
-            )
-            """).WithParameter("clientId", clientId.Value).GetSingleAsync<bool>(cancellationToken);
         var totalCount = await transaction.Query("SELECT count(*)::integer FROM public.payments WHERE client_id=@clientId AND NOT is_deleted")
             .WithParameter("clientId", clientId.Value).GetSingleAsync<int>(cancellationToken);
         var offset = ((long)query.Page - 1) * query.PageSize;
@@ -111,7 +103,7 @@ public sealed class ClientPaymentsReadStore(Database database, PersonalDataProte
 
         await transaction.CommitAsync(cancellationToken);
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling((double)totalCount / query.PageSize);
-        return new ClientPaymentsPage(items, query.Page, query.PageSize, totalCount, totalPages, historyIsComplete);
+        return new ClientPaymentsPage(items, query.Page, query.PageSize, totalCount, totalPages);
     }
 
     private sealed record PaymentRow(Guid Id, Guid ClientId, Guid ServiceId, string ServiceName, int? Quantity, decimal? UnitPrice,
