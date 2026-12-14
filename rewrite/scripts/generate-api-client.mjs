@@ -23,6 +23,7 @@ run([
   "--class-name", "RewriteClient",
   "--output", "web/src/shared/api/generated",
   "--clean-output",
+  "--include-path", "/api/audit",
   "--include-path", "/api/auth/staff/password",
   "--include-path", "/api/auth/staff/passkey/**",
   "--include-path", "/api/auth/staff/factor",

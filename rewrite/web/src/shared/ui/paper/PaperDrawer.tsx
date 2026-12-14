@@ -14,6 +14,7 @@ export function PaperDrawer({
   footer,
   className,
   width,
+  autoFocus = true,
   "aria-label": label,
 }: {
   open: boolean;
@@ -24,6 +25,7 @@ export function PaperDrawer({
   className?: string | undefined;
   /** Preferred root width. Child drawers inherit the root's width, including on exit. */
   width?: string | undefined;
+  autoFocus?: boolean;
   "aria-label"?: string;
 }) {
   const id = useId();
@@ -62,7 +64,11 @@ export function PaperDrawer({
             data-covered={covered || undefined}
             data-returning={returning || undefined}
             aria-label={label}
-            initialFocus={() => (lastFocused.current?.isConnected ? lastFocused.current : true)}
+            initialFocus={
+              autoFocus
+                ? () => (lastFocused.current?.isConnected ? lastFocused.current : true)
+                : false
+            }
             onFocusCapture={(event) => {
               if (event.currentTarget.contains(event.target)) lastFocused.current = event.target;
             }}

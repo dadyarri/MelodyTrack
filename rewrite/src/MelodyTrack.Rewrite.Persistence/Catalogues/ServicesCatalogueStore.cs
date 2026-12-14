@@ -34,6 +34,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
             )
             """).WithParameter("id", command.TargetId).GetSingleAsync<bool>(cancellationToken);
         if (hasFutureAppointments) return ErrorList.Single(new CatalogueError.FutureAppointmentsExist());
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.services SET is_archived=true, revision=revision+1 WHERE id=@id")
             .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -56,6 +57,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
             """).WithParameter("id", command.TargetId).GetSingleOrDefaultAsync<ArchiveStateRow>(cancellationToken);
         if (state is null) return NotFound();
         if (state.Revision != expectedRevision || !state.IsArchived) return Conflict();
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.services SET is_archived=false, revision=revision+1 WHERE id=@id")
             .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -109,6 +111,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
         var exists = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.services WHERE id=@id)")
             .WithParameter("id", command.TargetId).GetSingleAsync<bool>(cancellationToken);
         if (exists) return Conflict();
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("""
             INSERT INTO public.services(id,name,public_name,duration_minutes,is_consultation)
             VALUES (@id,@name,@publicName,@duration,@consultation)
@@ -156,6 +159,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
         var now = new DateTimeOffset(databaseNow, TimeSpan.Zero);
         var consultation = metadata.Value.SetConsultation(isConsultation ?? service.IsConsultation, now);
         if (consultation.IsFailure) return consultation.Error;
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("""
             UPDATE public.services SET name=@name, public_name=@publicName,
                 duration_minutes=@duration, is_consultation=@consultation, revision=revision+1 WHERE id=@id
@@ -200,6 +204,7 @@ public sealed class ServicesCatalogueStore(Database database) : IServicesCatalog
         if (price.IsFailure) return price.Error;
         var updated = restored.Value.SchedulePrice(normalizedNow, price.Value);
         if (updated.IsFailure) return updated.Error;
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await InsertPriceAsync(tx, command.TargetId, price.Value, cancellationToken);
         await tx.Query("UPDATE public.services SET revision=revision+1 WHERE id=@id")
             .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);

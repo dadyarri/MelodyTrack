@@ -367,6 +367,20 @@
     display: block;
   }
 
+  .workspaceMain:has(> .workspaceContent > [data-fit-workspace="all"]) {
+    height: 100dvh;
+  }
+
+  .workspaceMain:has(> .workspaceContent > [data-fit-workspace="all"]) > .workspaceHeader {
+    flex-shrink: 0;
+  }
+
+  .workspaceContent:has(> [data-fit-workspace="all"]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .workspaceSidebar,
   .desktopMenuToggle[data-paper-icon-button] {
     display: none;

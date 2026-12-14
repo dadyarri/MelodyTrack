@@ -70,6 +70,41 @@ the two old tables in the same transaction. New edits and deletions write to
 the shared audit from a meeting trigger. Stop the old API before upgrading
 and start the updated API after the migration commits.
 
+`0067_UnifyCalendarAuditAndCommandReceipts.sql` moves the calendar meeting and
+result journals into `change_audit_entries`. It also merges catalogue, calendar,
+vacation and working-schedule receipts into `command_receipts`. Command views
+preserve the SQL used by each module; the receipt key preserves each original
+uniqueness scope. Read views preserve the existing calendar projections,
+including the placement used to replay creation. Stop the old API before this
+upgrade and start the updated API after it commits.
+
+`0068_NormalizeCommandReceiptOperations.sql` exposes canonical operation codes
+for existing and new receipts in `command_receipts.operation`. The original
+code is kept in `replay_operation` and remains writable through the family
+views under their existing column name. Catalogue and calendar codes already
+use the canonical format. Vacation aliases and working-schedule enum names
+with known mappings are normalized. Other codes pass through unchanged.
+
+`0069_KeepSingleCommandReceiptOperation.sql` stores the canonical code in the
+single writable `command_receipts.operation` column. It preserves receipt keys,
+fingerprints, timestamps and unmapped codes. Stop the old API before upgrading
+and start the updated API after the migration commits. Working-schedule
+receipts use canonical codes with the same command fingerprint. Vacation replay
+also checks the fingerprint with the known legacy code for that command.
+
+`0070_KeyCommandReceiptsByCommandId.sql` replaces the scoped key with a
+primary key on `command_id`. It aborts if duplicate command IDs exist and
+leaves receipt rows intact. The history foreign keys reference the receipt
+family and command ID to preserve their existing family restrictions.
+
+`0071_RemoveMarketingCampaigns.sql` removes the campaign table and its enum
+types after taking an exclusive lock and checking that the table is empty.
+If any campaign exists, the migration fails and leaves its data intact.
+
+`0072_ExtendChangeAuditCoverage.sql` adds shared audit triggers for new
+finance, client, catalogue, staff, access, vacation and schedule changes.
+Existing audit history stays in the source tables.
+
 Предметные миграции должны обеспечивать обновление с предыдущей версии с сохранением данных и истории; обратная совместимость схемы не требуется. Создание новой пустой схемы не заменяет перенос. Требования и состояние локальной неизменяемой фикстуры описаны в [плане переноса](../../../docs/data-migration.md). Миграции никогда не выполняются на исходной локальной `melodytrack`: для тестов используются отдельные копии.
 
 Файлы лежат непосредственно в этом каталоге: `0001_CreateClients.sql`, например следующий шаг может называться `0002_UpdateClients.cs`. Имя содержит четыре цифры от `0001`, подчёркивание, PascalCase латинскими буквами и цифрами, `.sql` или `.cs`. Номера общие и уникальные; пропуски допустимы. Новые миграции добавляются после последней применённой.

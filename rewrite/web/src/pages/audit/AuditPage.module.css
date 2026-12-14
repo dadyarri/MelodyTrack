@@ -1,0 +1,57 @@
+.page {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: auto;
+}
+
+.periodFilter {
+  width: 340px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.details,
+.metadata {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.details dt,
+.metadata dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.details dd,
+.metadata dd {
+  margin: 0.25rem 0 0 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.metadata {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.sectionTitle {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1rem;
+}
+
+.transition {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.transition span,
+.transition strong {
+  display: block;
+}
+
+.transition span {
+  color: var(--color-muted);
+}

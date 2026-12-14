@@ -105,7 +105,7 @@ function ShellContent({
       ) && (
         <PaperTooltip title={collapsed && "Платежи"} side="right">
           <NavLink to="/payments" aria-label="Платежи" onClick={() => setMenuOpen(false)}>
-            <Icon name="history" /> <span className={styles.navigationLabel}>Платежи</span>
+            <Icon name="payments" /> <span className={styles.navigationLabel}>Платежи</span>
           </NavLink>
         </PaperTooltip>
       )}
@@ -118,6 +118,13 @@ function ShellContent({
         <PaperTooltip title={collapsed && "Отпуска"} side="right">
           <NavLink to="/vacations" aria-label="Отпуска" onClick={() => setMenuOpen(false)}>
             <Icon name="calendar" /> <span className={styles.navigationLabel}>Отпуска</span>
+          </NavLink>
+        </PaperTooltip>
+      )}
+      {staff?.role === "superuser" && (
+        <PaperTooltip title={collapsed && "Аудит"} side="right">
+          <NavLink to="/audit" aria-label="Аудит" onClick={() => setMenuOpen(false)}>
+            <Icon name="audit" /> <span className={styles.navigationLabel}>Аудит</span>
           </NavLink>
         </PaperTooltip>
       )}

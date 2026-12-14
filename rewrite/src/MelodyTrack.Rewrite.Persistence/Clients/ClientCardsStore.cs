@@ -96,6 +96,16 @@ public sealed class ClientCardsStore(Database database, ClientDataProtection pro
             .WithParameter("birthdate", values.Birthdate).WithParameter("source", values.SourceId).ExecuteAsync(cancellationToken);
         await ReplaceContactsAsync(transaction, clientId, values.Contacts, cancellationToken);
         var duplicates = await HasDuplicatesAsync(transaction, clientId, values, cancellationToken);
+        var before = ToValues(current.Value);
+        var auditFields = new Dictionary<string, object>();
+        if (before.FirstName != values.FirstName.Trim() || before.LastName != values.LastName.Trim()
+            || before.MiddleName != values.MiddleName?.Trim() || before.Birthdate != values.Birthdate)
+            auditFields["cardChanged"] = true;
+        if (before.SourceId != values.SourceId)
+            auditFields["sourceId"] = new { before = before.SourceId, after = values.SourceId };
+        if (!before.Contacts.OrderBy(contact => contact.Id).SequenceEqual(values.Contacts.OrderBy(contact => contact.Id)))
+            auditFields["contactsChanged"] = true;
+        await AuditContext.SetChangedFieldsAsync(transaction, auditFields, cancellationToken);
         await SaveCommandAsync(transaction, commandId, authorId, clientId, "update", requestFingerprint, duplicates, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new ClientCardCommandResult(null, duplicates);

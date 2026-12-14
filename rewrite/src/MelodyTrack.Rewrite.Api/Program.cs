@@ -29,6 +29,7 @@ builder.Services.AddSingleton<NpgsqlDataSource>(services =>
     return new NpgsqlDataSourceBuilder(connectionString).MapDomainEnums().Build();
 });
 builder.Services.AddDatabase();
+builder.Services.AddSingleton<IAuditReadStore, AuditReadStore>();
 builder.Services.AddPersonalDataProtection(validateOnStart: !isOpenApiGeneration);
 builder.Services.AddSingleton<IClientNotesStore, ClientNotesStore>();
 builder.Services.AddSingleton<ClientNotesService>();
@@ -103,6 +104,7 @@ app.UseAuthorization();
 app.UseDataChangeEvents();
 app.UseRateLimiter();
 app.MapReleaseEndpoints();
+app.MapAuditEndpoints();
 app.MapStaffCredentialEndpoints();
 app.MapClientAuthenticationEndpoints();
 app.MapStaffSessionEndpoints();

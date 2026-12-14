@@ -40,6 +40,7 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
             .WithParameter("id", command.TargetId).GetSingleAsync<bool>(cancellationToken);
         if (exists) return Conflict();
 
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("INSERT INTO public.expense_categories(id,name) VALUES (@id,@name)")
             .WithParameter("id", command.TargetId).WithParameter("name", category.Value.Name)
             .ExecuteAsync(cancellationToken);
@@ -65,6 +66,7 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
         if (currentName is null) return NotFound();
         if (!string.Equals(currentName, expectedName, StringComparison.Ordinal)) return Conflict();
 
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.expense_categories SET name=@name WHERE id=@id")
             .WithParameter("id", command.TargetId).WithParameter("name", category.Value.Name)
             .ExecuteAsync(cancellationToken);
@@ -91,6 +93,7 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
 
         try
         {
+            await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
             await tx.Query("DELETE FROM public.expense_categories WHERE id=@id")
                 .WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
         }
@@ -123,6 +126,7 @@ public sealed class ExpenseCategoriesStore(Database database) : IExpenseCategori
         if (!string.Equals(current.Name, expectedName, StringComparison.Ordinal)
             || current.IsArchived != expectedIsArchived) return Conflict();
 
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.expense_categories SET is_archived=@archived WHERE id=@id")
             .WithParameter("archived", isArchived).WithParameter("id", command.TargetId).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);

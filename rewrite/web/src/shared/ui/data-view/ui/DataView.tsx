@@ -24,11 +24,11 @@ export type DataViewProps<T> = {
   page: number;
   pageSize: number;
   onPageChange: (page: number, pageSize: number) => void;
-  search: string;
-  onSearchChange: (value: string) => void;
+  search?: string;
+  onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
-  sort: readonly DataViewSort[];
-  onSortChange: (sort: DataViewSort[]) => void;
+  sort?: readonly DataViewSort[];
+  onSortChange?: (sort: DataViewSort[]) => void;
   filters?: ReactNode;
   actions?: ReactNode;
   activeFilterCount?: number;
@@ -40,6 +40,8 @@ export type DataViewProps<T> = {
   snapshotAt?: number | null;
   snapshotHint?: string;
   emptyDescription?: ReactNode;
+  /** Keeps controls visible while the table scrolls within the available height. */
+  fitHeight?: boolean;
   /** Pointer convenience; provide a normal button/link in a cell for keyboard activation. */
   onRowClick?: (item: T) => void;
 };
@@ -57,7 +59,7 @@ export function CollectionDataView<T>({
   search,
   onSearchChange,
   searchPlaceholder = "Поиск",
-  sort,
+  sort = [],
   onSortChange,
   filters,
   actions,
@@ -69,6 +71,7 @@ export function CollectionDataView<T>({
   snapshotAt,
   snapshotHint,
   emptyDescription = "Ничего не найдено",
+  fitHeight = false,
   onRowClick,
 }: DataViewProps<T>) {
   const table = useRef<HTMLTableElement>(null);
@@ -100,7 +103,7 @@ export function CollectionDataView<T>({
 
   function toggleSort(key: string) {
     const selected = sort.find((entry) => entry.key === key);
-    onSortChange(
+    onSortChange?.(
       !selected
         ? [...sort, { key, direction: "asc" }]
         : selected.direction === "asc"
@@ -110,35 +113,43 @@ export function CollectionDataView<T>({
   }
 
   return (
-    <section className={styles.dataView} aria-label={ariaLabel}>
-      <div className={styles.toolbar}>
-        <div className={styles.searchField}>
-          <input
-            ref={searchInput}
-            type="search"
-            className={`${inputStyles.input} ${styles.search}`}
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-          />
-          {search !== "" && (
-            <PaperTooltip title="Очистить поиск">
-              <PaperButton
-                iconOnly
-                className={styles.clearSearch}
-                aria-label="Очистить поиск"
-                icon={<Icon name="close" />}
-                onClick={() => {
-                  onSearchChange("");
-                  searchInput.current?.focus();
-                }}
+    <section
+      className={styles.dataView}
+      data-fit-height={fitHeight || undefined}
+      aria-label={ariaLabel}
+    >
+      {(onSearchChange || actions) && (
+        <div className={styles.toolbar}>
+          {onSearchChange && (
+            <div className={styles.searchField}>
+              <input
+                ref={searchInput}
+                type="search"
+                className={`${inputStyles.input} ${styles.search}`}
+                value={search ?? ""}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
               />
-            </PaperTooltip>
+              {search && (
+                <PaperTooltip title="Очистить поиск">
+                  <PaperButton
+                    iconOnly
+                    className={styles.clearSearch}
+                    aria-label="Очистить поиск"
+                    icon={<Icon name="close" />}
+                    onClick={() => {
+                      onSearchChange("");
+                      searchInput.current?.focus();
+                    }}
+                  />
+                </PaperTooltip>
+              )}
+            </div>
           )}
+          {actions && <div className={styles.toolbarActions}>{actions}</div>}
         </div>
-        <div className={styles.toolbarActions}>{actions}</div>
-      </div>
+      )}
       {(filters || activeFilterCount > 0) && (
         <div className={styles.filterbar}>
           {filters}
@@ -165,7 +176,11 @@ export function CollectionDataView<T>({
             <span className={styles.srOnly}>Обновление…</span>
           </div>
         )}
-        <section className={styles.tableScroll} aria-label={`${ariaLabel}: таблица`}>
+        <section
+          className={styles.tableScroll}
+          aria-label={`${ariaLabel}: таблица`}
+          tabIndex={fitHeight ? 0 : undefined}
+        >
           <table
             ref={table}
             className={`${styles.table}${onRowClick ? ` ${styles.tableInteractive}` : ""}`}
@@ -176,13 +191,14 @@ export function CollectionDataView<T>({
                 {columns.map((column) => {
                   const priority = sort.findIndex((entry) => entry.key === column.key);
                   const selected = sort[priority];
+                  const sortable = Boolean(column.sortable && onSortChange);
                   return (
                     <th
                       key={column.key}
                       data-column={column.key}
                       scope="col"
                       aria-sort={
-                        column.sortable
+                        sortable
                           ? selected
                             ? priority === 0
                               ? selected.direction === "asc"
@@ -195,7 +211,7 @@ export function CollectionDataView<T>({
                     >
                       <div className={styles.heading}>
                         <span>{column.title}</span>
-                        {column.sortable && (
+                        {sortable && (
                           <PaperTooltip
                             disabled={Boolean(column.sortDisabledReason)}
                             title={

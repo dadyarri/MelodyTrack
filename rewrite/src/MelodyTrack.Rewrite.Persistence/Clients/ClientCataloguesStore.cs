@@ -49,6 +49,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var exists = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.client_sources WHERE id=@id)")
             .WithParameter("id", id).GetSingleAsync<bool>(cancellationToken);
         if (exists) return Conflict();
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("INSERT INTO public.client_sources(id,name) VALUES (@id,@name)")
             .WithParameter("id", id).WithParameter("name", source.Value.Name).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -75,6 +76,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var source = ClientSourceRules.Create(new ClientSourceId(id), current);
         var renamed = source.Value.Rename(name);
         if (renamed.IsFailure) return renamed.Error;
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.client_sources SET name=@name WHERE id=@id")
             .WithParameter("id", id).WithParameter("name", renamed.Value.Name).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -96,8 +98,11 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         if (!string.Equals(row.Name, expectedName, StringComparison.Ordinal) || row.IsArchived != expectedArchived)
             return Conflict();
         if (row.IsArchived != archived)
+        {
+            await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
             await tx.Query("UPDATE public.client_sources SET is_archived=@archived WHERE id=@id")
                 .WithParameter("id", command.TargetId).WithParameter("archived", archived).ExecuteAsync(cancellationToken);
+        }
         await SaveCommandAsync(tx, command, cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return UnitResult.Success<ErrorList>();
@@ -121,6 +126,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var used = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.clients WHERE source_id=@id)")
             .WithParameter("id", id).GetSingleAsync<bool>(cancellationToken);
         if (used) return ErrorList.Single(new CatalogueError.SourceInUse());
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("DELETE FROM public.client_sources WHERE id=@id")
             .WithParameter("id", id).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -154,6 +160,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         var exists = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.contact_kinds WHERE id=@id)")
             .WithParameter("id", id).GetSingleAsync<bool>(cancellationToken);
         if (exists) return Conflict();
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("INSERT INTO public.contact_kinds(id,name,format,icon,conversion) VALUES (@id,@name,@format::public.contact_format,@icon::text,@conversion)")
             .WithParameter("id", id).WithParameter("name", kind.Value.Name).WithParameter("format", ToDatabaseFormat(format))
             .WithParameter("icon", ToDatabaseIcon(icon)).WithParameter("conversion", ContactConversionRules.ToKey(conversion))
@@ -196,6 +203,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         if (iconChanged.IsFailure) return iconChanged.Error;
         var conversionChanged = iconChanged.Value.ChangeConversion(conversion);
         if (conversionChanged.IsFailure) return conversionChanged.Error;
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.contact_kinds SET name=@name, format=@format::public.contact_format, icon=@icon::text, conversion=@conversion WHERE id=@id")
             .WithParameter("id", id).WithParameter("name", conversionChanged.Value.Name).WithParameter("format", ToDatabaseFormat(format))
             .WithParameter("icon", ToDatabaseIcon(icon)).WithParameter("conversion", ContactConversionRules.ToKey(conversion))
@@ -227,6 +235,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
             await tx.CommitAsync(cancellationToken);
             return UnitResult.Success<ErrorList>();
         }
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("UPDATE public.contact_kinds SET is_archived=@archived WHERE id=@id")
             .WithParameter("id", id).WithParameter("archived", archived).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);
@@ -249,6 +258,7 @@ public sealed class ClientCataloguesStore(Database database) : IClientCatalogues
         if (row is null) return NotFound();
         if (!Matches(row, expectedState)) return Conflict();
         if (row.HasBeenUsed) return ErrorList.Single(new CatalogueError.ContactKindInUse());
+        await AuditContext.SetStaffAsync(tx, command.AuthorId, command.Id, command.Operation, cancellationToken);
         await tx.Query("DELETE FROM public.contact_kinds WHERE id=@id")
             .WithParameter("id", id).ExecuteAsync(cancellationToken);
         await SaveCommandAsync(tx, command, cancellationToken);

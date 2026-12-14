@@ -1,6 +1,27 @@
 .dataView {
   min-width: 0;
 }
+.dataView[data-fit-height] {
+  display: flex;
+  flex-direction: column;
+}
+.dataView[data-fit-height] > :not(.results) {
+  flex-shrink: 0;
+}
+.dataView[data-fit-height] .results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 7rem;
+}
+.dataView[data-fit-height] .tableScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dataView[data-fit-height] .table th {
+  position: sticky;
+  inset-block-start: 0;
+}
 .toolbar,
 .toolbarActions,
 .filterbar,

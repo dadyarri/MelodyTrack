@@ -83,6 +83,7 @@ describe("rewrite API generation command", () => {
       value === "--include-path" ? [generate[index + 1]] : [],
     );
     expect(paths).toEqual([
+      "/api/audit",
       "/api/auth/staff/password",
       "/api/auth/staff/passkey/**",
       "/api/auth/staff/factor",

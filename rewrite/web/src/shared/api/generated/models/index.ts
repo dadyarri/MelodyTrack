@@ -18,6 +18,100 @@ export interface ApplyWorkingScheduleRequest extends Parsable {
      */
     schedule?: WorkingScheduleDefinition | null | undefined;
 }
+export interface AuditActionOption extends Parsable {
+    /**
+     * The code property
+     */
+    code?: string | null | undefined;
+    /**
+     * The label property
+     */
+    label?: string | null | undefined;
+    /**
+     * The module property
+     */
+    module?: string | null | undefined;
+}
+export interface AuditDetail extends Parsable {
+    /**
+     * The after property
+     */
+    after?: string | null | undefined;
+    /**
+     * The before property
+     */
+    before?: string | null | undefined;
+    /**
+     * The label property
+     */
+    label?: string | null | undefined;
+    /**
+     * The value property
+     */
+    value?: string | null | undefined;
+}
+export interface AuditEntryResponse extends Parsable {
+    /**
+     * The action property
+     */
+    action?: string | null | undefined;
+    /**
+     * The author property
+     */
+    author?: string | null | undefined;
+    /**
+     * The details property
+     */
+    details?: AuditDetail[] | null | undefined;
+    /**
+     * The id property
+     */
+    id?: string | null | undefined;
+    /**
+     * The module property
+     */
+    module?: string | null | undefined;
+    /**
+     * The recordedAt property
+     */
+    recordedAt?: Date | null | undefined;
+}
+export interface AuditModuleOption extends Parsable {
+    /**
+     * The code property
+     */
+    code?: string | null | undefined;
+    /**
+     * The label property
+     */
+    label?: string | null | undefined;
+}
+export interface AuditPageResponse extends Parsable {
+    /**
+     * The actions property
+     */
+    actions?: AuditActionOption[] | null | undefined;
+    /**
+     * The items property
+     */
+    items?: AuditEntryResponse[] | null | undefined;
+    /**
+     * The modules property
+     */
+    modules?: AuditModuleOption[] | null | undefined;
+    /**
+     * The page property
+     */
+    page?: number | null | undefined;
+    /**
+     * The pageSize property
+     */
+    pageSize?: number | null | undefined;
+    /**
+     * The total property
+     */
+    total?: number | null | undefined;
+}
 export interface BalanceTransferEntryResponse extends Parsable {
     /**
      * The amount property
@@ -864,10 +958,6 @@ export interface ClientPaymentEntry extends Parsable {
 }
 export interface ClientPaymentsPage extends Parsable {
     /**
-     * The historyIsComplete property
-     */
-    historyIsComplete?: boolean | null | undefined;
-    /**
      * The items property
      */
     items?: ClientPaymentEntry[] | null | undefined;
@@ -1024,6 +1114,51 @@ export interface CorrectPaymentRequest extends Parsable {
 // @ts-ignore
 export function createApplyWorkingScheduleRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoApplyWorkingScheduleRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuditActionOption}
+ */
+// @ts-ignore
+export function createAuditActionOptionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuditActionOption;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuditDetail}
+ */
+// @ts-ignore
+export function createAuditDetailFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuditDetail;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuditEntryResponse}
+ */
+// @ts-ignore
+export function createAuditEntryResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuditEntryResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuditModuleOption}
+ */
+// @ts-ignore
+export function createAuditModuleOptionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuditModuleOption;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuditPageResponse}
+ */
+// @ts-ignore
+export function createAuditPageResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuditPageResponse;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2870,6 +3005,77 @@ export function deserializeIntoApplyWorkingScheduleRequest(applyWorkingScheduleR
 }
 /**
  * The deserialization information for the current model
+ * @param AuditActionOption The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuditActionOption(auditActionOption: Partial<AuditActionOption> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "code": n => { auditActionOption.code = n.getStringValue(); },
+        "label": n => { auditActionOption.label = n.getStringValue(); },
+        "module": n => { auditActionOption.module = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param AuditDetail The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuditDetail(auditDetail: Partial<AuditDetail> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "after": n => { auditDetail.after = n.getStringValue(); },
+        "before": n => { auditDetail.before = n.getStringValue(); },
+        "label": n => { auditDetail.label = n.getStringValue(); },
+        "value": n => { auditDetail.value = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param AuditEntryResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuditEntryResponse(auditEntryResponse: Partial<AuditEntryResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "action": n => { auditEntryResponse.action = n.getStringValue(); },
+        "author": n => { auditEntryResponse.author = n.getStringValue(); },
+        "details": n => { auditEntryResponse.details = n.getCollectionOfObjectValues<AuditDetail>(createAuditDetailFromDiscriminatorValue); },
+        "id": n => { auditEntryResponse.id = n.getStringValue(); },
+        "module": n => { auditEntryResponse.module = n.getStringValue(); },
+        "recordedAt": n => { auditEntryResponse.recordedAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param AuditModuleOption The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuditModuleOption(auditModuleOption: Partial<AuditModuleOption> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "code": n => { auditModuleOption.code = n.getStringValue(); },
+        "label": n => { auditModuleOption.label = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param AuditPageResponse The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuditPageResponse(auditPageResponse: Partial<AuditPageResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "actions": n => { auditPageResponse.actions = n.getCollectionOfObjectValues<AuditActionOption>(createAuditActionOptionFromDiscriminatorValue); },
+        "items": n => { auditPageResponse.items = n.getCollectionOfObjectValues<AuditEntryResponse>(createAuditEntryResponseFromDiscriminatorValue); },
+        "modules": n => { auditPageResponse.modules = n.getCollectionOfObjectValues<AuditModuleOption>(createAuditModuleOptionFromDiscriminatorValue); },
+        "page": n => { auditPageResponse.page = n.getNumberValue(); },
+        "pageSize": n => { auditPageResponse.pageSize = n.getNumberValue(); },
+        "total": n => { auditPageResponse.total = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param BalanceTransferEntryResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -3467,7 +3673,6 @@ export function deserializeIntoClientPaymentEntry(clientPaymentEntry: Partial<Cl
 // @ts-ignore
 export function deserializeIntoClientPaymentsPage(clientPaymentsPage: Partial<ClientPaymentsPage> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
-        "historyIsComplete": n => { clientPaymentsPage.historyIsComplete = n.getBooleanValue(); },
         "items": n => { clientPaymentsPage.items = n.getCollectionOfObjectValues<ClientPaymentEntry>(createClientPaymentEntryFromDiscriminatorValue); },
         "page": n => { clientPaymentsPage.page = n.getNumberValue(); },
         "pageSize": n => { clientPaymentsPage.pageSize = n.getNumberValue(); },
@@ -5746,6 +5951,77 @@ export function serializeApplyWorkingScheduleRequest(writer: SerializationWriter
 }
 /**
  * Serializes information the current object
+ * @param AuditActionOption The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuditActionOption(writer: SerializationWriter, auditActionOption: Partial<AuditActionOption> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!auditActionOption || isSerializingDerivedType) { return; }
+    writer.writeStringValue("code", auditActionOption.code);
+    writer.writeStringValue("label", auditActionOption.label);
+    writer.writeStringValue("module", auditActionOption.module);
+}
+/**
+ * Serializes information the current object
+ * @param AuditDetail The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuditDetail(writer: SerializationWriter, auditDetail: Partial<AuditDetail> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!auditDetail || isSerializingDerivedType) { return; }
+    writer.writeStringValue("after", auditDetail.after);
+    writer.writeStringValue("before", auditDetail.before);
+    writer.writeStringValue("label", auditDetail.label);
+    writer.writeStringValue("value", auditDetail.value);
+}
+/**
+ * Serializes information the current object
+ * @param AuditEntryResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuditEntryResponse(writer: SerializationWriter, auditEntryResponse: Partial<AuditEntryResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!auditEntryResponse || isSerializingDerivedType) { return; }
+    writer.writeStringValue("action", auditEntryResponse.action);
+    writer.writeStringValue("author", auditEntryResponse.author);
+    writer.writeCollectionOfObjectValues<AuditDetail>("details", auditEntryResponse.details, serializeAuditDetail);
+    writer.writeStringValue("id", auditEntryResponse.id);
+    writer.writeStringValue("module", auditEntryResponse.module);
+    writer.writeDateValue("recordedAt", auditEntryResponse.recordedAt);
+}
+/**
+ * Serializes information the current object
+ * @param AuditModuleOption The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuditModuleOption(writer: SerializationWriter, auditModuleOption: Partial<AuditModuleOption> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!auditModuleOption || isSerializingDerivedType) { return; }
+    writer.writeStringValue("code", auditModuleOption.code);
+    writer.writeStringValue("label", auditModuleOption.label);
+}
+/**
+ * Serializes information the current object
+ * @param AuditPageResponse The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuditPageResponse(writer: SerializationWriter, auditPageResponse: Partial<AuditPageResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!auditPageResponse || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<AuditActionOption>("actions", auditPageResponse.actions, serializeAuditActionOption);
+    writer.writeCollectionOfObjectValues<AuditEntryResponse>("items", auditPageResponse.items, serializeAuditEntryResponse);
+    writer.writeCollectionOfObjectValues<AuditModuleOption>("modules", auditPageResponse.modules, serializeAuditModuleOption);
+    writer.writeNumberValue("page", auditPageResponse.page);
+    writer.writeNumberValue("pageSize", auditPageResponse.pageSize);
+    writer.writeNumberValue("total", auditPageResponse.total);
+}
+/**
+ * Serializes information the current object
  * @param BalanceTransferEntryResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -6344,7 +6620,6 @@ export function serializeClientPaymentEntry(writer: SerializationWriter, clientP
 // @ts-ignore
 export function serializeClientPaymentsPage(writer: SerializationWriter, clientPaymentsPage: Partial<ClientPaymentsPage> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!clientPaymentsPage || isSerializingDerivedType) { return; }
-    writer.writeBooleanValue("historyIsComplete", clientPaymentsPage.historyIsComplete);
     writer.writeCollectionOfObjectValues<ClientPaymentEntry>("items", clientPaymentsPage.items, serializeClientPaymentEntry);
     writer.writeNumberValue("page", clientPaymentsPage.page);
     writer.writeNumberValue("pageSize", clientPaymentsPage.pageSize);

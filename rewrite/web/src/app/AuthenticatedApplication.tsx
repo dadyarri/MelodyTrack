@@ -41,6 +41,9 @@ const CalendarPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("@/pages/settings").then((module) => ({ default: module.SettingsPage })),
 );
+const AuditPage = lazy(() =>
+  import("@/pages/audit/AuditPage").then((module) => ({ default: module.AuditPage })),
+);
 
 export default function AuthenticatedApplication(props: {
   staffId: string;
@@ -174,6 +177,7 @@ export default function AuthenticatedApplication(props: {
                   />
                   <Route path="/payments" element={<PaymentsPage />} />
                   <Route path="/vacations" element={<VacationsPage />} />
+                  <Route path="/audit" element={<AuditPage />} />
                   <Route
                     path="/settings"
                     element={

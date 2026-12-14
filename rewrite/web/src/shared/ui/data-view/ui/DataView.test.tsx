@@ -48,6 +48,33 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("data view", () => {
+  it("keeps filters and list actions available without search or sorting", () => {
+    const onResetFilters = vi.fn();
+    render(
+      <CollectionDataView
+        ariaLabel="Журнал"
+        columns={columns}
+        items={rows}
+        rowKey={(row) => row.id}
+        total={rows.length}
+        page={1}
+        pageSize={20}
+        onPageChange={vi.fn()}
+        filters={<span>Период</span>}
+        actions={<button type="button">Обновить</button>}
+        activeFilterCount={1}
+        onResetFilters={onResetFilters}
+      />,
+    );
+
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Сортировка: Имя" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Обновить" })).toBeTruthy();
+    expect(screen.getByText("Период")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Сбросить фильтры: 1" }));
+    expect(onResetFilters).toHaveBeenCalledOnce();
+  });
+
   it("adds a secondary sort without removing the primary priority", () => {
     const initial = props({ sort: [{ key: "name", direction: "asc" }] });
     const view = render(<CollectionDataView {...initial} />);
