@@ -37,7 +37,10 @@ export function SyncStatusMenu({
   balanceTransfers,
   notifications,
 }: {
-  balanceTransfers?: Pick<ReturnType<typeof useClientBalanceTransfers>, "items" | "error" | "retry">;
+  balanceTransfers?: Pick<
+    ReturnType<typeof useClientBalanceTransfers>,
+    "items" | "error" | "retry"
+  >;
   notifications?: Pick<
     ReturnType<typeof useStaffNotifications>,
     "pendingReadIds" | "queueError" | "retryQueue" | "canQueueReads"
@@ -194,11 +197,9 @@ export function SyncStatusMenu({
                   {notifications.queueError}
                 </p>
               ) : null}
-              {notifications.canQueueReads && (notificationCount > 0 || notifications.queueError) ? (
-                <PaperButton
-                  disabled={!online}
-                  onClick={() => void notifications.retryQueue()}
-                >
+              {notifications.canQueueReads &&
+              (notificationCount > 0 || notifications.queueError) ? (
+                <PaperButton disabled={!online} onClick={() => void notifications.retryQueue()}>
                   Повторить
                 </PaperButton>
               ) : null}

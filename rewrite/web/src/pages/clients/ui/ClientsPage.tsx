@@ -12,8 +12,8 @@ import {
 import { useOfflineStorage } from "@/entities/offline-storage";
 import { useStaffSession } from "@/entities/session";
 import {
-  canAccessBalanceTransfers,
   ClientBalanceTransfersPanel,
+  canAccessBalanceTransfers,
   useClientBalanceTransfers,
 } from "@/features/client-balance-transfers";
 import {

@@ -163,16 +163,15 @@ export function PaymentCreateDrawer({
       paidAt: instant ?? "",
       comment,
       commandId: pending?.commandId ?? draftCommandId,
-    })
-      .then(
-        () => setDraftError(null),
-        (failure) =>
-          setDraftError(
-            failure instanceof Error
-              ? failure.message
-              : "Черновик платежа не удалось сохранить на устройстве.",
-          ),
-      );
+    }).then(
+      () => setDraftError(null),
+      (failure) =>
+        setDraftError(
+          failure instanceof Error
+            ? failure.message
+            : "Черновик платежа не удалось сохранить на устройстве.",
+        ),
+    );
   }, [
     open,
     clearingDraft,
