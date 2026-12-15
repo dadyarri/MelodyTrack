@@ -136,7 +136,9 @@
 
 .filters > div:not(.staffFilter),
 .staffFilter > div,
-.form label {
+.formFields > label,
+.clientField > label,
+.appointmentTimes > label {
   display: grid;
   min-width: 0;
   gap: 6px;
@@ -1008,6 +1010,49 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: 12px;
+}
+
+.seriesDays,
+.seriesConflictDates {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.seriesDays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.seriesDay {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.seriesConflicts {
+  display: grid;
+  gap: 12px;
+}
+
+.seriesConflictDates {
+  display: grid;
+  gap: 8px;
+  border-block-start: 1px solid var(--color-line);
+  padding-block-start: 8px;
+}
+
+.seriesConflictDate,
+.seriesConflictReason {
+  display: block;
+}
+
+.seriesConflictReason {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 
 .help {

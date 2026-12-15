@@ -30,6 +30,9 @@ internal static class AuditPresentation
         new("appointment.room_detach", "Снятие назначения помещения", "appointment"),
         new("appointment.result_set", "Запись результата занятия", "appointment"),
         new("appointment.result_retracted", "Отмена результата занятия", "appointment"),
+        new("appointment.series_plan_edited", "Изменение плана серии", "appointment"),
+        new("appointment.series_skipped", "Явный пропуск занятия серии", "appointment"),
+        new("appointment.series_conflict_resolved", "Решение по конфликту серии", "appointment"),
         new("payment.created", "Создание платежа", "payment"),
         new("payment.corrected", "Исправление платежа", "payment"),
         new("payment.deleted", "Удаление платежа", "payment"),
@@ -74,7 +77,7 @@ internal static class AuditPresentation
         new("access.staff_PasskeyRemoved", "Удаление ключа доступа", "access"),
         new("access.staff_SecondFactorChanged", "Изменение второго фактора", "access"),
         new("access.staff_SessionStarted", "Начало сессии сотрудника", "access"),
-        new("access.staff_SessionRefreshed", "Обновление сессии сотрудника", "access"),
+        new("access.staff_SessionResumed", "Возобновление сессии сотрудника", "access"),
         new("access.staff_SessionsRevoked", "Отзыв сессий сотрудника", "access"),
         new("access.staff_AccountAccessChanged", "Изменение доступа сотрудника", "access"),
         new("client-source.create", "Создание источника клиентов", "catalogue"),
@@ -104,6 +107,9 @@ internal static class AuditPresentation
         ["name"] = "Название помещения",
         ["isArchived"] = "Статус помещения",
         ["startsAt"] = "Начало занятия",
+        ["weeklyHours"] = "Недельный план (МСК)",
+        ["seriesSequenceNumber"] = "Порядковый номер в серии",
+        ["conflictResolution"] = "Состояние конфликта",
         ["deletedAt"] = "Время удаления",
         ["durationMinutes"] = "Длительность",
         ["staffId"] = "Преподаватель",
@@ -168,7 +174,6 @@ internal static class AuditPresentation
             details.Add(new("Сотрудник", null, null, entry.TargetStaffName));
         if (entry.Action is "appointment.delete")
             details.Add(new("Запись в расписании", "В расписании", "Удалена", null));
-        var hasAssignmentNames = false;
         foreach (var field in document.RootElement.EnumerateObject())
         {
             if (field.Value.ValueKind == JsonValueKind.True && ChangeFlags.TryGetValue(field.Name, out var changed))
@@ -176,7 +181,7 @@ internal static class AuditPresentation
             if (field is { Name: "commentChanged", Value.ValueKind: JsonValueKind.True })
                 details.Add(new("Комментарий", null, null, entry.Action switch
                 {
-                    "room.create" => "Добавлен",
+                    "room.create" or "appointment.series_skipped" => "Добавлен",
                     "room.delete" => "Удалён вместе с помещением",
                     _ => "Изменён",
                 }));
@@ -190,8 +195,8 @@ internal static class AuditPresentation
             if (field.Name is "roomId" or "staffId" or "serviceId" or "sourceServiceId" or "targetServiceId"
                 or "categoryId" or "sourceId")
             {
-                var previous = ReadAssignment(field, "before", assignments.RootElement, ref hasAssignmentNames);
-                var current = ReadAssignment(field, "after", assignments.RootElement, ref hasAssignmentNames);
+                var previous = ReadAssignment(field, "before", assignments.RootElement);
+                var current = ReadAssignment(field, "after", assignments.RootElement);
                 if (previous is not null || current is not null) details.Add(new(label, previous, current, null));
                 continue;
             }
@@ -199,8 +204,8 @@ internal static class AuditPresentation
             var after = ReadValue(field, "after");
             if (before is not null || after is not null) details.Add(new(label, before, after, null));
         }
-        if (hasAssignmentNames)
-            details.Add(new("Названия и имена", null, null, "Показаны по текущим справочникам"));
+        if (entry.SeriesSkipReasonCode is { } skipReason)
+            details.Add(new("Причина пропуска", null, null, SeriesConflictReason(skipReason)));
 
         if (entry.Reason is "init_migration")
             details.Add(new("Причина", null, null, "Миграция данных"));
@@ -219,15 +224,27 @@ internal static class AuditPresentation
             entry.RecordedAt, authorLabel, details);
     }
 
-    private static string? ReadAssignment(JsonProperty field, string direction, JsonElement names, ref bool hasNames)
+    internal static string SeriesConflictReason(string code) => code switch
+    {
+        "scheduleUnavailable" => "Нет графика преподавателя",
+        "outsideWorkingHours" => "Вне рабочего времени",
+        "break" => "Перерыв преподавателя",
+        "staffVacation" => "Отпуск преподавателя",
+        "clientVacation" => "Отпуск клиента",
+        "client" => "Клиент занят",
+        "staff" => "Преподаватель занят",
+        "room" => "Помещение занято",
+        "seriesOverlap" => "Пересечение занятий серии",
+        "pastDate" => "Прошедшая дата",
+        _ => "Время недоступно",
+    };
+
+    private static string? ReadAssignment(JsonProperty field, string direction, JsonElement names)
     {
         if (!field.Value.TryGetProperty(direction, out var value)) return null;
         if (value.ValueKind == JsonValueKind.Null) return "Не назначено";
         if (names.TryGetProperty(field.Name + "." + direction, out var name) && name.ValueKind == JsonValueKind.String)
-        {
-            hasNames = true;
             return name.GetString();
-        }
         return "Назначение есть, название недоступно";
     }
 
@@ -253,6 +270,17 @@ internal static class AuditPresentation
                 amount.ToString("N2", Russian) + " ₽",
             ("paymentQuantity", JsonValueKind.Number) when value.TryGetInt32(out var quantity) =>
                 quantity.ToString(Russian),
+            ("seriesSequenceNumber", JsonValueKind.Number) when value.TryGetInt64(out var sequenceNumber) =>
+                sequenceNumber.ToString(Russian),
+            ("weeklyHours", JsonValueKind.Array) => FormatWeeklyHours(value),
+            ("conflictResolution", JsonValueKind.String) => value.GetString() switch
+            {
+                "pending" => "Ожидает решения",
+                "created" => "Занятие создано",
+                "skipped" => "Занятие пропущено",
+                "expired" => "Дата истекла",
+                _ => null,
+            },
             ("status", JsonValueKind.String) => value.GetString() switch
             {
                 "scheduled" => "Запланировано",
@@ -292,5 +320,22 @@ internal static class AuditPresentation
             ("clientIds", JsonValueKind.Array) => value.GetArrayLength().ToString(Russian),
             _ => null,
         };
+    }
+
+    private static string? FormatWeeklyHours(JsonElement value)
+    {
+        string[] days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+        if (value.GetArrayLength() != days.Length) return null;
+
+        var slots = new List<string>();
+        for (var day = 0; day < days.Length; day++)
+        {
+            var item = value[day];
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var hour) || hour is < -1 or > 23)
+                return null;
+            if (hour >= 0) slots.Add($"{days[day]} {hour:00}:00");
+        }
+
+        return string.Join(", ", slots);
     }
 }

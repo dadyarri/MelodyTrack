@@ -38,7 +38,8 @@ public sealed record StaffSecurityProfile(bool HasPassword, bool AuthenticatorEn
 public enum StaffSecurityOperation
 {
     InvitationCreated, RecoveryStarted, CredentialsRegistered, PasswordChanged, AuthenticatorEnabled, AuthenticatorDisabled,
-    PasskeyAdded, PasskeyRemoved, SecondFactorChanged, SessionStarted, SessionRefreshed, SessionsRevoked, AccountAccessChanged
+    PasskeyAdded, PasskeyRemoved, SecondFactorChanged, SessionStarted, SessionRefreshed, SessionsRevoked, AccountAccessChanged,
+    SessionResumed
 }
 
 public interface IStaffCredentialStore
@@ -434,7 +435,8 @@ public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, IC
         await tx.RotateRefreshAsync(session.Id, Hash(refresh), ct);
         await tx.AddAccessAsync(session.Id, Hash(access), ct);
         if (activate) await tx.ActivateSessionAsync(session.Id, ct);
-        await tx.AuditAsync(account.Id, account.Id, StaffSecurityOperation.SessionRefreshed, session.Id, ct);
+        await tx.AuditAsync(account.Id, account.Id,
+            activate ? StaffSecurityOperation.SessionResumed : StaffSecurityOperation.SessionRefreshed, session.Id, ct);
         return new StaffCredentialResult.Tokens(access, refresh, account.Id);
     }
     private long? VerifyAuthenticator(StaffCredentialAccount account, string? code, DateTimeOffset now)

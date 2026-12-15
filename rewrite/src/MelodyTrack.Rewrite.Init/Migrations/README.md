@@ -1,5 +1,27 @@
 # Миграции SQL и C#
 
+`0073_CreateRecurringWork.sql` adds the Quartz 3.19.1 scheduler tables
+(`public.qrtz_*`) and `public.recurring_work_positions`. Apply this step before
+starting the API version that hosts Quartz. These tables start empty.
+
+`0074_CreateCalendarSeries.sql` adds the series plan and cursor, optional
+series membership on calendar meetings, explicit skips and detected conflicts.
+Facts are keyed by series and original sequence number. The migration adds
+no series membership to existing meetings and imports no historical records.
+
+`0075_AuditCalendarSeries.sql` adds transactional journal entries for series
+plan edits, explicit skips and conflict resolutions.
+
+`0076_RemoveBackgroundSessionRefreshFromAudit.sql` removes legacy staff
+session refresh entries from the common journal and stops forwarding new
+background refreshes. Explicit resumptions use a separate operation.
+
+`0077_AddCalendarSeriesCommandReceipts.sql` enables durable replay for
+calendar series commands.
+
+`0078_RecordCalendarSeriesSkipReasons.sql` stores the conflict reason code
+on new skips confirmed during series creation. Historical reasons stay unset.
+
 `0048_AddBalanceTransferPermission.sql` adds the `balance_transfer` permission;
 `0049_CreateBalanceTransfers.sql` grants it to administrators, creates an
 immutable transfer history with protected comments and idempotency fingerprints.

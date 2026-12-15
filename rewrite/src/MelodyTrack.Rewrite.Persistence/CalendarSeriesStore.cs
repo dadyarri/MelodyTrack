@@ -1,0 +1,194 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using CSharpFunctionalExtensions;
+using MelodyTrack.Rewrite.Application;
+using MelodyTrack.Rewrite.Domain;
+using MelodyTrack.Rewrite.Persistence.Access;
+
+namespace MelodyTrack.Rewrite.Persistence;
+
+/// <summary>Persists authorized decisions on individual series conflicts.</summary>
+public sealed class CalendarSeriesStore(Database database) : ICalendarSeriesStore
+{
+    private const string CreateOperation = "calendar.series.create";
+    private const string SkipOperation = "calendar.series.skip_conflict";
+
+    /// <inheritdoc />
+    public async Task<Result<CalendarSeriesCreation, ErrorList>> CreateAsync(CreateCalendarSeries command, StaffId author,
+        IReadOnlyList<CalendarSeriesOccurrence> occurrences, CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var resources = command.ClientIds.Select(id => ("client", id))
+            .Append(("staff", command.StaffId)).Append(("service", command.ServiceId))
+            .Append(("command", command.CommandId))
+            .Concat(command.RoomId is { } room ? [("room", room)] : []);
+        await SchedulingLocks.AcquireAsync(tx, resources, cancellationToken);
+        var authorRole = await ReadWriterRoleAsync(tx, author, cancellationToken);
+        if (authorRole is null) return ErrorList.Single(new ModelError.Forbidden());
+        var access = await StaffPolicyStore.AuthorizeWriteAsync(tx, author, StaffPermission.SchedulePlan,
+            occurrences.Select(slot => slot.StartsAt).ToArray(), cancellationToken, subjectOwner: new StaffId(command.StaffId));
+        if (access.IsFailure) return access.Error;
+        var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command));
+        var createdCount = occurrences.Count - command.SkipNumbers.Count;
+        var receipt = await ReadReceiptAsync(tx, command.CommandId, cancellationToken);
+        if (receipt is not null)
+            return Matches(receipt, CreateOperation, author, fingerprint)
+                ? new CalendarSeriesCreation(receipt.Target, [], createdCount) : ErrorList.Single(new CalendarError.IdempotencyConflict());
+
+        var currentAt = await tx.Query("SELECT clock_timestamp() AT TIME ZONE 'UTC'").GetSingleAsync<DateTime>(cancellationToken);
+        var now = new DateTimeOffset(DateTime.SpecifyKind(currentAt, DateTimeKind.Utc));
+        var booking = new CreateCalendarAppointment(command.CommandId, command.ClientIds, command.ServiceId,
+            command.StaffId, command.RoomId, occurrences[0].StartsAt);
+        var duration = await CalendarStore.ReadBookingDurationAsync(tx, booking, cancellationToken);
+        if (duration.IsFailure) return duration.Error;
+
+        var conflicts = new List<CalendarSeriesConflict>();
+        var skipped = command.SkipNumbers.ToHashSet();
+        DateTimeOffset? previousEnd = null;
+        foreach (var slot in occurrences)
+        {
+            var end = slot.StartsAt.AddMinutes(duration.Value);
+            var issue = CalendarStore.IsCreationDateAllowed(authorRole, slot.StartsAt, now)
+                ? (await CalendarStore.CheckAvailabilityAsync(tx, command.ClientIds, command.StaffId,
+                    command.RoomId, slot.StartsAt, end, Guid.Empty, cancellationToken))?.Issues[0]
+                : new DomainIssue(new AppointmentError.OutsideEditableMonth(), "startsAt");
+            if (issue is null && previousEnd > slot.StartsAt)
+                issue = new DomainIssue(new AvailabilityError.Conflict("seriesOverlap"), "startsAt");
+            if (issue is not null)
+                conflicts.Add(new CalendarSeriesConflict(slot, issue));
+            if (skipped.Contains(slot.Number))
+            {
+                if (issue is null) return ErrorList.Single(new ModelError.InvalidState(), "seriesConflict");
+            }
+            else if (issue is null)
+                previousEnd = end;
+        }
+        if (conflicts.Any(conflict => !skipped.Contains(conflict.Occurrence.Number)))
+            return new CalendarSeriesCreation(null, conflicts, 0);
+
+        var series = Guid.NewGuid();
+        if (!await InsertReceiptAsync(tx, command.CommandId, CreateOperation, series, author, fingerprint, cancellationToken))
+            return ErrorList.Single(new CalendarError.IdempotencyConflict());
+        await tx.Query("""
+            INSERT INTO public.calendar_series(id,client_id,second_client_id,service_id,duration_minutes,staff_id,
+                room_id,starts_on,ends_on,next_sequence_number,weekly_hours)
+            VALUES (@series,@client,@second,@service,@duration,@staff,@room,@starts,@ends,@next,@hours)
+            """).WithParameter("series", series).WithParameter("client", command.ClientIds[0])
+            .WithParameter("second", command.ClientIds.Count == 2 ? command.ClientIds[1] : (Guid?)null, System.Data.DbType.Guid)
+            .WithParameter("service", command.ServiceId).WithParameter("duration", duration.Value)
+            .WithParameter("staff", command.StaffId).WithParameter("room", command.RoomId, System.Data.DbType.Guid)
+            .WithParameter("starts", command.StartsOn.ToDateTime(TimeOnly.MinValue), System.Data.DbType.Date)
+            .WithParameter("ends", command.EndsOn.ToDateTime(TimeOnly.MinValue), System.Data.DbType.Date)
+            .WithParameter("next", (long)occurrences.Count + 1).WithParameter("hours", command.WeeklyHours.ToArray())
+            .ExecuteAsync(cancellationToken);
+
+        await AuditContext.SetStaffAsync(tx, author, command.CommandId, CreateOperation, cancellationToken);
+        var skipReasons = conflicts.ToDictionary(conflict => conflict.Occurrence.Number, conflict => conflict.ReasonCode);
+        foreach (var slot in occurrences)
+        {
+            if (skipped.Contains(slot.Number))
+            {
+                await tx.Query("""
+                    INSERT INTO public.calendar_series_skips(series_id,series_sequence_number,starts_at,author_staff_id,reason_code)
+                    VALUES (@series,@number,@start,@author,@reason)
+                    """).WithParameter("series", series).WithParameter("number", slot.Number)
+                    .WithParameter("start", slot.StartsAt).WithParameter("author", author.Value)
+                    .WithParameter("reason", skipReasons[slot.Number]).ExecuteAsync(cancellationToken);
+                continue;
+            }
+
+            var meetingCommand = booking with { CommandId = Guid.NewGuid(), StartsAt = slot.StartsAt };
+            await tx.Query("SET CONSTRAINTS public.audit_calendar_meeting_create DEFERRED").ExecuteAsync(cancellationToken);
+            var meeting = await CalendarStore.InsertMeetingAsync(tx, meetingCommand, author, duration.Value,
+                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(meetingCommand)), cancellationToken, series, slot.Number);
+            if (meeting.IsFailure) return meeting.Error;
+            await tx.Query("SET CONSTRAINTS public.audit_calendar_meeting_create IMMEDIATE").ExecuteAsync(cancellationToken);
+        }
+        await tx.CommitAsync(cancellationToken);
+        return new CalendarSeriesCreation(series, [], createdCount);
+    }
+
+    /// <inheritdoc />
+    public async Task<UnitResult<ErrorList>> SkipConflictAsync(SkipCalendarSeriesConflict command, StaffId author,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [("command", command.CommandId)], cancellationToken);
+        if (await ReadWriterRoleAsync(tx, author, cancellationToken) is null) return Failure(new ModelError.Forbidden());
+
+        var conflict = await tx.Query("""
+            SELECT desired_start AS "StartsAt", desired_staff_id AS "StaffId", desired_room_id AS "RoomId",
+                resolution AS "Resolution"
+            FROM public.calendar_series_conflicts WHERE series_id=@series AND series_sequence_number=@number
+            FOR UPDATE
+            """).WithParameter("series", command.SeriesId).WithParameter("number", command.SequenceNumber)
+            .GetSingleOrDefaultAsync<ConflictRow>(cancellationToken);
+        if (conflict is null) return Failure(new ModelError.NotFound());
+        var startsAt = new DateTimeOffset(DateTime.SpecifyKind(conflict.StartsAt, DateTimeKind.Utc));
+        var access = await StaffPolicyStore.AuthorizeWriteAsync(tx, author, StaffPermission.SchedulePlan, [startsAt],
+            cancellationToken, subjectOwner: new StaffId(conflict.StaffId));
+        if (access.IsFailure) return access;
+
+        var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command));
+        var receipt = await ReadReceiptAsync(tx, command.CommandId, cancellationToken);
+        if (receipt is not null)
+            return Matches(receipt, SkipOperation, author, fingerprint)
+                ? UnitResult.Success<ErrorList>() : Failure(new CalendarError.IdempotencyConflict());
+
+        if (conflict.Resolution != "pending" || command.Expected != new CalendarPlacement(startsAt, conflict.StaffId, conflict.RoomId))
+            return Failure(new ModelError.InvalidState());
+        var now = await tx.Query("SELECT clock_timestamp() AT TIME ZONE 'UTC'").GetSingleAsync<DateTime>(cancellationToken);
+        if (conflict.StartsAt <= now) return Failure(new ModelError.InvalidState());
+
+        if (!await InsertReceiptAsync(tx, command.CommandId, SkipOperation, command.SeriesId, author, fingerprint, cancellationToken))
+            return Failure(new CalendarError.IdempotencyConflict());
+
+        await AuditContext.SetStaffAsync(tx, author, command.CommandId, SkipOperation, cancellationToken);
+        await tx.Query("""
+            INSERT INTO public.calendar_series_skips(series_id,series_sequence_number,starts_at,author_staff_id)
+            SELECT series_id,series_sequence_number,desired_start,@author
+            FROM public.calendar_series_conflicts WHERE series_id=@series AND series_sequence_number=@number;
+
+            UPDATE public.calendar_series_conflicts
+            SET resolution='skipped', resolved_at=clock_timestamp(), resolved_by_staff_id=@author
+            WHERE series_id=@series AND series_sequence_number=@number;
+            """).WithParameter("series", command.SeriesId).WithParameter("number", command.SequenceNumber)
+            .WithParameter("author", author.Value).ExecuteAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return UnitResult.Success<ErrorList>();
+    }
+
+    private static UnitResult<ErrorList> Failure(DomainError error) =>
+        UnitResult.Failure(ErrorList.Single(error, "seriesConflict"));
+
+    private static Task<string?> ReadWriterRoleAsync(DatabaseTransaction tx, StaffId author, CancellationToken cancellationToken) =>
+        tx.Query("""
+            SELECT role::text FROM public.staff_access_state
+            WHERE staff_id=@author AND role IN ('administrator','superuser') AND NOT is_blocked AND NOT is_archived
+            FOR SHARE
+            """).WithParameter("author", author.Value).GetSingleOrDefaultAsync<string>(cancellationToken);
+
+    private static Task<ReceiptRow?> ReadReceiptAsync(DatabaseTransaction tx, Guid commandId, CancellationToken cancellationToken) =>
+        tx.Query("""
+            SELECT family AS "Family", operation AS "Operation", target_id AS "Target", author_staff_id AS "Author",
+                request_fingerprint AS "Fingerprint"
+            FROM public.command_receipts WHERE command_id=@command
+            """).WithParameter("command", commandId).GetSingleOrDefaultAsync<ReceiptRow>(cancellationToken);
+
+    private static bool Matches(ReceiptRow receipt, string operation, StaffId author, byte[] fingerprint) =>
+        receipt.Family == "calendar_series" && receipt.Operation == operation && receipt.Author == author.Value
+        && receipt.Fingerprint is not null && CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, fingerprint);
+
+    private static Task<bool> InsertReceiptAsync(DatabaseTransaction tx, Guid commandId, string operation, Guid series,
+        StaffId author, byte[] fingerprint, CancellationToken cancellationToken) =>
+        tx.Query("""
+            INSERT INTO public.command_receipts(family,operation,command_id,target_id,author_staff_id,request_fingerprint)
+            VALUES ('calendar_series',@operation,@command,@series,@author,@fingerprint)
+            ON CONFLICT (command_id) DO NOTHING RETURNING true
+            """).WithParameter("series", series).WithParameter("author", author.Value)
+            .WithParameter("operation", operation).WithParameter("command", commandId)
+            .WithParameter("fingerprint", fingerprint).GetSingleOrDefaultAsync<bool>(cancellationToken);
+
+    private sealed record ConflictRow(DateTime StartsAt, Guid StaffId, Guid? RoomId, string Resolution);
+    private sealed record ReceiptRow(string Family, string Operation, Guid Target, Guid? Author, byte[]? Fingerprint);
+}

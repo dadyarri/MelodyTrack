@@ -15,8 +15,11 @@ import type {
   CalendarDraft,
   CalendarFilter,
   CalendarPlacement,
+  CreateSeriesCommand,
+  SeriesConflict,
 } from "@/entities/calendar";
 import {
+  createCalendarSeries,
   deleteCalendarAppointment,
   editCalendarAppointment,
   getCalendarAppointment,
@@ -30,6 +33,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { SnapshotLabel, useErrorNotification } from "@/shared/ui/notifications";
 import {
   PaperButton,
+  PaperCheckbox,
   PaperConfirm,
   PaperDialog,
   PaperDrawer,
@@ -93,6 +97,13 @@ const weekdayLabel = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
   weekday: "short",
 });
+const conflictDateLabel = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 const timeLabel = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
   hour: "2-digit",
@@ -111,6 +122,7 @@ type EventPosition = {
 };
 type CreationFilters = Pick<CalendarFilter, "clientId" | "staffId" | "serviceId" | "roomId">;
 const hourHeight = 88;
+const weekdayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const statusLabels = {
   scheduled: "Запланировано",
   completed: "Завершено",
@@ -1679,7 +1691,7 @@ function AppointmentDialog({
 }) {
   const formId = useId();
   const calendar = useCalendarOffline();
-  const { status } = useStaffSession();
+  const { status, staff, mutate } = useStaffSession();
   const id = useRef(uuidv7());
   const initialized = useRef(false);
   const draftWrites = useRef<Promise<void>>(Promise.resolve());
@@ -1691,6 +1703,17 @@ function AppointmentDialog({
   const [staffId, setStaffId] = useState("");
   const [roomId, setRoomId] = useState("");
   const [startsAt, setStartsAt] = useState(() => moscowInput(new Date(), true));
+  const [repeat, setRepeat] = useState(false);
+  const [endsOn, setEndsOn] = useState("");
+  const [repeatDays, setRepeatDays] = useState<number[] | null>(null);
+  const [repeatTimes, setRepeatTimes] = useState<Partial<Record<number, string>>>({});
+  const [seriesPending, setSeriesPending] = useState<CreateSeriesCommand | null>(null);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [seriesPreview, setSeriesPreview] = useState<{
+    key: string;
+    conflicts: SeriesConflict[];
+    skips: number[];
+  } | null>(null);
   const [restored, setRestored] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1704,6 +1727,27 @@ function AppointmentDialog({
   const canCreate = calendar.ready || onlineFallback;
   const selectedService = options?.services.find((item) => item.id === serviceId);
   const startInstant = instantFromMoscow(startsAt);
+  const startsOn = startsAt.split("T")[0] ?? "";
+  const firstWeekday = startInstant ? (new Date(`${startsOn}T12:00:00Z`).getUTCDay() + 6) % 7 : 0;
+  const activeDays = repeatDays ?? [firstWeekday];
+  const weeklyTimes = weekdayNames.map((_, day) => repeatTimes[day] ?? startsAt.slice(11));
+  const weeklyHours = weeklyTimes.map((time, day) =>
+    activeDays.includes(day) ? Number(time.slice(0, 2)) : -1,
+  );
+  const seriesKey = JSON.stringify([
+    clientIds,
+    serviceId,
+    staffId,
+    roomId,
+    startsOn,
+    endsOn,
+    weeklyHours,
+  ]);
+  const preview = seriesPreview?.key === seriesKey ? seriesPreview : null;
+  const allConflictsSkipped =
+    preview?.conflicts.every((item) => preview.skips.includes(item.number)) ?? false;
+  const showConflicts = open && repeat && conflictsOpen && preview !== null;
+  const canRepeat = staff?.role === "administrator" || staff?.role === "superuser";
   const calculatedEnd =
     startInstant && selectedService
       ? new Date(new Date(startInstant).getTime() + selectedService.durationMinutes * 60_000)
@@ -1722,6 +1766,12 @@ function AppointmentDialog({
     if (!open) {
       initialized.current = false;
       setRestored(false);
+      setRepeat(false);
+      setEndsOn("");
+      setRepeatDays(null);
+      setRepeatTimes({});
+      setSeriesPreview(null);
+      setConflictsOpen(false);
       return;
     }
     let active = true;
@@ -1856,7 +1906,16 @@ function AppointmentDialog({
           selectedService &&
           staffId &&
           draft.startsAt &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt)),
+          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt)) &&
+      (!repeat ||
+        (canRepeat &&
+          browserOnline &&
+          status === "authenticated" &&
+          endsOn &&
+          endsOn >= startsOn &&
+          activeDays.length > 0 &&
+          activeDays.every((day) => /^\d{2}:00$/.test(weeklyTimes[day] ?? "")) &&
+          (!preview || allConflictsSkipped))),
   );
   const changeField = (setter: (value: string) => void, value: string) => {
     draftCleared.current = false;
@@ -1879,7 +1938,8 @@ function AppointmentDialog({
       busy ||
       clearingDraft ||
       uncertainCommand ||
-      calendar.unknownCommand
+      calendar.unknownCommand ||
+      seriesPending
     )
       return;
     setClearingDraft(true);
@@ -1903,8 +1963,7 @@ function AppointmentDialog({
       setClearingDraft(false);
     }
   }
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (!canSubmit) return;
     const retryingUnknown = uncertainCommand !== null;
     const command =
@@ -1917,6 +1976,69 @@ function AppointmentDialog({
         roomId: roomId || null,
         startsAt: draft.startsAt,
       });
+    if (repeat && !uncertainCommand) {
+      const series = seriesPending ?? {
+        commandId: command.commandId,
+        clientIds: command.clientIds,
+        serviceId: command.serviceId,
+        staffId: command.staffId,
+        roomId: command.roomId,
+        startsOn,
+        endsOn,
+        weeklyHours,
+        skipNumbers: preview?.skips ?? [],
+      };
+      setBusy(true);
+      setError(null);
+      setSeriesPending(series);
+      try {
+        const result = await mutate(
+          (api, signal) => createCalendarSeries(api, signal, series),
+          new AbortController().signal,
+        );
+        setSeriesPending(null);
+        if (result.seriesId === null) {
+          setSeriesPreview({
+            key: seriesKey,
+            conflicts: result.conflicts,
+            skips: series.skipNumbers,
+          });
+          setConflictsOpen(true);
+          return;
+        }
+
+        const message =
+          result.createdCount === 0
+            ? "Все даты пропущены. Занятия не созданы."
+            : "Серия занятий создана.";
+        draftCleared.current = true;
+        setHasDraft(false);
+        id.current = uuidv7();
+        try {
+          await draftWrites.current;
+          await calendar.removeDraft();
+        } catch {
+          onSaved(`${message} Сохранённый черновик очистить не удалось.`);
+          return;
+        }
+        onSaved(message);
+      } catch (cause) {
+        if (
+          cause instanceof ApiError &&
+          cause.status >= 400 &&
+          cause.status < 500 &&
+          cause.status !== 429
+        ) {
+          setSeriesPending(null);
+          setSeriesPreview(null);
+          id.current = uuidv7();
+        }
+        setError(cause instanceof Error ? cause.message : "Серию не удалось сохранить.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -1978,6 +2100,10 @@ function AppointmentDialog({
   }
   const close = () => {
     if (busy || clearingDraft) return;
+    if (seriesPending) {
+      setError("Результат отправки серии пока неизвестен. Повторите отправку без изменений.");
+      return;
+    }
     if (uncertainCommand && calendar.unknownCommand?.commandId !== uncertainCommand.commandId) {
       setError(
         "Сервер ещё не подтвердил результат, а команда пока не сохранена провайдером. Повторите исходную команду.",
@@ -1990,7 +2116,7 @@ function AppointmentDialog({
     <PaperDrawer
       open={open}
       onClose={close}
-      title="Новое разовое занятие"
+      title={repeat ? "Новая серия занятий" : "Новое разовое занятие"}
       footer={
         <div className={styles.formActions}>
           <PaperButton
@@ -2003,6 +2129,7 @@ function AppointmentDialog({
               busy ||
               clearingDraft ||
               Boolean(uncertainCommand) ||
+              Boolean(seriesPending) ||
               Boolean(calendar.unknownCommand)
             }
           >
@@ -2018,15 +2145,26 @@ function AppointmentDialog({
             loading={busy}
             disabled={!canSubmit}
           >
-            {uncertainCommand ? "Повторить отправку" : "Создать занятие"}
+            {uncertainCommand || seriesPending
+              ? "Повторить отправку"
+              : repeat
+                ? "Создать серию"
+                : "Создать занятие"}
           </PaperButton>
         </div>
       }
     >
-      <form id={formId} className={styles.form} onSubmit={submit}>
+      <form
+        id={formId}
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <fieldset
           className={styles.formFields}
-          disabled={busy || clearingDraft || Boolean(uncertainCommand)}
+          disabled={busy || clearingDraft || Boolean(uncertainCommand) || Boolean(seriesPending)}
         >
           <div>
             <div className={styles.clientField}>
@@ -2182,7 +2320,7 @@ function AppointmentDialog({
           </label>
           <label htmlFor={`${formId}-date`}>
             <span>
-              Дата занятия
+              {repeat ? "Начало серии" : "Дата занятия"}
               <span className={layout.required} aria-hidden="true">
                 *
               </span>
@@ -2224,6 +2362,71 @@ function AppointmentDialog({
               />
             </label>
           </div>
+          {canRepeat && !uncertainCommand ? (
+            <div>
+              <PaperCheckbox
+                checked={repeat}
+                disabled={Boolean(seriesPending)}
+                onCheckedChange={(value) => {
+                  setRepeat(value);
+                  setSeriesPreview(null);
+                  setError(null);
+                  id.current = uuidv7();
+                }}
+              >
+                Повторять каждую неделю
+              </PaperCheckbox>
+            </div>
+          ) : null}
+          {repeat ? (
+            <>
+              <label htmlFor={`${formId}-series-end`}>
+                <span>
+                  Последняя дата серии
+                  <span className={layout.required} aria-hidden="true">
+                    *
+                  </span>
+                </span>
+                <DateInput
+                  id={`${formId}-series-end`}
+                  aria-label="Последняя дата серии (обязательно)"
+                  value={endsOn || null}
+                  onChange={(value) => setEndsOn(value ?? "")}
+                />
+              </label>
+              <fieldset aria-label="Дни недели" className={styles.seriesDays}>
+                {weekdayNames.map((label, day) => (
+                  <div key={label} className={styles.seriesDay}>
+                    <PaperCheckbox
+                      checked={activeDays.includes(day)}
+                      onCheckedChange={(checked) =>
+                        setRepeatDays(
+                          checked
+                            ? [...activeDays, day].sort()
+                            : activeDays.filter((item) => item !== day),
+                        )
+                      }
+                    >
+                      {label}
+                    </PaperCheckbox>
+                    <TimeInput
+                      aria-label={`${label}, время начала по Москве`}
+                      disabled={!activeDays.includes(day)}
+                      value={weeklyTimes[day] || null}
+                      onChange={(value) =>
+                        setRepeatTimes((times) => ({ ...times, [day]: value ?? "" }))
+                      }
+                    />
+                  </div>
+                ))}
+              </fieldset>
+              {preview ? (
+                <PaperButton onClick={() => setConflictsOpen(true)}>
+                  Конфликтующие даты ({preview.conflicts.length})
+                </PaperButton>
+              ) : null}
+            </>
+          ) : null}
         </fieldset>
         {startsAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt) ? (
           <p className={styles.error} role="alert">
@@ -2239,7 +2442,10 @@ function AppointmentDialog({
             при подключении к серверу.
           </p>
         ) : null}
-        {calendar.offline ? (
+        {repeat && (!browserOnline || status !== "authenticated") ? (
+          <p className={styles.notice}>Для создания серии подключитесь к сети.</p>
+        ) : null}
+        {calendar.offline && !repeat ? (
           <p className={styles.notice}>
             При отключённой сети команда сохранится в очереди на этом устройстве и будет отправлена
             позже.
@@ -2259,6 +2465,67 @@ function AppointmentDialog({
           ) : null}
         </div>
       </form>
+      <PaperDrawer
+        open={showConflicts}
+        onClose={() => {
+          if (!busy) setConflictsOpen(false);
+        }}
+        title="Конфликты серии"
+        footer={
+          <PaperButton
+            variant="primary"
+            loading={busy}
+            disabled={!canSubmit}
+            onClick={() => void submit()}
+          >
+            {seriesPending ? "Повторить отправку" : "Создать с пропусками"}
+          </PaperButton>
+        }
+      >
+        {preview ? (
+          <div className={styles.seriesConflicts}>
+            <PaperCheckbox
+              checked={allConflictsSkipped}
+              disabled={busy || Boolean(seriesPending)}
+              onCheckedChange={(checked) =>
+                setSeriesPreview({
+                  ...preview,
+                  skips: checked ? preview.conflicts.map((item) => item.number) : [],
+                })
+              }
+            >
+              Пропустить все даты
+            </PaperCheckbox>
+            <fieldset aria-label="Даты для пропуска" className={styles.seriesConflictDates}>
+              {preview.conflicts.map((item) => (
+                <PaperCheckbox
+                  key={item.number}
+                  checked={preview.skips.includes(item.number)}
+                  disabled={busy || Boolean(seriesPending)}
+                  onCheckedChange={(checked) =>
+                    setSeriesPreview({
+                      ...preview,
+                      skips: checked
+                        ? [...preview.skips, item.number]
+                        : preview.skips.filter((number) => number !== item.number),
+                    })
+                  }
+                >
+                  <span className={styles.seriesConflictDate}>
+                    {conflictDateLabel.format(item.startsAt)} · {timeLabel.format(item.startsAt)}
+                  </span>
+                  <span className={styles.seriesConflictReason}>{item.message}</span>
+                </PaperCheckbox>
+              ))}
+            </fieldset>
+            {error ? (
+              <p className={layout.inlineError} role="alert">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </PaperDrawer>
     </PaperDrawer>
   );
 }

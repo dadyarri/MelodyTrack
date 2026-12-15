@@ -43,6 +43,22 @@ public sealed record EditCalendarAppointmentRequest(
 public sealed record DeleteCalendarAppointmentRequest(
     [property: JsonRequired] Guid CommandId,
     [property: JsonRequired] CalendarPlacement Expected);
+public sealed record SkipCalendarSeriesConflictRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] CalendarPlacement Expected);
+public sealed record CreateCalendarSeriesRequest(
+    [property: JsonRequired] Guid CommandId,
+    [property: JsonRequired] IReadOnlyList<Guid> ClientIds,
+    [property: JsonRequired] Guid ServiceId,
+    [property: JsonRequired] Guid StaffId,
+    Guid? RoomId,
+    [property: JsonRequired] DateOnly StartsOn,
+    [property: JsonRequired] DateOnly EndsOn,
+    [property: JsonRequired] IReadOnlyList<short> WeeklyHours,
+    [property: JsonRequired] IReadOnlyList<int> SkipNumbers);
+public sealed record CalendarSeriesConflictResponse(int Number, DateTimeOffset StartsAt, string Message);
+public sealed record CalendarSeriesCreationResponse(Guid? SeriesId, IReadOnlyList<CalendarSeriesConflictResponse> Conflicts,
+    int CreatedCount);
 
 public static class CalendarEndpoints
 {
@@ -64,6 +80,12 @@ public static class CalendarEndpoints
         Describe(endpoints.MapPost("/api/calendar/appointments/{id:guid}/deletion", DeleteAsync)
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
             .WithName("DeleteCalendarAppointment"));
+        Describe(endpoints.MapPost("/api/calendar/series/{id:guid}/conflicts/{sequenceNumber:long}/skip", SkipSeriesConflictAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("SkipCalendarSeriesConflict"));
+        Describe(endpoints.MapPost("/api/calendar/series", CreateSeriesAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("CreateCalendarSeries"));
         return endpoints;
     }
 
@@ -141,6 +163,25 @@ public static class CalendarEndpoints
         => (await editor.DeleteAsync(new DeleteCalendarAppointment(request.CommandId, id, request.Expected),
             current.Actor, cancellationToken)).ToHttpResult(MapIssue);
 
+    private static async Task<Results<NoContent, ProblemHttpResult>> SkipSeriesConflictAsync(Guid id, long sequenceNumber,
+        [FromBody] SkipCalendarSeriesConflictRequest request, CurrentStaff current, CalendarSeriesService service,
+        CancellationToken cancellationToken) =>
+        (await service.SkipConflictAsync(new SkipCalendarSeriesConflict(request.CommandId, id, sequenceNumber, request.Expected),
+            current.Actor, cancellationToken)).ToHttpResult(MapIssue);
+
+    private static async Task<Results<Ok<CalendarSeriesCreationResponse>, ProblemHttpResult>> CreateSeriesAsync(
+        [FromBody] CreateCalendarSeriesRequest request, CurrentStaff current, CalendarSeriesService service,
+        CancellationToken cancellationToken)
+    {
+        var result = await service.CreateAsync(new CreateCalendarSeries(request.CommandId, request.ClientIds, request.ServiceId,
+            request.StaffId, request.RoomId, request.StartsOn, request.EndsOn, request.WeeklyHours, request.SkipNumbers),
+            current.Actor, cancellationToken);
+        return result.ToHttpResult(created => TypedResults.Ok(new CalendarSeriesCreationResponse(created.SeriesId,
+            created.Conflicts.Select(item => new CalendarSeriesConflictResponse(item.Occurrence.Number,
+                item.Occurrence.StartsAt, AuditPresentation.SeriesConflictReason(item.ReasonCode))).ToArray(),
+            created.CreatedCount)), MapIssue);
+    }
+
     private static async Task<Results<Ok<SavedCalendarResults>, ProblemHttpResult>> SaveResultsAsync(
         Guid id, [FromBody] SaveCalendarResultsRequest request, CurrentStaff current,
         CalendarResultsService service, CancellationToken cancellationToken)
@@ -165,6 +206,7 @@ public static class CalendarEndpoints
             "client" => "У клиента уже есть занятие в выбранное время.",
             "staff" => "У преподавателя уже есть занятие в выбранное время.",
             "room" => "Помещение уже занято в выбранное время.",
+            "seriesOverlap" => "Время пересекается с другой встречей этой серии.",
             _ => "Выбранное время недоступно."
         },
         BookingError.ClientArchived => "Архивного клиента нельзя записать на занятие.",
@@ -177,6 +219,8 @@ public static class CalendarEndpoints
         AppointmentError.ClearResultFirst => "Перед удалением снимите результат с действующим списанием.",
         ModelError.InvalidState when issue.Field == "startsAt" => "Перед переносом снимите результат занятия, затем отметьте его заново.",
         ModelError.InvalidState when issue.Field == "appointment" => "Занятие изменилось или недоступно для редактирования. Обновите календарь.",
+        ModelError.InvalidState when issue.Field == "seriesConflict" => "Конфликт изменился или больше не ожидает решения. Обновите календарь.",
+        ModelError.InvalidValue when issue.Field == "weeklyHours" => "В указанном периоде нет ни одного выбранного дня недели.",
         CatalogueError.Required when issue.Field == "comment" => "Укажите причину исправления результата.",
         FinanceError.MissingPrice => "Для услуги не задана цена на начало занятия.",
         FinanceError.AmbiguousCoverage => "Не удалось однозначно определить порядок оплат. Обратитесь к администратору.",

@@ -308,8 +308,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         var currentAt = await tx.Query("SELECT clock_timestamp() AT TIME ZONE 'UTC'")
             .GetSingleAsync<DateTime>(cancellationToken);
         var now = new DateTimeOffset(DateTime.SpecifyKind(currentAt, DateTimeKind.Utc));
-        if (authorRole == "administrator" && command.StartsAt < now
-            && SchoolTime.Date(command.StartsAt) != SchoolTime.Date(now))
+        if (!IsCreationDateAllowed(authorRole, command.StartsAt, now))
             return Error(new AppointmentError.OutsideEditableMonth());
         var canonical = command with { ClientIds = command.ClientIds.Order().ToArray() };
         var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(canonical, Json));
@@ -326,45 +325,72 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             return replay is null ? Error(new ModelError.InvalidState()) : replay;
         }
 
-        var staff = await tx.Query("SELECT role::text AS \"Role\", participates_in_scheduling AS \"Participates\", is_blocked AS \"Blocked\", is_archived AS \"Archived\" FROM public.staff_access_state WHERE staff_id=@id FOR SHARE")
-            .WithParameter("id", command.StaffId).GetSingleOrDefaultAsync<ActiveRow>(cancellationToken);
-        if (staff is null || !staff.Participates || staff.Blocked || staff.Archived) return Error(new BookingError.StaffUnavailable(), "staffId");
-        var service = await tx.Query("SELECT duration_minutes AS \"DurationMinutes\", is_archived AS \"Archived\" FROM public.services WHERE id=@id FOR SHARE")
-            .WithParameter("id", command.ServiceId).GetSingleOrDefaultAsync<ServiceRow>(cancellationToken);
-        if (service is null) return Error(new ModelError.NotFound(), "serviceId");
-        if (service.Archived) return Error(new BookingError.ServiceArchived(), "serviceId");
-        if (command.RoomId is { } roomId)
-        {
-            var room = await tx.Query("SELECT is_archived AS \"Archived\" FROM public.rooms WHERE id=@id FOR SHARE")
-                .WithParameter("id", roomId).GetSingleOrDefaultAsync<ActiveRow>(cancellationToken);
-            if (room is null) return Error(new ModelError.NotFound(), "roomId");
-            if (room.Archived) return Error(new BookingError.RoomArchived(), "roomId");
-        }
-
-        var clients = await tx.Query("SELECT id AS \"Id\", is_archived AS \"Archived\" FROM public.clients WHERE id=ANY(@ids) FOR SHARE")
-            .WithParameter("ids", command.ClientIds.ToArray()).GetAllAsync<ClientRow>(cancellationToken);
-        if (clients.Count != command.ClientIds.Count) return Error(new ModelError.NotFound(), "clientIds");
-        if (clients.Any(client => client.Archived)) return Error(new BookingError.ClientArchived(), "clientIds");
-
-        var duration = service.DurationMinutes;
+        var durationResult = await ReadBookingDurationAsync(tx, command, cancellationToken);
+        if (durationResult.IsFailure) return durationResult.Error;
+        var duration = durationResult.Value;
         var endsAt = command.StartsAt.AddMinutes(duration);
         var conflict = await CheckAvailabilityAsync(tx, command.ClientIds, command.StaffId, command.RoomId,
             command.StartsAt, endsAt, Guid.Empty, cancellationToken);
         if (conflict is not null) return conflict;
 
+        var created = await InsertMeetingAsync(tx, canonical, authorId, duration, fingerprint, cancellationToken);
+        if (created.IsFailure) return created.Error;
+        await tx.CommitAsync(cancellationToken);
+        return created;
+    }
+
+    internal static bool IsCreationDateAllowed(string? authorRole, DateTimeOffset startsAt, DateTimeOffset now) =>
+        authorRole != "administrator" || SchoolTime.Date(startsAt) >= SchoolTime.Date(now);
+
+    internal static async Task<Result<int, ErrorList>> ReadBookingDurationAsync(DatabaseTransaction tx,
+        CreateCalendarAppointment command, CancellationToken cancellationToken)
+    {
+        var staff = await tx.Query("SELECT role::text AS \"Role\", participates_in_scheduling AS \"Participates\", is_blocked AS \"Blocked\", is_archived AS \"Archived\" FROM public.staff_access_state WHERE staff_id=@id FOR SHARE")
+            .WithParameter("id", command.StaffId).GetSingleOrDefaultAsync<ActiveRow>(cancellationToken);
+        if (staff is null || !staff.Participates || staff.Blocked || staff.Archived) return ErrorList.Single(new BookingError.StaffUnavailable(), "staffId");
+        var service = await tx.Query("SELECT duration_minutes AS \"DurationMinutes\", is_archived AS \"Archived\" FROM public.services WHERE id=@id FOR SHARE")
+            .WithParameter("id", command.ServiceId).GetSingleOrDefaultAsync<ServiceRow>(cancellationToken);
+        if (service is null) return ErrorList.Single(new ModelError.NotFound(), "serviceId");
+        if (service.Archived) return ErrorList.Single(new BookingError.ServiceArchived(), "serviceId");
+        if (command.RoomId is { } roomId)
+        {
+            var room = await tx.Query("SELECT is_archived AS \"Archived\" FROM public.rooms WHERE id=@id FOR SHARE")
+                .WithParameter("id", roomId).GetSingleOrDefaultAsync<ActiveRow>(cancellationToken);
+            if (room is null) return ErrorList.Single(new ModelError.NotFound(), "roomId");
+            if (room.Archived) return ErrorList.Single(new BookingError.RoomArchived(), "roomId");
+        }
+
+        var clients = await tx.Query("SELECT id AS \"Id\", is_archived AS \"Archived\" FROM public.clients WHERE id=ANY(@ids) FOR SHARE")
+            .WithParameter("ids", command.ClientIds.ToArray()).GetAllAsync<ClientRow>(cancellationToken);
+        if (clients.Count != command.ClientIds.Count) return ErrorList.Single(new ModelError.NotFound(), "clientIds");
+        if (clients.Any(client => client.Archived)) return ErrorList.Single(new BookingError.ClientArchived(), "clientIds");
+
+        return service.DurationMinutes;
+    }
+
+    internal static async Task<Result<CreatedCalendarAppointment, ErrorList>> InsertMeetingAsync(DatabaseTransaction tx,
+        CreateCalendarAppointment command, StaffId authorId, int duration, byte[] fingerprint,
+        CancellationToken cancellationToken, Guid? seriesId = null, long? sequenceNumber = null)
+    {
         var validatedDuration = LessonDuration.Create(duration);
         if (validatedDuration.IsFailure) return Error(new ModelError.InvalidState(), "serviceId");
         var meetingId = Guid.NewGuid();
         var meetingResult = CalendarMeetingRules.Create(meetingId, command.StartsAt, validatedDuration.Value,
             new StaffId(command.StaffId), new ServiceId(command.ServiceId), command.RoomId.HasValue
                 ? new RoomId(command.RoomId.Value) : null,
-            canonical.ClientIds.Select(id => new CalendarParticipant(new ClientId(id), AppointmentStatus.Scheduled)).ToArray());
+            command.ClientIds.Select(id => new CalendarParticipant(new ClientId(id), AppointmentStatus.Scheduled)).ToArray());
         if (meetingResult.IsFailure) return meetingResult.Error;
         var meeting = meetingResult.Value;
-        await tx.Query("INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id) VALUES (@id,@starts,@duration,@staff,@service,@room,@author)")
+        var insert = tx.Query(seriesId is null
+                ? "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id) VALUES (@id,@starts,@duration,@staff,@service,@room,@author)"
+                : "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id,series_id,series_sequence_number) VALUES (@id,@starts,@duration,@staff,@service,@room,@author,@series,@sequence)")
             .WithParameter("id", meeting.Id).WithParameter("starts", meeting.StartsAt).WithParameter("duration", meeting.Duration.Minutes)
             .WithParameter("staff", command.StaffId).WithParameter("service", command.ServiceId)
-            .WithParameter("room", command.RoomId).WithParameter("author", authorId.Value).ExecuteAsync(cancellationToken);
+            .WithParameter("room", command.RoomId).WithParameter("author", authorId.Value);
+        if (seriesId is not null)
+            insert = insert.WithParameter("series", seriesId, DbType.Guid)
+                .WithParameter("sequence", sequenceNumber, DbType.Int64);
+        await insert.ExecuteAsync(cancellationToken);
         foreach (var participant in meeting.Participants)
             await tx.Query("INSERT INTO public.calendar_meeting_participants(meeting_id,client_id) VALUES (@meeting,@client)")
                 .WithParameter("meeting", meeting.Id).WithParameter("client", participant.ClientId.Value).ExecuteAsync(cancellationToken);
@@ -376,9 +402,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             .ExecuteAsync(cancellationToken);
         if (command.RoomId is { } usedRoom)
             await tx.Query("UPDATE public.rooms SET has_been_used=true WHERE id=@id").WithParameter("id", usedRoom).ExecuteAsync(cancellationToken);
-        await tx.CommitAsync(cancellationToken);
         return new CreatedCalendarAppointment(meeting.Id, meeting.StartsAt, meeting.EndsAt, meeting.Duration.Minutes, command.StaffId,
-            command.ServiceId, command.RoomId, canonical.ClientIds.Select(id => (id, AppointmentStatus.Scheduled)).ToArray());
+            command.ServiceId, command.RoomId, command.ClientIds.Select(id => (id, AppointmentStatus.Scheduled)).ToArray());
     }
 
     /// <summary>Changes one meeting's placement with an immutable command receipt.</summary>
@@ -558,7 +583,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         return UnitResult.Success<ErrorList>();
     }
 
-    private static async Task<ErrorList?> CheckAvailabilityAsync(DatabaseTransaction tx,
+    internal static async Task<ErrorList?> CheckAvailabilityAsync(DatabaseTransaction tx,
         IReadOnlyList<Guid> clientIds, Guid staffId, Guid? roomId, DateTimeOffset startsAt,
         DateTimeOffset endsAt, Guid excludedMeetingId, CancellationToken cancellationToken)
     {

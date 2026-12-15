@@ -48,7 +48,8 @@ public sealed class PaymentAuditTests(PostgreSqlFixture fixture) : IClassFixture
         var values = new NewPaymentValues(service, 1, 10m, DateTimeOffset.UtcNow.AddHours(-1), "private note");
         Assert.True((await creation.CreateAsync(Guid.NewGuid(), client, values, actor, token)).IsSuccess);
 
-        await MigrationRunner.ApplyAsync(connection, migrations.Single(step => step.Version == 72), NullLogger.Instance, token);
+        foreach (var step in migrations.Where(step => step.Version > 71))
+            await MigrationRunner.ApplyAsync(connection, step, NullLogger.Instance, token);
 
         var paymentId = Guid.NewGuid();
         var created = await creation.CreateAsync(paymentId, client, values, actor, token);

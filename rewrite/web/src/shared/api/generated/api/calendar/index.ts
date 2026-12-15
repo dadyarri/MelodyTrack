@@ -8,6 +8,8 @@ import { AppointmentsRequestBuilderNavigationMetadata, AppointmentsRequestBuilde
 // @ts-ignore
 import { OptionsRequestBuilderRequestsMetadata, type OptionsRequestBuilder } from './options/index.js';
 // @ts-ignore
+import { SeriesRequestBuilderNavigationMetadata, SeriesRequestBuilderRequestsMetadata, type SeriesRequestBuilder } from './series/index.js';
+// @ts-ignore
 import { type BaseRequestBuilder, type Guid, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
 /**
@@ -22,6 +24,10 @@ export interface CalendarRequestBuilder extends BaseRequestBuilder<CalendarReque
      * The optionsPath property
      */
     get optionsPath(): OptionsRequestBuilder;
+    /**
+     * The series property
+     */
+    get series(): SeriesRequestBuilder;
     /**
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
      * @returns {Promise<CalendarListResponse>}
@@ -60,6 +66,10 @@ export const CalendarRequestBuilderNavigationMetadata: Record<Exclude<keyof Cale
     },
     optionsPath: {
         requestsMetadata: OptionsRequestBuilderRequestsMetadata,
+    },
+    series: {
+        requestsMetadata: SeriesRequestBuilderRequestsMetadata,
+        navigationMetadata: SeriesRequestBuilderNavigationMetadata,
     },
 };
 /**

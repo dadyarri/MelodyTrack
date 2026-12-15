@@ -38,7 +38,8 @@ public sealed class AuditReadStore(Database database) : IAuditReadStore
                 assignment.names::text AS "AssignmentNames",
                 nullif(trim(concat_ws(' ', client.first_name, client.last_name)), '') AS "ParticipantName",
                 coalesce(nullif(trim(concat_ws(' ', target.first_name, target.last_name)), ''),
-                    target_credential.login) AS "TargetStaffName"
+                    target_credential.login) AS "TargetStaffName",
+                skip.reason_code AS "SeriesSkipReasonCode"
             FROM (
                 SELECT a.* FROM public.change_audit_entries a
 
@@ -56,6 +57,9 @@ public sealed class AuditReadStore(Database database) : IAuditReadStore
                     OR (a.entity_type='access' AND starts_with(a.operation,'access.staff_')
                         AND a.operation <> 'access.staff_InvitationCreated'))
             LEFT JOIN public.staff_credentials target_credential ON target_credential.staff_id=target.staff_id
+            LEFT JOIN public.calendar_series_skips skip ON a.operation='appointment.series_skipped'
+                AND skip.series_id=a.entity_id
+                AND skip.series_sequence_number=(a.changed_fields #>> '{seriesSequenceNumber,after}')::bigint
             LEFT JOIN LATERAL (
                 SELECT jsonb_object_agg(field.name || '.' || side.name,
                     coalesce(room.name, service.name, category.name, source.name,
@@ -81,10 +85,11 @@ public sealed class AuditReadStore(Database database) : IAuditReadStore
         await transaction.CommitAsync(cancellationToken);
         return new(entries.Select(row => new AuditReadEntry(row.Id, row.Module, row.Action,
             new DateTimeOffset(DateTime.SpecifyKind(row.RecordedAt, DateTimeKind.Utc)), row.AuthorName,
-            row.SystemActor, row.Reason, row.Changes, row.AssignmentNames, row.ParticipantName, row.TargetStaffName)).ToArray(), total);
+            row.SystemActor, row.Reason, row.Changes, row.AssignmentNames, row.ParticipantName, row.TargetStaffName,
+            row.SeriesSkipReasonCode)).ToArray(), total);
     }
 
     private sealed record AuditRow(long Id, string Module, string Action, DateTime RecordedAt,
         string? AuthorName, string? SystemActor, string? Reason, string Changes,
-        string? AssignmentNames, string? ParticipantName, string? TargetStaffName);
+        string? AssignmentNames, string? ParticipantName, string? TargetStaffName, string? SeriesSkipReasonCode);
 }

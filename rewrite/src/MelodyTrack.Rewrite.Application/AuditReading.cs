@@ -9,7 +9,8 @@ public sealed record AuditQuery(DateTimeOffset? From, DateTimeOffset? Until, str
 /// <summary>Contains the stored audit event and the author's current display name.</summary>
 public sealed record AuditReadEntry(long Id, string Module, string Action, DateTimeOffset RecordedAt,
     string? AuthorName, string? SystemActor, string? Reason, string Changes,
-    string? AssignmentNames = null, string? ParticipantName = null, string? TargetStaffName = null);
+    string? AssignmentNames = null, string? ParticipantName = null, string? TargetStaffName = null,
+    string? SeriesSkipReasonCode = null);
 
 /// <summary>Contains the requested page and the total number of filtered entries.</summary>
 public sealed record AuditPage(IReadOnlyList<AuditReadEntry> Entries, long Total);

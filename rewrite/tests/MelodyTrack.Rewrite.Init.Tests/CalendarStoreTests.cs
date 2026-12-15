@@ -25,6 +25,58 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
     private static readonly Guid ClientC = Guid.Parse("019a2c63-8c00-7000-8000-000000000707");
 
     [Fact]
+    public async Task SeriesOccurrence_PendingConflict_RequiresAtomicResolutionBeforeLinkingMeeting()
+    {
+        var setup = await CreateDatabaseAsync();
+        await using var dataSource = setup.DataSource;
+        await ApplyMigrationAsync(setup.Database, "0074_CreateCalendarSeries.sql");
+        var start = FutureStart();
+        var meeting = await Store(setup.Database).CreateAsync(Command(Guid.NewGuid(), [ClientA], start), Author, Token);
+        Assert.True(meeting.IsSuccess);
+        var series = Guid.NewGuid();
+        await setup.Database.Query("""
+            INSERT INTO public.calendar_series
+                (id, client_id, service_id, duration_minutes, staff_id, starts_on, next_date, next_sequence_number, weekly_hours)
+            VALUES (@series, @client, @service, 60, @staff, DATE '2031-01-01', DATE '2031-01-08',
+                2, ARRAY[18,-1,-1,-1,-1,-1,-1]::smallint[]);
+            INSERT INTO public.calendar_series_conflicts (series_id, series_sequence_number, desired_start, desired_staff_id)
+            VALUES (@series, 1, @start, @staff);
+            """).WithParameter("series", series).WithParameter("client", ClientA)
+            .WithParameter("service", Service).WithParameter("staff", Staff).WithParameter("start", start)
+            .ExecuteAsync(Token);
+
+        async Task LinkAsync(DatabaseTransaction transaction) => await transaction.Query("""
+            UPDATE public.calendar_meetings SET series_id=@series, series_sequence_number=1,
+                series_overrides=ARRAY['start_time'] WHERE id=@meeting
+            """).WithParameter("series", series).WithParameter("meeting", meeting.Value.Id).ExecuteAsync(Token);
+
+        await using (var transaction = await setup.Database.BeginTransactionAsync(Token))
+        {
+            await LinkAsync(transaction);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => transaction.CommitAsync(Token));
+            Assert.Equal("calendar_series_occurrence_facts", error.ConstraintName);
+        }
+
+        await using (var transaction = await setup.Database.BeginTransactionAsync(Token))
+        {
+            await LinkAsync(transaction);
+            await transaction.Query("""
+                UPDATE public.calendar_series_conflicts
+                SET resolution='created', resolved_at=clock_timestamp(), resolved_by_staff_id=@author
+                WHERE series_id=@series AND series_sequence_number=1
+                """).WithParameter("series", series).WithParameter("author", Author.Value).ExecuteAsync(Token);
+            await transaction.CommitAsync(Token);
+        }
+
+        Assert.Equal(meeting.Value.Id, await setup.Database.Query("""
+            SELECT id FROM public.calendar_meetings WHERE series_id=@series AND series_sequence_number=1
+            """).WithParameter("series", series).GetSingleAsync<Guid>(Token));
+        Assert.Equal("created", await setup.Database.Query("""
+            SELECT resolution FROM public.calendar_series_conflicts WHERE series_id=@series AND series_sequence_number=1
+            """).WithParameter("series", series).GetSingleAsync<string>(Token));
+    }
+
+    [Fact]
     public async Task Edit_WithConflictThenNewPlacement_PreservesDurationAndReplaysOnce()
     {
         var setup = await CreateDatabaseAsync();

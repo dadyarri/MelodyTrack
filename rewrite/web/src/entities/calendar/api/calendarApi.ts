@@ -1,3 +1,4 @@
+import { DateOnly } from "@microsoft/kiota-abstractions";
 import type { applicationApi } from "@/shared/api";
 import { apiOptions, invalidResponse, isObject } from "@/shared/api";
 
@@ -462,4 +463,49 @@ export async function createAppointment(
     },
     apiOptions(signal, undefined, appointmentIssueMessages),
   );
+}
+
+export type CreateSeriesCommand = Omit<CreateAppointmentCommand, "startsAt"> & {
+  startsOn: string;
+  endsOn: string;
+  weeklyHours: number[];
+  skipNumbers: number[];
+};
+
+export type SeriesConflict = { number: number; startsAt: Date; message: string };
+
+const seriesIssueMessages: Readonly<Record<string, string>> = {
+  ...appointmentIssueMessages,
+  "model.invalid_value:weeklyHours": "В указанном периоде нет ни одного выбранного дня недели.",
+  "model.invalid_state:seriesConflict":
+    "Доступность одной из дат изменилась. Нажмите «Создать серию», чтобы проверить даты заново.",
+};
+
+export async function createCalendarSeries(
+  api: Api,
+  signal: AbortSignal,
+  command: CreateSeriesCommand,
+) {
+  const result = await api.calendar.series.post(
+    {
+      ...command,
+      startsOn: DateOnly.parse(command.startsOn),
+      endsOn: DateOnly.parse(command.endsOn),
+    },
+    apiOptions(signal, undefined, seriesIssueMessages),
+  );
+  if (!result || !Array.isArray(result.conflicts) || typeof result.createdCount !== "number")
+    throw invalidResponse("calendar.series", "a creation result");
+  const conflicts = result.conflicts.map((conflict): SeriesConflict => {
+    if (
+      typeof conflict.number !== "number" ||
+      !(conflict.startsAt instanceof Date) ||
+      typeof conflict.message !== "string"
+    )
+      throw invalidResponse("calendar.series.conflicts", "a dated conflict");
+    return { number: conflict.number, startsAt: conflict.startsAt, message: conflict.message };
+  });
+  if (!result.seriesId && conflicts.length === 0)
+    throw invalidResponse("calendar.series.seriesId", "a series ID or conflicts");
+  return { seriesId: result.seriesId ?? null, conflicts, createdCount: result.createdCount };
 }
