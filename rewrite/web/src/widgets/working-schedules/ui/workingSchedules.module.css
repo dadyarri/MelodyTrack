@@ -42,6 +42,13 @@
   gap: 12px;
   min-width: 0;
 }
+.workingHours,
+.scheduleSummary {
+  max-inline-size: 46rem;
+}
+.sectionHeading {
+  flex-wrap: wrap;
+}
 .highlighted {
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;
@@ -94,37 +101,49 @@
 }
 .scheduleSummary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 6px 18px;
-  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 10px;
   margin: 0;
-  list-style: none;
-  font-size: 13px;
+  font-size: 1rem;
 }
 .summaryDay {
   display: grid;
-  grid-template-columns: minmax(85px, auto) 1fr;
-  gap: 8px;
+  align-content: start;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-elevated);
 }
 .summaryDay dt {
   color: var(--color-muted);
 }
 .summaryDay dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .summaryExtras {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: minmax(85px, auto) 1fr;
-  gap: 8px;
+  gap: 4px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--color-line);
 }
 .summaryExtras dt {
-  color: var(--color-muted);
+  font-weight: 600;
 }
+.summaryDay dd,
 .summaryExtras dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.summaryDay[data-day-off] dd {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.summaryInterval {
+  display: block;
+  font-variant-numeric: tabular-nums;
 }
 .editor {
   display: grid;

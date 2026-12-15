@@ -22,10 +22,11 @@ import { useErrorNotification } from "@/shared/ui/notifications";
 import { PaperButton, PaperDrawer, PaperTooltip } from "@/shared/ui/paper";
 import recordStyles from "@/shared/ui/record-layout/record-layout.module.css";
 import {
-  describeWindows,
   emptySchedule,
+  type TimeWindow,
   validateSchedule,
   weekdayNames,
+  workingIntervals,
 } from "../model/workingSchedule";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import styles from "./workingSchedules.module.css";
@@ -352,7 +353,10 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
         </p>
       )}
 
-      <section className={styles.section} data-guide-target="working-schedules-own">
+      <section
+        className={`${styles.section} ${styles.workingHours}`}
+        data-guide-target="working-schedules-own"
+      >
         <div className={styles.sectionHeading}>
           <h3>Рабочие часы</h3>
           {isOwn && overview.canPrepare && !ownPending && !overview.canManage && (
@@ -465,47 +469,76 @@ function WorkingSchedulesWorkspace({ staffId }: { staffId?: string }) {
 }
 
 function ScheduleSummary({ schedule }: { schedule: WorkingSchedule }) {
+  const datedSchedules = new Map(
+    schedule.exceptions.map((exception) => [exception.date, exception]),
+  );
+  for (const { date } of schedule.breaks) {
+    if (!date || datedSchedules.has(date)) continue;
+    const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const day = schedule.days.find((item) => item.weekday === weekday);
+    if (day) datedSchedules.set(date, { date, dayOff: day.dayOff, windows: day.windows });
+  }
   return (
     <dl className={styles.scheduleSummary}>
       {schedule.days
         .slice()
         .sort((first, second) => first.weekday - second.weekday)
         .map((day) => (
-          <div className={styles.summaryDay} key={day.weekday}>
+          <div
+            className={styles.summaryDay}
+            data-day-off={day.dayOff || undefined}
+            key={day.weekday}
+          >
             <dt>{weekdayNames[day.weekday]}</dt>
-            <dd>{day.dayOff ? "Выходной" : describeWindows(day.windows)}</dd>
+            <dd>
+              <ScheduleIntervals
+                {...day}
+                breaks={schedule.breaks.filter((pause) => pause.weekday === day.weekday)}
+              />
+            </dd>
           </div>
         ))}
-      {schedule.exceptions.length > 0 && (
-        <div className={styles.summaryExtras}>
-          <dt>Исключения</dt>
-          <dd>
-            {schedule.exceptions
-              .slice()
-              .sort((first, second) => first.date.localeCompare(second.date))
-              .map(
-                (exception) =>
-                  `${exception.date}: ${exception.dayOff ? "выходной" : describeWindows(exception.windows)}`,
-              )
-              .join("; ")}
-          </dd>
-        </div>
-      )}
-      {schedule.breaks.length > 0 && (
-        <div className={styles.summaryExtras}>
-          <dt>Перерывы</dt>
-          <dd>
-            {schedule.breaks
-              .map(
-                (pause) =>
-                  `${pause.date ?? weekdayNames[pause.weekday ?? 0]} ${pause.startsAt}–${pause.endsAt}`,
-              )
-              .join("; ")}
-          </dd>
-        </div>
-      )}
+      {Array.from(datedSchedules.values())
+        .sort((first, second) => first.date.localeCompare(second.date))
+        .map((day) => {
+          const weekday = (new Date(`${day.date}T00:00:00Z`).getUTCDay() + 6) % 7;
+          return (
+            <div className={styles.summaryExtras} key={day.date}>
+              <dt>{day.date}</dt>
+              <dd>
+                <ScheduleIntervals
+                  {...day}
+                  breaks={schedule.breaks.filter(
+                    (pause) => pause.weekday === weekday || pause.date === day.date,
+                  )}
+                />
+              </dd>
+            </div>
+          );
+        })}
     </dl>
   );
+}
+
+function ScheduleIntervals({
+  dayOff,
+  windows,
+  breaks,
+}: {
+  dayOff: boolean;
+  windows: readonly TimeWindow[];
+  breaks: readonly TimeWindow[];
+}) {
+  if (dayOff) return "Выходной";
+  if (windows.length === 0) return "Время не задано";
+  const intervals = workingIntervals(windows, breaks);
+  if (intervals.length === 0) return "Нет рабочих интервалов";
+
+  return intervals.map(({ startsAt, endsAt }) => (
+    <span className={styles.summaryInterval} key={`${startsAt}-${endsAt}`}>
+      {startsAt} – {endsAt}
+    </span>
+  ));
 }
 
 function WorkingScheduleDrawer({

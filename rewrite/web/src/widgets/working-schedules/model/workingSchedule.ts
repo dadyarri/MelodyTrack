@@ -26,9 +26,22 @@ export function emptySchedule(): WorkingSchedule {
   };
 }
 
-export function describeWindows(windows: readonly TimeWindow[]): string {
-  if (windows.length === 0) return "Время не задано";
-  return windows.map(({ startsAt, endsAt }) => `${startsAt}–${endsAt}`).join(", ");
+export function workingIntervals(windows: readonly TimeWindow[], breaks: readonly TimeWindow[]) {
+  const orderedBreaks = [...breaks].sort((first, second) =>
+    first.startsAt.localeCompare(second.startsAt),
+  );
+  const intervals: TimeWindow[] = [];
+  for (const window of windows) {
+    let startsAt = window.startsAt;
+    for (const pause of orderedBreaks) {
+      if (pause.startsAt >= window.endsAt) break;
+      if (pause.endsAt <= startsAt) continue;
+      if (pause.startsAt > startsAt) intervals.push({ startsAt, endsAt: pause.startsAt });
+      startsAt = pause.endsAt;
+    }
+    if (startsAt < window.endsAt) intervals.push({ startsAt, endsAt: window.endsAt });
+  }
+  return intervals.sort((first, second) => first.startsAt.localeCompare(second.startsAt));
 }
 
 export function validateSchedule(schedule: WorkingSchedule): string | null {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeWindows, emptySchedule, validateSchedule } from "./workingSchedule";
+import { emptySchedule, validateSchedule, workingIntervals } from "./workingSchedule";
 
 describe("working schedule editing", () => {
   it("starts with all weekdays and no assumed work hours", () => {
@@ -23,7 +23,24 @@ describe("working schedule editing", () => {
     ];
 
     expect(validateSchedule(schedule)).toBeNull();
-    expect(describeWindows(monday.windows)).toBe("20:00–23:00, 08:00–12:00");
+    expect(workingIntervals(monday.windows, [])).toEqual([monday.windows[1], monday.windows[0]]);
+  });
+
+  it("shows only working time around overlapping breaks and breaks crossing window edges", () => {
+    expect(
+      workingIntervals(
+        [{ startsAt: "09:00", endsAt: "18:00" }],
+        [
+          { startsAt: "12:30", endsAt: "13:00" },
+          { startsAt: "12:00", endsAt: "12:45" },
+          { startsAt: "17:00", endsAt: "19:00" },
+          { startsAt: "08:00", endsAt: "09:00" },
+        ],
+      ),
+    ).toEqual([
+      { startsAt: "09:00", endsAt: "12:00" },
+      { startsAt: "13:00", endsAt: "17:00" },
+    ]);
   });
 
   it("rejects reversed weekly hours, date-specific hours and breaks", () => {
