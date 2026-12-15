@@ -489,3 +489,23 @@ $RECYCLE.BIN/
 # Local security analysis
 docs/MelodyTrack-threat-model.md
 .codex/config.toml
+
+# Application-specific paths
+# Local environment and configuration overrides.
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.local.json
+appsettings.Development.json
+
+# Application release metadata is source data, not build output.
+!changelog/releases/
+!changelog/releases/*.json
+!web/src/shared/api/generated/api/releases/
+!web/src/shared/api/generated/api/releases/**
+
+# Local verification artifacts (may contain detailed diagnostics).
+.artifacts/
+scripts/__pycache__/
+scripts/tests/__pycache__/

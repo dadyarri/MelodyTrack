@@ -84,7 +84,7 @@ D-441: все доступные тренажёры работают на тел
 
 ## Возможности и направления из roadmap
 
-Источник: [roadmap](../roadmap.md), разделы «Standalone Practice Platform Architecture», «Shared Metronome and Exercise Timing», «Trainer Integration and Cross-Surface Availability», «Browser Audio Analysis and Local Practice Recording», «Scoring Model», «Practice Tracking and Scoring Integration», «Leaderboards».
+Источник: [roadmap](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/roadmap.md), разделы «Standalone Practice Platform Architecture», «Shared Metronome and Exercise Timing», «Trainer Integration and Cross-Surface Availability», «Browser Audio Analysis and Local Practice Recording», «Scoring Model», «Practice Tracking and Scoring Integration», «Leaderboards».
 
 Это материал для проектирования v2. Детали старой реализации и предложенная ранее архитектура не объявляются автоматически окончательными решениями.
 

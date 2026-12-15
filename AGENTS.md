@@ -1,63 +1,86 @@
-# Repository Guidelines
+# MelodyTrack rewrite
 
-## Project Structure
+Эти инструкции действуют в корне репозитория.
 
-This repository is the MelodyTrack monorepo:
+## Контекст и источники
 
-- `MelodyTrack.Backend/`: .NET 10 ASP.NET Core application.
-- `MelodyTrack.Core/`: EF-free domain entities and abstractions.
-- `MelodyTrack.Data/`: EF Core persistence, migrations, and reusable database initialization.
-- `MelodyTrack.Init/`: database initialization executable with production, development, and test modes.
-- `MelodyTrack.AppHost/`: Aspire development orchestrator.
-- `MelodyTrack.ServiceDefaults/`: shared service discovery, health, resilience, and development telemetry defaults.
-- `MelodyTrack.Api.Generators/`: analyzer-only Minimal API endpoint source generator.
-- `MelodyTrack.Api.Generators.Tests/`: source-generator diagnostics and mapping tests.
-- `MelodyTrack.Backend.Tests/`: xUnit integration tests.
-- `MelodyTrack.Web/`: Vite, React, and TypeScript frontend.
-- `changelog/releases/`: application-level release metadata, one JSON file per release.
-- `scripts/`: repository-wide development and release tooling.
+- Это отдельная реализация: `MelodyTrack.Rewrite.slnx`, пять C#-проектов `src/`, три проекта `tests/` и React/TypeScript frontend `web/`. SDK/runner заданы в `global.json`: .NET 11, xUnit v3/Microsoft.Testing.Platform. SQL — Npgsql/Dapper; EF здесь нет. Для frontend действуют `web/AGENTS.md` и `web/README.md`.
+- Нормативный вход: `specification/README.md`; подтверждения и замены правил — `specification/decisions.md` (`D-*`), архитектура — `specification/architecture.md`. Сохраняй существующие ID и статусы. Открытые вопросы: `docs/open-questions.md` и `specification/access-questions.md`.
+- Позднее подтверждённое решение заменяет старое только при явном указании области замены. Конфликт двух подтверждённых правил предъяви пользователю с источниками и контрпримером. Не выбирай по дате файла или удобству реализации.
+- Код и тесты доказывают фактическое поведение, а не его правильность. `docs/domain-models.md` фиксирует отставание моделей от D-420–D-455. Старые Backend/Web, roadmap и Git — исторические свидетельства; отсутствие правила в новой спецификации не подтверждает ни отмену, ни автоматический перенос.
+- Исходная неразвёрнутая версия доступна в Git на коммите `63a9bb6a283e9e8f6c550c3ad30588991808c860`. Последняя версия на проде доступна в `/home/dadyarri/Projects/MelodyTrack-reference-1636c2c/` (D-415, `1636c2c4dabdd33420209cfd6617cc3c82fe2433`). При описании поведения указывай референс. Утверждённые требования остаются нормативным источником.
+- Не утверждай бизнес-правила, права, спорные состояния, существенные внешние контракты или преобразования данных самостоятельно. Продолжай независимую часть задачи; блокируй только зависимую. Локальные технические решения в согласованном объёме принимай автономно.
 
-The root `MelodyTrack.slnx` is the .NET solution/build entry point. Backend-specific guidance lives in `MelodyTrack.Backend/AGENTS.md`; frontend-specific guidance lives in `MelodyTrack.Web/AGENTS.md`.
+## Реализация
 
-## Commands
+- Domain — чистые сущности/Rules; Application — координация, авторизация и транзакционная граница; Persistence — SQL; Api — HTTP-отображение; Init — SQL/C# migration runner. Сначала прочитай относящиеся правила, затем реализацию.
+- Сохраняй отмену до SQL/I/O, целостность и защиту персональных данных. Не выводи значения, секреты, connection strings или исходные персональные данные в отчёты/логи.
+- Работай небольшими законченными порциями с ручным ревью по D-391. Не расширяй задачу на следующую порцию автоматически.
+- Init использует собственные пронумерованные SQL/C# шаги: правила в `src/MelodyTrack.Rewrite.Init/Migrations/README.md`. Не используй EF-команды; выпущенные шаги неизменяемы. Запуск импорта, доступ к реальным данным и разрушительные операции требуют отдельного разрешения.
+- Сохраняй соглашения об именах и изоляции тестов. Делай фокусные коммиты с короткими заголовками в повелительном наклонении. Переписывание истории Git требует явного разрешения. Коммит, push и release не следуют из реализации задачи.
 
-- `dotnet restore MelodyTrack.slnx`: restore backend dependencies.
-- `dotnet build MelodyTrack.slnx`: build the backend solution.
-- `dotnet test MelodyTrack.slnx`: run backend tests; Docker is required for Testcontainers.
-- `dotnet run --project MelodyTrack.Backend`: run the API.
-- `dotnet run --project MelodyTrack.Init -- --mode development`: migrate and seed the development database before running the API.
-- `dotnet run --project MelodyTrack.AppHost`: start PostgreSQL, Init, Backend, Vite, and the Aspire Dashboard for local development.
-- Run `npm install` and `npm run dev` from `MelodyTrack.Web/` to start Vite.
-- Run `npm run verify` from `MelodyTrack.Web/` for the existing frontend verification baseline.
-- Non-interactive shells may not initialize the fnm-managed Node.js path. Before treating Node.js or npm as unavailable, locate `fnm` (commonly `~/.local/share/fnm/fnm`) and run Node.js commands through `fnm exec --using 26 <command>`.
-- Run `dotnet run scripts/ReleaseTool.cs -- <command>` from the repository root for release metadata and release workflow operations.
+## Проверки и завершение
 
-## Workflow
+- Не запускай тесты, сборки, линтеры, форматтеры или verification pipeline между промежуточными правками. После законченной пачки изменений C# или MSBuild обязательно выполни итоговую сборку всей rewrite solution: `TreatWarningsAsErrors` включён, готовая пачка не должна оставлять предупреждений и ошибок сборки. Это постоянное разрешение на итоговую сборку и её повтор после исправления диагностик; elevated shell по-прежнему обязателен. Не подавляй диагностику и не ослабляй `TreatWarningsAsErrors` ради успешной сборки. Остальные проверки выполняй только по явному запросу либо после сообщения пользователя о готовности пачки к проверке. Поручение `analyze.md` явно включает итоговые проверки создаваемой инфраструктуры.
+- Перед любой командой `dotnet`, способной обращаться к сети или implicit restore, запроси elevated shell, включая обёртки. При отказе/недоступности останови lane и сообщи блокер без обходных сетевых путей/подмены зависимостей.
+- Общая точка проверок: `python3 scripts/agent_checks.py`; сначала `plan`, затем разрешённый `run`. Читай краткий отчёт и раскрывай `details` по необходимости. Подробности и ограничения — `docs/agent-workflow.md`.
+- Для агентных файлов достаточно структурной проверки и тестов утилит. Для будущих frontend-изменений соблюдай локальные инструкции выбранного приложения; в старом Web разрешённая проверка — `npm run verify:fix` с просмотром мутаций.
+- Готовность: согласованный объём выполнен; источники ожиданий, фактические проверки, артефакты, пропуски и нерешённые вопросы названы. Ненулевой exit code, ноль тестов, неполный отчёт и успешный subset не означают успех полного набора.
 
-- Preserve behavior unless `roadmap.md` explicitly changes it.
-- Keep migration changes bisectable and do not leave two permanent implementations.
-- Name new EF migrations after the key schema or data change in PascalCase, for example `AddPlayerAliases`. Never include roadmap stage or phase numbers or labels in migration names. Do not rename existing migrations solely to apply this convention.
-- Do not introduce speculative architecture or compatibility layers.
-- Propagate cancellation through endpoint, EF, and outbound I/O operations.
-- Never expose secrets or personal data in logs, traces, metrics, error metadata, or generated artifacts.
-- Do not hand-edit generated EF migration designer files; create migrations with `dotnet ef migrations add`.
+## Маршрутизация
 
-Always request an elevated shell before running `dotnet restore`, `dotnet build`, `dotnet test`, `dotnet tool`, or any other `dotnet` command that may access the internet, including commands that can perform an implicit restore. Do not try the command in the restricted sandbox first. If elevation is denied or unavailable, stop and report the blocker immediately; do not pursue browser downloads, alternate network paths, dependency downgrades, or cache substitutions unless the user explicitly asks for that workaround.
+- Повторяемые процессы: `$rewrite-requirements`, `$rewrite-delivery`, `$rewrite-architecture-data`, `$rewrite-test-design`, `$rewrite-verification`. Выбирай один вход по задаче, загружай остальные только при переходе границы.
+- Специализации `.codex/agents/` вызывай выборочно по `docs/agent-workflow.md`. Эти инструкции разрешают делегирование для существенного анализа и независимой проверки; маленькую исправленную ошибку веди в основном агенте. Не запускай восемь ролей на каждую задачу и не строй рекурсивные цепочки.
+- Skills старого приложения с EF, старым Kiota, recurrence или Aspire относятся к его worktree. Общие skills переиспользуй по назначению; их процедуры не отменяют текущие требования и разрешения на проверки. Рекомендации обновления существующих компонентов — `docs/agent-infrastructure-audit.md`.
 
-Do not run automated tests, builds, linters, formatters, or verification pipelines after intermediate edits. Run verification only when the user explicitly requests it or says the current change batch is complete and ready for verification. When frontend verification is authorized, use `npm run verify:fix` from `MelodyTrack.Web/` and inspect its mutations before committing.
 
-## Test Conventions
+## Персистентный контекст разработки
 
-- New .NET test files and classes use `<Subject>Tests`; keep one primary subject or behavioral boundary per class. Test methods use `Operation_Context_ExpectedOutcome`, omitting the context segment only when the scenario remains unambiguous.
-- Use `[Fact]` for one scenario and `[Theory]` only when the same behavior is exercised over data variants. Do not combine unrelated cases merely to reduce the number of tests.
-- Colocate frontend tests with their source. Use `.test.ts`/`.test.tsx` for jsdom/unit behavior, `.browser.test.tsx` for real-browser behavior, and `.webkit.test.tsx` when the behavior specifically carries WebKit risk.
-- Frontend suites use `describe` for the subject/capability and a present-tense behavioral sentence in `it`.
-- Separate Arrange, Act, and Assert with blank lines when useful; do not add phase comments when the structure is already clear. Assert observable behavior and state, not incidental implementation details.
-- Tests must be deterministic, order-independent, and isolated from shared headers, clocks, mocks, database state, and browser persistence.
-- Apply these conventions to new or materially changed tests; do not bulk-rename unrelated legacy tests unless that cleanup is explicitly requested.
+- В начале сессии прочитай применимые AGENTS, определи продолжение или новую задачу; для продолжения открой [состояние](docs/development/current-task.md) и только связанные источники. Проверь ветку, `git status` и релевантный diff; сопоставь снимок с кодом и текущим запросом. Код доказывает реализацию, утверждённая спецификация — требования; расхождение выясни и актуализируй, не отменяя нормативное правило по коду.
+- Порядок сохранения, карта постоянных источников и Git-политика — в [процессе](docs/development/README.md); [известные ограничения](docs/development/known-issues.md) служат индексом, не вторым реестром требований. Устойчивые знания храни в существующих спецификации/архитектуре/решениях, предположения и вопросы отделяй. Чат не является единственным хранилищем.
+- Основной агент — единственный редактор общего состояния. Сохраняй компактный снимок после значимого этапа, решения, блокера и результатов проверок, перед сменой задачи и завершением незаконченной работы. Не сохраняй транскрипты, рассуждения, полные логи, код и чувствительные данные.
+- При завершении перенеси устойчивые сведения в основной источник, удали промежуточное, отметь завершение и следующее действие. Независимую новую задачу не смешивай с незавершённой: отдельные снимки и краткий индекс по процессу; историю завершённых задач оставляй Git/changelog.
+- По просьбе сохранить контекст проверь репозиторий, обнови снимок/ссылки и назови документы продолжения; по просьбе продолжить восстанови контекст и проверь актуальность следующего действия без повторного пересказа пользователем. Это обычные запросы, не новые slash-команды.
+- Делегируй компактно по [формату поручений и результатов](docs/agent-workflow.md#передача-контекста-и-владение-состоянием): цель, необходимый контекст, владельцы файлов, ограничения, критерии, разрешённые изменения/проверки. Субагенты не редактируют общее состояние; постоянные документы — только по явному поручению. Основной агент проверяет и интегрирует результаты и разрешает пересечения; независимые подзадачи могут идти параллельно. Не делегируй тривиальное и не дублируй исследования; сохраняй существующие модели и ограничения.
 
-## Git and Releases
+## Политика редактирования файлов
 
-Keep commits focused with short imperative subjects that describe the concrete change. Do not mention roadmap stages, phases, or milestones in commit messages. Do not amend, rebase, or otherwise rewrite existing commits without explicit permission.
+- По умолчанию используй `apply_patch` для изменения существующих текстовых файлов, включая Markdown, спецификации, конфигурацию и исходный код.
+- Не используй временные Python-скрипты, Perl, sed и другие средства для простых текстовых замен, если ту же задачу можно выполнить через `apply_patch`.
+- Для точечных изменений бизнес-правил и спецификации используй патчи с контекстом, позволяющим однозначно определить изменяемый участок.
+- Не используй `str.replace()` с последующим `write_text()` для редактирования спецификации, особенно если совпадение исходного текста и количество замен не проверяются.
+- Программные преобразования допускаются, когда задача действительно требует обработки большого объёма структурированных данных или сложных массовых изменений.
+- При использовании скриптов проверяй предусловия, количество затронутых элементов и итоговый `git diff`.
+- После изменения нескольких связанных документов проверяй согласованность внесённых изменений.
+- Если `apply_patch` недоступен, используй наиболее безопасный доступный способ редактирования с явной проверкой результата.
 
-Pull requests should state what changed, which app was affected, how it was verified, and any new environment variables, migrations, Docker requirements, or UI screenshots. The current production backend and frontend images remain separate until the unified-runtime work is complete.
+## Актуальность и чистота спецификации
+
+Спецификация описывает действующее состояние требований,
+а не историю их обсуждения.
+
+- В нормативных документах храни только актуальные
+  утверждённые требования и необходимые пояснения.
+- Не добавляй датированные комментарии вида
+  «пользователь ранее сказал», «позже уточнил»,
+  «в предыдущей версии предлагалось».
+- При утверждении нового правила обновляй или заменяй
+  прежнюю формулировку, а не дописывай историю изменений.
+- Устаревшие и отменённые формулировки удаляй
+  из нормативного текста.
+- Не дублируй одно бизнес-правило в нескольких местах,
+  если можно использовать ссылку на его источник.
+- Неподтверждённые предложения храни отдельно
+  от утверждённых требований.
+- После разрешения открытого вопроса переноси
+  только итоговое решение в спецификацию.
+- Закрытые вопросы убирай из активного перечня.
+- Не сохраняй хронологию промежуточных уточнений
+  в нормативных документах.
+- Для восстановления истории используй Git.
+- Отдельные документы решений создавай только тогда,
+  когда необходимо сохранить существенное обоснование,
+  а не просто последовательность обсуждений.
+- При неоднозначности действующего требования
+  запрашивай уточнение, а не реконструируй его
+  из исторических комментариев.

@@ -54,15 +54,15 @@
 
 ## Источники
 
-Ссылки на исходные `MelodyTrack.Backend`, `MelodyTrack.Core`, `MelodyTrack.Web` и документацию в корне монорепозитория относятся к последней неразвёрнутой версии `/home/dadyarri/Projects/MelodyTrack/`. Они не доказывают production-поведение. Референс последней production-версии — `/home/dadyarri/Projects/MelodyTrack-reference-1636c2c/`, commit D-415; исходная схема принята по D-416. Оба референса являются свидетельствами соответствующих версий, а не заменой утверждённых требований rewrite.
+Ссылки на исходное приложение закреплены за конкретными Git-коммитами. Снимок последней неразвёрнутой версии — `63a9bb6a283e9e8f6c550c3ad30588991808c860`. Референс последней production-версии — `/home/dadyarri/Projects/MelodyTrack-reference-1636c2c/`, commit D-415; исходная схема принята по D-416. Оба референса являются свидетельствами соответствующих версий, а не заменой утверждённых требований rewrite.
 
-- [Исторический roadmap](../roadmap.md): завершённые изменения и будущие направления продукта.
-- [Расписание и отпуска](../docs/scheduling-system.md).
-- [Предыдущий аудит расписания](../docs/scheduling-consistency-audit.md): снимок до переработки, а не список актуальных дефектов.
-- [Методика статистики](../docs/statistics-methodology.md): определения требуют сверки с кодом и решениями v2.
-- [Клиентские сессии](../docs/client-portal-sessions.md).
-- [Дизайн клиентского кабинета](../MelodyTrack.Web/docs/portal-design-system.md).
-- [Поддержка мобильных браузеров](../MelodyTrack.Web/docs/mobile-browser-support.md).
+- [Исторический roadmap](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/roadmap.md): завершённые изменения и будущие направления продукта.
+- [Расписание и отпуска](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/docs/scheduling-system.md).
+- [Предыдущий аудит расписания](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/docs/scheduling-consistency-audit.md): снимок до переработки, а не список актуальных дефектов.
+- [Методика статистики](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/docs/statistics-methodology.md): определения требуют сверки с кодом и решениями v2.
+- [Клиентские сессии](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/docs/client-portal-sessions.md).
+- [Дизайн клиентского кабинета](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Web/docs/portal-design-system.md).
+- [Поддержка мобильных браузеров](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Web/docs/mobile-browser-support.md).
 - Подтверждённые решения пользователя в [реестре](decisions.md).
 
 При расхождении подтверждённых правил вопрос предъявляется пользователю с источниками и контрпримером. Замена правила действует только в явно указанной области; исторические документы служат свидетельствами прежней реализации.
@@ -80,7 +80,7 @@
 
 ## Открытые вопросы
 
-Остаточные вопросы и предложения находятся в [реестре rewrite](../rewrite/docs/open-questions.md) и [вопросах прав](access-questions.md). Подтверждённые правила описаны в предметных разделах и [реестре решений](decisions.md); история обсуждений восстанавливается по Git.
+Остаточные вопросы и предложения находятся в [реестре rewrite](../docs/open-questions.md) и [вопросах прав](access-questions.md). Подтверждённые правила описаны в предметных разделах и [реестре решений](decisions.md); история обсуждений восстанавливается по Git.
 
 ## Актуальные границы
 

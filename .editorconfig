@@ -4,68 +4,22 @@ root = true
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
-
-[*.cs]
+trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
-tab_width = 4
 
-# Keep namespaces and using directives consistent across the .NET projects.
+[*.cs]
 csharp_style_namespace_declarations = file_scoped:suggestion
 csharp_using_directive_placement = outside_namespace:silent
 dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = false
-
-# Match the repository's established preference for var.
 csharp_style_var_for_built_in_types = true:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
-
-# Keep the existing C# brace, indentation, and spacing conventions explicit.
-csharp_indent_braces = false
-csharp_indent_switch_labels = true
 csharp_new_line_before_open_brace = all
-csharp_new_line_before_else = true
-csharp_new_line_before_catch = true
-csharp_new_line_before_finally = true
-csharp_preserve_single_line_blocks = true
-csharp_space_after_cast = false
-csharp_space_after_keywords_in_control_flow_statements = true
-csharp_space_around_binary_operators = before_and_after
-csharp_space_before_comma = false
-csharp_space_after_comma = true
-csharp_space_before_dot = false
-csharp_space_after_dot = false
-csharp_space_between_parentheses = false
 
-# ReSharper-specific C# style choices that are not fully represented above.
-resharper_braces_for_ifelse = required
-resharper_braces_for_for = required
-resharper_braces_for_foreach = required
-resharper_braces_for_while = required
-resharper_braces_for_dowhile = required
-resharper_braces_for_using = required
-resharper_braces_for_lock = required
-resharper_braces_for_fixed = required
-resharper_accessor_owner_body = expression_body
-resharper_constructor_or_destructor_body = block_body
-resharper_method_or_operator_body = block_body
-resharper_local_function_body = block_body
-resharper_default_value_when_type_evident = default_literal
-resharper_default_value_when_type_not_evident = default_literal
-resharper_null_checking_pattern_style = not_null_pattern
-resharper_object_creation_when_type_evident = target_typed
-resharper_object_creation_when_type_not_evident = explicitly_typed
-resharper_parentheses_redundancy_style = remove
-resharper_remove_this_qualifier = true
-resharper_keep_user_linebreaks = true
-resharper_keep_user_wrapping = true
-resharper_keep_blank_lines_in_code = 2
-resharper_keep_blank_lines_in_declarations = 2
-resharper_formatter_tags_enabled = true
-resharper_formatter_off_tag = @formatter:off
-resharper_formatter_on_tag = @formatter:on
+[*.{json,jsonc,xml,props,targets,csproj,slnx,yml,yaml}]
+indent_size = 2
 
-# This source generator is repository-private and has no analyzer release lifecycle.
-[MelodyTrack.Api.Generators/**.cs]
-dotnet_analyzer_diagnostic.category-MicrosoftCodeAnalysisReleaseTracking.severity = none
+[*.md]
+trim_trailing_whitespace = false

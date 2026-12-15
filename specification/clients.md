@@ -54,11 +54,11 @@
 
 Источники — исходный код сохранённой версии, не новые таблицы/контракты v2:
 
-- [Client](../MelodyTrack.Core/Models/Client.cs) не хранит ClientLifecycleStatus, но содержит IsLeadClosed — факт ручного закрытия лида.
-- [ClientLifecycleResolver](../MelodyTrack.Backend/Api/Clients/ClientLifecycleResolver.cs) вычисляет состояние в следующем порядке.
-- [Маппинг карточки](../MelodyTrack.Backend/Api/Clients/Responses/ClientWithBalanceDto.cs) получает исходные факты из занятий, исключая удалённые записи.
-- [Фильтр списка](../MelodyTrack.Backend/Api/Clients/Endpoints/GetClientsEndpoint.cs) повторяет условия отдельным запросом.
-- [Удаление клиента](../MelodyTrack.Backend/Api/Clients/Endpoints/DeleteClientEndpoint.cs) сейчас вызывает ExecuteDeleteAsync. В v2 это поведение заменяется архивированием D-100; текущая модель Client/BaseModel не содержит признака архива.
+- [Client](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Core/Models/Client.cs) не хранит ClientLifecycleStatus, но содержит IsLeadClosed — факт ручного закрытия лида.
+- [ClientLifecycleResolver](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Backend/Api/Clients/ClientLifecycleResolver.cs) вычисляет состояние в следующем порядке.
+- [Маппинг карточки](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Backend/Api/Clients/Responses/ClientWithBalanceDto.cs) получает исходные факты из занятий, исключая удалённые записи.
+- [Фильтр списка](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Backend/Api/Clients/Endpoints/GetClientsEndpoint.cs) повторяет условия отдельным запросом.
+- [Удаление клиента](https://github.com/dadyarri/MelodyTrack/blob/63a9bb6a283e9e8f6c550c3ad30588991808c860/MelodyTrack.Backend/Api/Clients/Endpoints/DeleteClientEndpoint.cs) сейчас вызывает ExecuteDeleteAsync. В v2 это поведение заменяется архивированием D-100; текущая модель Client/BaseModel не содержит признака архива.
 
 | Приоритет текущего resolver | Условие | Результат |
 | --- | --- | --- |

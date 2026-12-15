@@ -20,9 +20,6 @@ jobs:
     name: backend verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: rewrite
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -31,7 +28,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
-          global-json-file: rewrite/global.json
+          global-json-file: global.json
       - name: Restore dependencies
         run: dotnet restore MelodyTrack.Rewrite.slnx
       - name: Build rewrite solution
@@ -45,7 +42,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: rewrite/web
+        working-directory: web
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -54,9 +51,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: rewrite/web/.node-version
+          node-version-file: web/.node-version
           cache: npm
-          cache-dependency-path: rewrite/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - name: Install locked dependencies
         run: npm ci
       - name: Audit production dependencies
@@ -74,7 +71,7 @@ jobs:
         browser: [chromium, webkit]
     defaults:
       run:
-        working-directory: rewrite/web
+        working-directory: web
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -83,9 +80,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: rewrite/web/.node-version
+          node-version-file: web/.node-version
           cache: npm
-          cache-dependency-path: rewrite/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - name: Run Playwright projects in Docker
         run: npm run test:browser -- --project '${{ matrix.browser }}*'
 
@@ -109,7 +106,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: rewrite/web
+        working-directory: web
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -119,13 +116,13 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
-          global-json-file: rewrite/global.json
+          global-json-file: global.json
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version-file: rewrite/web/.node-version
+          node-version-file: web/.node-version
           cache: npm
-          cache-dependency-path: rewrite/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - name: Regenerate the rewrite API client from OpenAPI
         run: npm run api:generate
       - name: Reject stale generated files
