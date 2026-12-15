@@ -1,5 +1,6 @@
 using System.Reflection;
 using MelodyTrack.Rewrite.Api;
+using MelodyTrack.Rewrite.Api.RecurringWork;
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Access;
@@ -29,6 +30,11 @@ builder.Services.AddSingleton<NpgsqlDataSource>(services =>
     return new NpgsqlDataSourceBuilder(connectionString).MapDomainEnums().Build();
 });
 builder.Services.AddDatabase();
+if (!isOpenApiGeneration)
+{
+    builder.Services.AddRecurringWork(builder.Configuration);
+}
+
 builder.Services.AddSingleton<IAuditReadStore, AuditReadStore>();
 builder.Services.AddPersonalDataProtection(validateOnStart: !isOpenApiGeneration);
 builder.Services.AddSingleton<IClientNotesStore, ClientNotesStore>();
