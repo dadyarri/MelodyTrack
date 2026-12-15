@@ -829,10 +829,12 @@ function AccountTraining({
   }, [visibleGuide, step, location.pathname, location.search, navigate]);
 
   useEffect(() => {
-    if (!visibleGuide || !canUseClientDirectory || location.pathname !== "/clients") {
+    if (!visibleGuide || !canUseClientDirectory) {
       setResolvedClientSteps(null);
       return;
     }
+    // Keep visited sections in the active step list after their controls unmount.
+    if (location.pathname !== "/clients") return;
     const resolveSteps = () => {
       const directory = document.querySelector<HTMLElement>(
         '[data-guide-target="client-directory"]',
@@ -867,10 +869,11 @@ function AccountTraining({
   }, [visibleGuide, canUseClientDirectory, location.pathname]);
 
   useEffect(() => {
-    if (!visibleGuide || !canUsePayments || location.pathname !== "/payments") {
+    if (!visibleGuide || !canUsePayments) {
       setResolvedPaymentSteps(null);
       return;
     }
+    if (location.pathname !== "/payments") return;
     const resolve = () => {
       const next = paymentSteps.filter((candidate) =>
         [...document.querySelectorAll<HTMLElement>(candidate.selector)].some((element) => {
@@ -905,10 +908,11 @@ function AccountTraining({
             : location.pathname.endsWith("/users")
               ? "users"
               : "client-sources";
-    if (!visibleGuide || !canManageCatalogues || !location.pathname.startsWith("/catalogues/")) {
+    if (!visibleGuide || !canManageCatalogues) {
       setResolvedCatalogueSteps(null);
       return;
     }
+    if (!location.pathname.startsWith("/catalogues/")) return;
     const resolveSteps = () => {
       const candidates = allCatalogueSteps.filter((candidate) => candidate.page === page);
       const nextSteps = candidates.filter((candidate) =>

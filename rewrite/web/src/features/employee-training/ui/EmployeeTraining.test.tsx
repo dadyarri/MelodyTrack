@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Notifications } from "@/shared/ui/notifications";
 import { PaperButton, PaperDialog } from "@/shared/ui/paper";
@@ -76,6 +76,50 @@ afterEach(() => {
 });
 
 describe("employee interface guide", () => {
+  it("advances from clients through payments without restoring hidden steps on navigation", async () => {
+    storage.load.mockResolvedValue({
+      ...createProgress("staff-a"),
+      guide: { version: 1, completed: false, deferred: false, step: 4 },
+    });
+    function measureTarget(element: HTMLElement | null) {
+      if (!element) return;
+      element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 30);
+      element.scrollIntoView = vi.fn();
+    }
+    renderGuide(
+      <EmployeeTrainingProvider staffId="staff-a" canUseClientDirectory canUsePayments>
+        <Routes>
+          <Route path="/workspace" element={<p>Рабочая область</p>} />
+          <Route
+            path="/clients"
+            element={
+              <div data-guide-target="client-directory">
+                <input aria-label="Поиск" type="search" ref={measureTarget} />
+              </div>
+            }
+          />
+          <Route
+            path="/payments"
+            element={
+              <div data-guide-target="payments-list" ref={measureTarget}>
+                Платежи
+              </div>
+            }
+          />
+          <Route path="/settings" element={<p>Профиль</p>} />
+        </Routes>
+      </EmployeeTrainingProvider>,
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Поиск клиентов" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Далее" }));
+
+    expect(await screen.findByRole("dialog", { name: "История платежей" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Далее" }));
+
+    expect(await screen.findByRole("dialog", { name: "Личные настройки" })).toBeDefined();
+  });
+
   it("starts for a first-time employee and blocks normal interaction until deferred", async () => {
     storage.load.mockResolvedValue(createProgress("staff-a"));
     renderGuide(
