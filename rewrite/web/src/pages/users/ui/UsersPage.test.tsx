@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StaffDirectoryEntry } from "@/entities/users";
 import { Notifications } from "@/shared/ui/notifications";
+import { PaperDrawerStackProvider } from "@/shared/ui/paper";
 import type { StaffProfileDraft } from "./StaffProfileDrawer";
 import { UsersPage } from "./UsersPage";
 
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getStaffDirectory: vi.fn(),
   getContactKinds: vi.fn(),
   inviteStaff: vi.fn(),
+  resetStaffAccess: vi.fn(),
   setStaffAccess: vi.fn(),
   updateStaffProfile: vi.fn(),
   openCatalogueGuide: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock("@/widgets/working-schedules", () => ({
 vi.mock("@/entities/users/api/usersApi", () => ({
   getStaffDirectory: mocks.getStaffDirectory,
   inviteStaff: mocks.inviteStaff,
+  resetStaffAccess: mocks.resetStaffAccess,
   setStaffAccess: mocks.setStaffAccess,
   updateStaffProfile: mocks.updateStaffProfile,
 }));
@@ -139,6 +142,7 @@ describe("UsersPage", () => {
       },
     ]);
     mocks.inviteStaff.mockResolvedValue("A".repeat(64));
+    mocks.resetStaffAccess.mockResolvedValue("B".repeat(64));
     mocks.setStaffAccess.mockResolvedValue(undefined);
     mocks.updateStaffProfile.mockResolvedValue(undefined);
     mocks.synchronizeIdentity.mockResolvedValue(undefined);
@@ -221,6 +225,34 @@ describe("UsersPage", () => {
     const editor = await screen.findByRole("dialog", { name: "Профиль сотрудника «Анна Иванова»" });
     expect(within(editor).getByRole("textbox", { name: "Имя" })).toBeTruthy();
     expect(mocks.updateStaffProfile).not.toHaveBeenCalled();
+  });
+
+  it("issues a recovery link for the selected administrator only after confirmation", async () => {
+    mocks.getStaffDirectory.mockResolvedValue([{ ...directory[0], role: "administrator" }]);
+    render(<PaperDrawerStackProvider>{pageTree()}</PaperDrawerStackProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Анна Иванова" }));
+    const card = await screen.findByRole("dialog", { name: "Анна Иванова" });
+    fireEvent.click(within(card).getByRole("button", { name: "Сбросить доступ" }));
+    const drawer = await screen.findByRole("dialog", { name: "Сброс доступа" });
+    expect(mocks.resetStaffAccess).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Сбросить доступ и выдать ссылку" }),
+    );
+    const url = `${window.location.origin}/auth/recovery#recovery=${"B".repeat(64)}`;
+    expect(await within(drawer).findByText(url)).toBeTruthy();
+    expect(mocks.resetStaffAccess).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "staff-b",
+      expect.any(AbortSignal),
+    );
+    expect(mocks.inviteStaff).not.toHaveBeenCalled();
+
+    const footerClose = within(drawer).getAllByRole("button", { name: "Закрыть" }).at(-1);
+    if (!footerClose) throw new Error("Recovery drawer close button was not found");
+    fireEvent.click(footerClose);
+    await waitFor(() => expect(screen.queryByText(url)).toBeNull());
+    expect(await screen.findByRole("dialog", { name: "Анна Иванова" })).toBeTruthy();
   });
 
   it("creates an invitation link in memory and clears it when the drawer closes", async () => {

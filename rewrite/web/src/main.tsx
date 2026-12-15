@@ -8,6 +8,7 @@ import "./app/styles.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("Не найден корневой элемент приложения.");
 const invitation = takeInvitationFromAddress();
+const recovery = takeInvitationFromAddress("recovery");
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   // Startup remains usable if the browser declines offline installation.
@@ -17,7 +18,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 createRoot(root).render(
   <StrictMode>
     <AppErrorBoundary>
-      <App invitation={invitation} />
+      <App invitation={invitation} recovery={recovery} />
     </AppErrorBoundary>
   </StrictMode>,
 );

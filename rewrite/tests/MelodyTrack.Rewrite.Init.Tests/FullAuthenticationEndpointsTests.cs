@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using OtpNet;
 using Xunit;
@@ -296,7 +297,7 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
-        Assert.Equal("Требуется вход", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal("Ссылка недействительна", problem.RootElement.GetProperty("title").GetString());
         Assert.False(problem.RootElement.TryGetProperty("role", out _));
     }
 
@@ -920,6 +921,17 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
             .WithParameter("hash", OpaqueTokens.Hash(recovery.Challenge!)).GetSingleAsync<decimal>(Token);
         Assert.InRange(seconds, 86340m, 86400m);
         const string replacementPassword = "Replacement synthetic passphrase 28!";
+        using var recoveryPreview = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/invitation",
+            new { link = recovery.Challenge });
+        recoveryPreview.EnsureSuccessStatusCode();
+        var preview = await recoveryPreview.Content.ReadFromJsonAsync<StaffRegistrationInvitationResponse>(Token);
+        Assert.NotNull(preview);
+        Assert.Equal("recovery-teacher@example.test", preview.RecoveryLogin);
+        using var changingLogin = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/options", new
+        {
+            link = recovery.Challenge, login = "other@example.test", password = replacementPassword
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, changingLogin.StatusCode);
         var setup = await PostStaffAsync(host, "/api/auth/staff/register/options", new
         {
             link = recovery.Challenge, login = "recovery-teacher@example.test", password = replacementPassword, authenticator = false, secondFactor = false
@@ -933,6 +945,46 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
         });
         Assert.Equal(HttpStatusCode.Unauthorized, reusedLink.StatusCode);
         Assert.NotNull((await PostStaffAsync(host, "/api/auth/staff/password", new { login = "recovery-teacher@example.test", password = replacementPassword })).AccessToken);
+    }
+
+    [Fact]
+    public async Task Recovery_AdministratorCanPreviewFreshLinkInAnotherBrowser()
+    {
+        await using var host = await HostAsync();
+        const string login = "recover-administrator@example.test";
+        var account = await RegisterTeacherAsync(host, login);
+        var id = account.StaffId!.Value;
+        await host.Database.Query("UPDATE public.staff_access_state SET role='administrator' WHERE staff_id=@id")
+            .WithParameter("id", id).ExecuteAsync(Token);
+        var recovery = await PostStaffAsync(host, $"/api/auth/staff/{id}/recovery", new { }, host.SuperToken);
+        using var browser = host.CreateBrowser();
+
+        using var response = await host.SendAsync(HttpMethod.Post, "/api/auth/staff/register/invitation",
+            new { link = recovery.Challenge }, browser: browser);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var preview = await response.Content.ReadFromJsonAsync<StaffRegistrationInvitationResponse>(Token);
+        Assert.NotNull(preview);
+        Assert.Equal("administrator", preview.Role);
+        Assert.Equal(login, preview.RecoveryLogin);
+    }
+
+    [Fact]
+    public async Task Recovery_BlockedAccount_DoesNotIssueLinkOrClearPassword()
+    {
+        await using var host = await HostAsync();
+        var account = await RegisterTeacherAsync(host, "blocked-recovery@example.test");
+        var id = account.StaffId!.Value;
+        await host.Database.Query("UPDATE public.staff_access_state SET is_blocked=true WHERE staff_id=@id")
+            .WithParameter("id", id).ExecuteAsync(Token);
+
+        using var response = await host.SendAsync(HttpMethod.Post, $"/api/auth/staff/{id}/recovery", new { }, host.SuperToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.True(await host.Database.Query("SELECT password_hash IS NOT NULL FROM public.staff_credentials WHERE staff_id=@id")
+            .WithParameter("id", id).GetSingleAsync<bool>(Token));
+        Assert.Equal(0, await host.Database.Query("SELECT count(*)::integer FROM public.staff_credential_links WHERE staff_id=@id")
+            .WithParameter("id", id).GetSingleAsync<int>(Token));
     }
 
     [Fact]
@@ -1310,12 +1362,16 @@ public sealed class FullAuthenticationEndpointsTests(PostgreSqlFixture fixture) 
 
     private async Task<TestHost> HostAsync()
     {
-        var dataSource = NpgsqlDataSource.Create(await fixture.CreateDatabaseAsync(Token));
+        var connectionString = await fixture.CreateDatabaseAsync(Token);
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync(Token);
+            await MigrationRunner.PrepareAsync(connection, Token);
+            foreach (var step in GeneratedMigrations.All)
+                await MigrationRunner.ApplyAsync(connection, step, NullLogger.Instance, Token);
+        }
+        var dataSource = NpgsqlDataSource.Create(connectionString);
         var database = new Database(dataSource);
-        foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
-            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0012_CreateClientAccessSessions.sql", "0013_CreateBrowserAccessContexts.sql",
-            "0019_TrackContactKindUse.sql", "0022_CreateStaffProfiles.sql" })
-            await database.Query(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token)).ExecuteAsync(Token);
         await database.Query("""
             INSERT INTO public.clients(id,first_name,last_name,created_at) VALUES (@client,'Synthetic','Client',CURRENT_TIMESTAMP);
             """).WithParameter("client", TestHost.ClientId).ExecuteAsync(Token);

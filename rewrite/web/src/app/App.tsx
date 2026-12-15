@@ -44,7 +44,13 @@ function getApplicationRouter() {
   return applicationRouter;
 }
 
-export function App({ invitation = null }: { invitation?: string | null }) {
+export function App({
+  invitation = null,
+  recovery = null,
+}: {
+  invitation?: string | null;
+  recovery?: string | null;
+}) {
   usePopupScrollBoundary();
   const [appearance, setAppearance] = useState<Appearance>(readAppearance);
   const [router] = useState(getApplicationRouter);
@@ -64,7 +70,7 @@ export function App({ invitation = null }: { invitation?: string | null }) {
   return (
     <div className={styles.root}>
       <ApplicationRouteContext.Provider
-        value={{ invitation, appearance, onToggleAppearance: toggleAppearance }}
+        value={{ invitation, recovery, appearance, onToggleAppearance: toggleAppearance }}
       >
         <PaperDrawerStackProvider>
           <RouterProvider router={router} />
@@ -163,20 +169,31 @@ function ApplicationRoutes(props: ApplicationRouteProps) {
 
   return (
     <Routes>
-      <Route
-        path="/auth/register"
-        element={
-          <Suspense
-            fallback={
-              <div className={styles.loading}>
-                <LoadingState />
-              </div>
-            }
-          >
-            <StaffRegistrationPage {...props} />
-          </Suspense>
-        }
-      />
+      {(["register", "recovery"] as const).map((mode) => (
+        <Route
+          key={mode}
+          path={`/auth/${mode}`}
+          element={
+            <Suspense
+              fallback={
+                <div className={styles.loading}>
+                  <LoadingState />
+                </div>
+              }
+            >
+              <StaffRegistrationPage
+                key={mode}
+                invitation={
+                  mode === "recovery" ? (props.recovery ?? props.invitation) : props.invitation
+                }
+                recovery={mode === "recovery"}
+                appearance={props.appearance}
+                onToggleAppearance={props.onToggleAppearance}
+              />
+            </Suspense>
+          }
+        />
+      ))}
       <Route
         path="*"
         element={

@@ -38,6 +38,7 @@ run([
   "--include-path", "/api/auth/staff/register/**",
   "--include-path", "/api/auth/staff/invitations",
   "--include-path", "/api/auth/staff/{staffId}/access",
+  "--include-path", "/api/auth/staff/{staffId}/recovery",
   "--include-path", "/api/auth/me",
   "--include-path", "/api/auth/logout",
   "--include-path", "/api/releases",

@@ -15,6 +15,10 @@ public sealed record StaffCredentialAccount(Guid Id, string Login, string? Passw
     public override string ToString() => nameof(StaffCredentialAccount);
 }
 public sealed record StaffCredentialLink(Guid Id, string Hash, StaffRole Role, Guid? StaffId, DateTimeOffset ExpiresAt, bool Consumed);
+public sealed record StaffSetupPreview(StaffRole Role, string? RecoveryLogin)
+{
+    public override string ToString() => nameof(StaffSetupPreview);
+}
 public sealed record StaffCredentialChallenge(string Hash, string Purpose, Guid? StaffId, long Revision, string Payload, DateTimeOffset ExpiresAt)
 {
     public override string ToString() => nameof(StaffCredentialChallenge);
@@ -96,6 +100,7 @@ public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, IC
         {
             var account = await tx.AccountAsync(id, null, ct);
             if (account is null) return Missing<StaffCredentialResult>();
+            if (!Active(account) || string.IsNullOrWhiteSpace(account.Login)) return Denied<StaffCredentialResult>();
             role = account.Role;
             await tx.RevokeAsync(id, null, ct);
             await tx.SaveAccountAsync(account with { PasswordHash = null, Authenticator = null, Passkeys = [],
@@ -108,27 +113,46 @@ public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, IC
         return new StaffCredentialResult.LinkIssued(secret);
     }, cancellationToken);
 
-    public Task<Result<StaffRole, ErrorList>> PreviewInvitationAsync(string link, CancellationToken cancellationToken) =>
-        store.ExecuteAsync<StaffRole>(async (tx, ct) =>
+    public Task<Result<StaffSetupPreview, ErrorList>> PreviewInvitationAsync(string link, CancellationToken cancellationToken) =>
+        store.ExecuteAsync<StaffSetupPreview>(async (tx, ct) =>
         {
-            var invitation = await LinkAsync(tx, link, ct);
-            return invitation is null ? Invalid<StaffRole>() : invitation.Role;
+            if (!Canonical(link))
+                return ErrorList.Single(new ModelError.InvalidValue(), "link_format");
+            var invitation = await tx.LinkAsync(Hash(link), ct);
+            if (invitation is null)
+                return ErrorList.Single(new ModelError.InvalidValue(), "link_missing");
+            if (invitation.Consumed)
+                return ErrorList.Single(new ModelError.InvalidValue(), "link_consumed");
+            if (invitation.ExpiresAt <= tx.Now)
+                return ErrorList.Single(new ModelError.InvalidValue(), "link_expired");
+            if (invitation.StaffId is not { } existingId) return new StaffSetupPreview(invitation.Role, null);
+            var account = await tx.AccountAsync(existingId, null, ct);
+            return Active(account) ? new StaffSetupPreview(account.Role, account.Login)
+                : ErrorList.Single(new ModelError.InvalidValue(), "account_unavailable");
         }, cancellationToken);
 
     public Task<Result<StaffCredentialResult, ErrorList>> BeginRegistrationAsync(string link, string login, string? password,
         bool authenticator, bool secondFactor, CancellationToken cancellationToken) => store.ExecuteAsync<StaffCredentialResult>(async (tx, ct) =>
     {
         var invitation = await LinkAsync(tx, link, ct);
-        if (invitation is null || !IsRegistrationEmail(login) || password is { Length: < 8 } or { Length: > 1024 })
+        if (invitation is null || password is { Length: < 8 } or { Length: > 1024 })
             return Invalid<StaffCredentialResult>();
-        var existing = await tx.AccountAsync(null, Normalize(login), ct);
-        if (existing is not null && existing.Id != invitation.StaffId || invitation.ExpiresAt <= tx.Now) return Invalid<StaffCredentialResult>();
+        login = login.Trim();
+        var original = invitation.StaffId is { } existingId ? await tx.AccountAsync(existingId, null, ct) : null;
+        if (invitation.StaffId is not null)
+        {
+            if (!Active(original) || Normalize(login) != Normalize(original.Login)) return Invalid<StaffCredentialResult>();
+            login = original.Login;
+        }
+        else if (!IsRegistrationEmail(login) || await tx.AccountAsync(null, Normalize(login), ct) is not null)
+            return Invalid<StaffCredentialResult>();
+        if (invitation.ExpiresAt <= tx.Now) return Invalid<StaffCredentialResult>();
         var staffId = invitation.StaffId ?? Guid.CreateVersion7();
         var rawSecret = authenticator ? security.CreateAuthenticatorSecret() : null;
-        var account = new StaffCredentialAccount(staffId, login.Trim(), password is null ? null : security.HashPassword(password),
+        var account = new StaffCredentialAccount(staffId, login, password is null ? null : security.HashPassword(password),
             rawSecret is null ? null : security.ProtectAuthenticator(new(staffId), rawSecret), secondFactor || authenticator,
-            -1, [], invitation.Role);
-        var options = security.CreatePasskeyRegistration(new(staffId), login.Trim(), []);
+            -1, [], original?.Role ?? invitation.Role);
+        var options = security.CreatePasskeyRegistration(new(staffId), login, []);
         var payload = JsonSerializer.Serialize(new RegistrationPayload(invitation.Id, account, options, invitation.Hash));
         var challenge = await ChallengeAsync(tx, "register", staffId, 0, payload, ct);
         return new StaffCredentialResult.RegistrationOptions(challenge, options, rawSecret);
@@ -175,7 +199,6 @@ public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, IC
         if (pending is null) return Invalid<StaffCredentialResult>();
         var registration = JsonSerializer.Deserialize<RegistrationPayload>(pending.Payload)!;
         var account = registration.Account;
-        if (!IsRegistrationEmail(account.Login)) return Invalid<StaffCredentialResult>();
         var invitation = await RegistrationLinkAsync(tx, registration, ct);
         if (invitation is null) return Invalid<StaffCredentialResult>();
         var original = invitation.StaffId is { } existingId ? await tx.AccountAsync(existingId, null, ct) : null;
@@ -183,8 +206,10 @@ public sealed partial class StaffCredentialFlows(IStaffCredentialStore store, IC
         if (original is not null)
         {
             if (!Active(original)) return Denied<StaffCredentialResult>();
+            if (account.Login != original.Login) return Invalid<StaffCredentialResult>();
             account = account with { Role = original.Role };
         }
+        else if (!IsRegistrationEmail(account.Login)) return Invalid<StaffCredentialResult>();
         if (passkeyResponse is not null)
         {
             var credential = await security.VerifyPasskeyRegistrationAsync(new(account.Id), registration.Options, passkeyResponse, ct);

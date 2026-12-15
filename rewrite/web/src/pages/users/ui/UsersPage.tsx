@@ -17,6 +17,7 @@ import {
 import {
   getStaffDirectory,
   inviteStaff,
+  resetStaffAccess,
   setStaffAccess,
   updateStaffProfile,
 } from "@/entities/users/api/usersApi";
@@ -99,7 +100,8 @@ export function UsersPage() {
   const [sort, setSort] = useState<DataViewSort[]>([{ key: "login", direction: "asc" }]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [linkDrawer, setLinkDrawer] = useState<"invite" | StaffDirectoryEntry | null>(null);
+  const recoveryTarget = linkDrawer && linkDrawer !== "invite" ? linkDrawer : null;
   const [inviteRole, setInviteRole] = useState<StaffRole>("teacher");
   const [inviteChallenge, setInviteChallenge] = useState<string | null>(null);
   const [profileEditing, setProfileEditing] = useState<StaffDirectoryEntry | null>(null);
@@ -179,7 +181,7 @@ export function UsersPage() {
       mutation.current = null;
       if (ownershipRef.current !== effectOwnership) {
         setSaving(false);
-        setInviteOpen(false);
+        setLinkDrawer(null);
         setInviteChallenge(null);
         setProfileEditing(null);
         setSelectedStaffId(null);
@@ -243,15 +245,35 @@ export function UsersPage() {
     }
   }
 
-  async function createInvitation() {
+  async function issueSetupLink() {
+    if (!linkDrawer || !canManage || mutation.current || inviteChallenge) return;
     const owner = ownershipRef.current;
     await perform(async (signal) => {
       const challenge = await request(
-        (api, requestSignal) => inviteStaff(api, inviteRole, requestSignal),
+        (api, requestSignal) =>
+          recoveryTarget
+            ? resetStaffAccess(api, recoveryTarget.id, requestSignal)
+            : inviteStaff(api, inviteRole, requestSignal),
         signal,
       );
       if (!signal.aborted && ownershipRef.current === owner) setInviteChallenge(challenge);
     }, setInvitationError);
+  }
+
+  function openLinkDrawer(mode: "invite" | StaffDirectoryEntry) {
+    setInviteChallenge(null);
+    setInvitationError(null);
+    setLinkDrawer(mode);
+  }
+
+  function closeLinkDrawer() {
+    if (recoveryTarget && mutation.current) return;
+    mutation.current?.abort();
+    mutation.current = null;
+    setSaving(false);
+    setLinkDrawer(null);
+    setInviteChallenge(null);
+    setInvitationError(null);
   }
 
   function beginProfileEditing(entry: StaffDirectoryEntry) {
@@ -378,7 +400,7 @@ export function UsersPage() {
                           "Доступ заблокирован. Проверьте будущие занятия и назначения курсов: они сохранены.",
                         );
                       if (isSelf) {
-                        setInviteOpen(false);
+                        setLinkDrawer(null);
                         setInviteChallenge(null);
                         try {
                           await synchronizeIdentity(signal);
@@ -416,8 +438,11 @@ export function UsersPage() {
   if (staff?.role !== "superuser") return null;
 
   const invitationUrl = inviteChallenge
-    ? `${window.location.origin}/auth/register#invitation=${inviteChallenge}`
+    ? recoveryTarget
+      ? `${window.location.origin}/auth/recovery#recovery=${inviteChallenge}`
+      : `${window.location.origin}/auth/register#invitation=${inviteChallenge}`
     : null;
+  const selectedStaff = entries.find((entry) => entry.id === selectedStaffId) ?? null;
 
   return (
     <div className={recordStyles.page} data-guide-target="users-page">
@@ -428,10 +453,7 @@ export function UsersPage() {
           icon={<Icon name="plus" />}
           data-guide-target="users-invite"
           disabled={status !== "authenticated" || saving}
-          onClick={() => {
-            setInviteChallenge(null);
-            setInviteOpen(true);
-          }}
+          onClick={() => openLinkDrawer("invite")}
         >
           Пригласить сотрудника
         </PaperButton>
@@ -518,10 +540,15 @@ export function UsersPage() {
       </div>
 
       <StaffCardDrawer
-        staff={entries.find((entry) => entry.id === selectedStaffId) ?? null}
+        staff={selectedStaff}
         canEdit={canManage}
         onClose={() => setSelectedStaffId(null)}
         onEdit={beginProfileEditing}
+        onResetAccess={
+          selectedStaff && !selectedStaff.isBlocked && selectedStaff.id !== staff.staffId
+            ? () => openLinkDrawer(selectedStaff)
+            : undefined
+        }
       />
       <PaperDrawer
         title={scheduleEmployee ? `График: ${staffDisplayName(scheduleEmployee)}` : "График работы"}
@@ -567,37 +594,22 @@ export function UsersPage() {
       />
 
       <PaperDrawer
-        title="Пригласить сотрудника"
-        open={inviteOpen}
-        onClose={() => {
-          mutation.current?.abort();
-          mutation.current = null;
-          setSaving(false);
-          setInviteOpen(false);
-          setInviteChallenge(null);
-          setInvitationError(null);
-        }}
+        title={recoveryTarget ? "Сброс доступа" : "Пригласить сотрудника"}
+        open={linkDrawer !== null}
+        onClose={closeLinkDrawer}
         footer={
           <div className={recordStyles.footer}>
-            <PaperButton
-              onClick={() => {
-                mutation.current?.abort();
-                mutation.current = null;
-                setSaving(false);
-                setInviteOpen(false);
-                setInviteChallenge(null);
-                setInvitationError(null);
-              }}
-            >
+            <PaperButton disabled={Boolean(recoveryTarget && saving)} onClick={closeLinkDrawer}>
               Закрыть
             </PaperButton>
             {!inviteChallenge ? (
               <PaperButton
-                variant="primary"
+                variant={recoveryTarget ? "danger" : "primary"}
                 loading={saving}
-                onClick={() => void createInvitation()}
+                disabled={!canManage}
+                onClick={() => void issueSetupLink()}
               >
-                Создать приглашение
+                {recoveryTarget ? "Сбросить доступ и выдать ссылку" : "Создать приглашение"}
               </PaperButton>
             ) : null}
           </div>
@@ -605,12 +617,23 @@ export function UsersPage() {
       >
         {inviteChallenge ? (
           <div className={styles.invitation}>
-            <p>Передайте ссылку сотруднику через доверенный канал. Она действует 24 часа.</p>
+            <p>
+              {recoveryTarget
+                ? `Передайте ссылку сотруднику «${staffDisplayName(recoveryTarget)}» через доверенный канал. Она действует 24 часа.`
+                : "Передайте ссылку сотруднику через доверенный канал. Она действует 24 часа."}
+            </p>
             <PaperButton
               variant="primary"
               onClick={() => {
                 if (!invitationUrl) return;
-                void navigator.clipboard.writeText(invitationUrl).then(
+                const copy = navigator.clipboard?.writeText(invitationUrl);
+                if (!copy) {
+                  setInvitationError(
+                    "Не удалось скопировать ссылку. Выделите её и скопируйте вручную.",
+                  );
+                  return;
+                }
+                void copy.then(
                   () => toast.success("Ссылка скопирована."),
                   () =>
                     setInvitationError(
@@ -623,6 +646,11 @@ export function UsersPage() {
             </PaperButton>
             <code>{invitationUrl}</code>
           </div>
+        ) : recoveryTarget ? (
+          <p>
+            Сеансы и средства входа сотрудника «{staffDisplayName(recoveryTarget)}» будут отозваны.
+            По одноразовой ссылке сотрудник сможет заново настроить вход в течение 24 часов.
+          </p>
         ) : (
           <label className={recordStyles.field} htmlFor="invite-staff-role">
             <span>Роль</span>

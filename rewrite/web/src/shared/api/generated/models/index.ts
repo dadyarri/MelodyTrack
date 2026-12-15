@@ -5044,6 +5044,7 @@ export function deserializeIntoStaffRegistrationInvitationRequest(staffRegistrat
 // @ts-ignore
 export function deserializeIntoStaffRegistrationInvitationResponse(staffRegistrationInvitationResponse: Partial<StaffRegistrationInvitationResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "recoveryLogin": n => { staffRegistrationInvitationResponse.recoveryLogin = n.getStringValue(); },
         "role": n => { staffRegistrationInvitationResponse.role = n.getStringValue(); },
     }
 }
@@ -6351,7 +6352,6 @@ export function serializeCalendarPlacement(writer: SerializationWriter, calendar
     writer.writeDateValue("startsAt", calendarPlacement.startsAt);
 }
 /**
-/**
  * Serializes information the current object
  * @param CalendarSeriesConflictResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
@@ -6377,6 +6377,7 @@ export function serializeCalendarSeriesCreationResponse(writer: SerializationWri
     writer.writeNumberValue("createdCount", calendarSeriesCreationResponse.createdCount);
     writer.writeGuidValue("seriesId", calendarSeriesCreationResponse.seriesId);
 }
+/**
  * Serializes information the current object
  * @param CalendarStaffAvailabilityEntry The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
@@ -6935,7 +6936,6 @@ export function serializeCreateCalendarAppointmentRequest(writer: SerializationW
     writer.writeDateValue("startsAt", createCalendarAppointmentRequest.startsAt);
 }
 /**
-/**
  * Serializes information the current object
  * @param CreateCalendarSeriesRequest The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
@@ -6954,6 +6954,7 @@ export function serializeCreateCalendarSeriesRequest(writer: SerializationWriter
     writer.writeDateOnlyValue("startsOn", createCalendarSeriesRequest.startsOn);
     writer.writeCollectionOfPrimitiveValues<number>("weeklyHours", createCalendarSeriesRequest.weeklyHours);
 }
+/**
  * Serializes information the current object
  * @param CreateClientSourceRequest The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
@@ -7776,7 +7777,6 @@ export function serializeServicePriceEntry(writer: SerializationWriter, serviceP
     writer.writeDateValue("effectiveFrom", servicePriceEntry.effectiveFrom);
 }
 /**
-/**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param SkipCalendarSeriesConflictRequest The instance to serialize from.
@@ -7788,6 +7788,7 @@ export function serializeSkipCalendarSeriesConflictRequest(writer: Serialization
     writer.writeGuidValue("commandId", skipCalendarSeriesConflictRequest.commandId);
     writer.writeObjectValue<CalendarPlacement>("expected", skipCalendarSeriesConflictRequest.expected, serializeCalendarPlacement);
 }
+/**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param StaffAccessChangeRequest The instance to serialize from.
@@ -8051,6 +8052,7 @@ export function serializeStaffRegistrationInvitationRequest(writer: Serializatio
 // @ts-ignore
 export function serializeStaffRegistrationInvitationResponse(writer: SerializationWriter, staffRegistrationInvitationResponse: Partial<StaffRegistrationInvitationResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffRegistrationInvitationResponse || isSerializingDerivedType) { return; }
+    writer.writeStringValue("recoveryLogin", staffRegistrationInvitationResponse.recoveryLogin);
     writer.writeStringValue("role", staffRegistrationInvitationResponse.role);
 }
 /**
@@ -8567,8 +8569,6 @@ export interface ServicePriceEntry extends Parsable {
      */
     effectiveFrom?: Date | null | undefined;
 }
-export interface StaffAccessChangeRequest extends Parsable {
-    /**
 export interface SkipCalendarSeriesConflictRequest extends Parsable {
     /**
      * The commandId property
@@ -8579,6 +8579,8 @@ export interface SkipCalendarSeriesConflictRequest extends Parsable {
      */
     expected?: CalendarPlacement | null | undefined;
 }
+export interface StaffAccessChangeRequest extends Parsable {
+    /**
      * The blocked property
      */
     blocked?: boolean | null | undefined;
@@ -8868,6 +8870,10 @@ export interface StaffRegistrationInvitationRequest extends Parsable {
     link?: string | null | undefined;
 }
 export interface StaffRegistrationInvitationResponse extends Parsable {
+    /**
+     * The recoveryLogin property
+     */
+    recoveryLogin?: string | null | undefined;
     /**
      * The role property
      */

@@ -27,7 +27,7 @@ type Preview =
   | { kind: "loading" }
   | { kind: "invalid" }
   | { kind: "failed" }
-  | { kind: "ready"; role: StaffIdentity["role"] };
+  | { kind: "ready"; role: StaffIdentity["role"]; recoveryLogin: string | null };
 type Setup = (
   | ({ step: "authenticator" } & ReturnType<typeof readAuthenticatorSetup>)
   | ({ step: "passkey"; authenticatorConfirmed: boolean } & ReturnType<typeof readPasskeySetup>)
@@ -41,9 +41,13 @@ const steps = ["Пароль", "Аутентификатор", "Ключ дос�
 
 export function StaffInvitationForm({
   invitation,
+  recovery = false,
+  onLegacyRecovery,
   onComplete,
 }: {
   invitation: string;
+  recovery?: boolean;
+  onLegacyRecovery?: () => void;
   onComplete: () => void;
 }) {
   const session = useStaffSession();
@@ -77,7 +81,16 @@ export function StaffInvitationForm({
         const role = response?.role;
         if (role !== "superuser" && role !== "administrator" && role !== "teacher")
           throw invalidResponse();
-        setPreview({ kind: "ready", role });
+        const recoveryLogin = response?.recoveryLogin ?? null;
+        if (!recovery && recoveryLogin && onLegacyRecovery) {
+          onLegacyRecovery();
+          return;
+        }
+        if (recovery !== Boolean(recoveryLogin)) {
+          setPreview({ kind: "invalid" });
+          return;
+        }
+        setPreview({ kind: "ready", role, recoveryLogin });
       })
       .catch((issue: unknown) => {
         if (controller.signal.aborted || isAbortError(issue)) return;
@@ -90,10 +103,10 @@ export function StaffInvitationForm({
           setError(apiError.message);
         }
       });
-  }, [invitation]);
+  }, [invitation, onLegacyRecovery, recovery]);
 
   useErrorNotification(preview.kind === "invalid" ? null : error, {
-    title: "Не удалось продолжить регистрацию",
+    title: recovery ? "Не удалось восстановить доступ" : "Не удалось продолжить регистрацию",
     retry: preview.kind === "failed" ? loadPreview : undefined,
   });
 
@@ -124,7 +137,7 @@ export function StaffInvitationForm({
 
   async function begin(values: Credentials, hasPassword: boolean) {
     if (preview.kind !== "ready" || busy) return;
-    const login = values.login.trim();
+    const login = preview.recoveryLogin ?? values.login.trim();
     const { controller, id } = startRequest();
     try {
       const response = await staffApi().staff.register.optionsPath.post(
@@ -137,7 +150,9 @@ export function StaffInvitationForm({
         },
         apiOptions(
           controller.signal,
-          "Не удалось начать регистрацию. Проверьте адрес электронной почты и приглашение.",
+          recovery
+            ? "Не удалось начать восстановление. Проверьте ссылку."
+            : "Не удалось начать регистрацию. Проверьте адрес электронной почты и приглашение.",
         ),
       );
       if (id !== generation.current) return;
@@ -159,9 +174,8 @@ export function StaffInvitationForm({
   }
 
   async function skipPassword() {
-    if (busy || !passkeysAvailable) return;
-    const isLoginValid = await form.trigger("login");
-    if (!isLoginValid) return;
+    if (busy || !passkeysAvailable || preview.kind !== "ready") return;
+    if (!preview.recoveryLogin && !(await form.trigger("login"))) return;
     await begin({ login: form.getValues("login"), password: "", confirmation: "" }, false);
   }
 
@@ -224,7 +238,7 @@ export function StaffInvitationForm({
         onComplete();
       } else {
         setError(
-          "Не удалось завершить регистрацию. Начните настройку заново или попробуйте войти.",
+          "Не удалось завершить настройку входа. Начните настройку заново или попробуйте войти.",
         );
       }
     } catch (issue) {
@@ -251,14 +265,16 @@ export function StaffInvitationForm({
   if (preview.kind === "loading")
     return (
       <div className={styles.loading}>
-        <LoadingState label="Проверка приглашения…" inline />
+        <LoadingState label={recovery ? "Проверка ссылки…" : "Проверка приглашения…"} inline />
       </div>
     );
   if (preview.kind === "invalid")
     return (
       <div className={styles.form}>
         <p className={styles.error} role="alert">
-          Приглашение недействительно или уже использовано.
+          {recovery
+            ? "Ссылка восстановления недействительна. Попросите суперпользователя выдать новую."
+            : "Приглашение недействительно или уже использовано."}
         </p>
         <PaperButton onClick={loadPreview}>Проверить снова</PaperButton>
       </div>
@@ -275,7 +291,7 @@ export function StaffInvitationForm({
 
   return (
     <div className={styles.form}>
-      <ol className={styles.steps} aria-label="Этапы регистрации">
+      <ol className={styles.steps} aria-label="Этапы настройки входа">
         {steps.map((step, index) => (
           <li
             key={step}
@@ -301,27 +317,31 @@ export function StaffInvitationForm({
         >
           <div className={styles.field}>
             <label htmlFor="registration-login">Электронная почта</label>
-            <PaperInput
-              id="registration-login"
-              autoComplete="username"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              disabled={busy}
-              aria-invalid={Boolean(form.formState.errors.login) || undefined}
-              aria-describedby={
-                form.formState.errors.login ? "registration-login-error" : undefined
-              }
-              {...form.register("login", {
-                validate: (value) => {
-                  const email = value.trim();
-                  return (
-                    (email.length <= 254 && registrationEmailPattern.test(email)) ||
-                    "Введите корректный адрес электронной почты."
-                  );
-                },
-              })}
-            />
+            {preview.recoveryLogin ? (
+              <PaperInput id="registration-login" value={preview.recoveryLogin} disabled />
+            ) : (
+              <PaperInput
+                id="registration-login"
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={busy}
+                aria-invalid={Boolean(form.formState.errors.login) || undefined}
+                aria-describedby={
+                  form.formState.errors.login ? "registration-login-error" : undefined
+                }
+                {...form.register("login", {
+                  validate: (value) => {
+                    const email = value.trim();
+                    return (
+                      (email.length <= 254 && registrationEmailPattern.test(email)) ||
+                      "Введите корректный адрес электронной почты."
+                    );
+                  },
+                })}
+              />
+            )}
             {form.formState.errors.login && (
               <span id="registration-login-error" className={styles.fieldError} role="alert">
                 {form.formState.errors.login.message}

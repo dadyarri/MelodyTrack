@@ -1,7 +1,10 @@
-export function takeInvitationFromAddress(): string | null {
-  if (window.location.pathname !== "/auth/register") return null;
+export function takeInvitationFromAddress(
+  kind: "invitation" | "recovery" = "invitation",
+): string | null {
+  if (window.location.pathname !== (kind === "recovery" ? "/auth/recovery" : "/auth/register"))
+    return null;
   const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const invitations = fragment.getAll("invitation");
+  const invitations = fragment.getAll(kind);
   // Remove the proof before React, diagnostics, navigation, or browser history can reuse it.
   if (window.location.hash) {
     window.history.replaceState(

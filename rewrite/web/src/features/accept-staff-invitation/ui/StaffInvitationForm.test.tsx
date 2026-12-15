@@ -94,6 +94,25 @@ async function advanceTeacherToPasskey(fetch: ReturnType<typeof vi.fn>, onComple
 }
 
 describe("invitation acceptance", () => {
+  it("uses the existing disabled email when restoring access", async () => {
+    const login = "administrator@example.test";
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ role: "administrator", recoveryLogin: login }))
+      .mockResolvedValueOnce(jsonResponse(initialSetup));
+    vi.stubGlobal("fetch", fetch);
+    render(<StaffInvitationForm invitation="synthetic-recovery" recovery onComplete={vi.fn()} />);
+
+    const email = await screen.findByLabelText<HTMLInputElement>("Электронная почта");
+    expect(email.disabled).toBe(true);
+    expect(email.value).toBe(login);
+    fireEvent.click(screen.getByRole("button", { name: "Пропустить пароль" }));
+    await screen.findByLabelText("Код из приложения");
+
+    const options = fetch.mock.calls[1]?.[1] as RequestInit;
+    expect(await new Response(options.body).json()).toMatchObject({ login });
+  });
+
   it("rejects an invalid email before starting passwordless registration", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(jsonResponse({ role: "teacher" }));
     vi.stubGlobal("fetch", fetch);

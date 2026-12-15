@@ -10,17 +10,26 @@ export function StaffCardDrawer({
   canEdit,
   onClose,
   onEdit,
+  onResetAccess,
 }: {
   staff: StaffDirectoryEntry | null;
   canEdit: boolean;
   onClose: () => void;
   onEdit: (staff: StaffDirectoryEntry) => void;
+  onResetAccess?: (() => void) | undefined;
 }) {
   return (
     <PaperDrawer
       open={staff !== null}
       title={staff ? staffDisplayName(staff) : "Пользователь"}
       onClose={onClose}
+      footer={
+        onResetAccess ? (
+          <PaperButton variant="danger" disabled={!canEdit} onClick={onResetAccess}>
+            Сбросить доступ
+          </PaperButton>
+        ) : undefined
+      }
     >
       {staff ? (
         <div className={styles.card}>

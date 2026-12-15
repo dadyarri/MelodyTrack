@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useStaffSession } from "@/entities/session";
 import { StaffInvitationForm } from "@/features/accept-staff-invitation";
@@ -11,14 +11,17 @@ import styles from "./StaffRegistrationPage.module.css";
 
 export function StaffRegistrationPage({
   invitation,
+  recovery = false,
   appearance,
   onToggleAppearance,
 }: {
   invitation: string | null;
+  recovery?: boolean;
   appearance: Appearance;
   onToggleAppearance: () => void;
 }) {
   const navigate = useNavigate();
+  const openRecovery = useCallback(() => navigate("/auth/recovery", { replace: true }), [navigate]);
   const { staff, signOut, status, error } = useStaffSession();
   const [mustSignOut, setMustSignOut] = useState(Boolean(staff));
   useErrorNotification(error?.message, { title: "Не удалось завершить текущую сессию" });
@@ -45,16 +48,24 @@ export function StaffRegistrationPage({
         </header>
         <div className={styles.content}>
           <div className={styles.intro}>
-            <h1 id="registration-heading">Принять приглашение</h1>
+            <h1 id="registration-heading">
+              {recovery ? "Восстановление доступа" : "Принять приглашение"}
+            </h1>
           </div>
           {!invitation ? (
             <p className={styles.warning} role="alert">
-              <strong>Нужна ссылка приглашения</strong>
+              <strong>
+                {recovery ? "Нужна ссылка восстановления" : "Нужна ссылка приглашения"}
+              </strong>
               <span>Откройте исходную ссылку, полученную от суперпользователя.</span>
             </p>
           ) : mustSignOut && staff ? (
             <div className={styles.signOut}>
-              <p>Для регистрации другого аккаунта сначала выйдите из текущего.</p>
+              <p>
+                {recovery
+                  ? "Для восстановления доступа сначала выйдите из текущего аккаунта."
+                  : "Для регистрации другого аккаунта сначала выйдите из текущего."}
+              </p>
               <PaperButton onClick={() => void signOut()} loading={status === "authenticating"}>
                 Выйти из текущего аккаунта
               </PaperButton>
@@ -62,6 +73,8 @@ export function StaffRegistrationPage({
           ) : (
             <StaffInvitationForm
               invitation={invitation}
+              recovery={recovery}
+              onLegacyRecovery={openRecovery}
               onComplete={() => navigate("/sign-in", { replace: true })}
             />
           )}

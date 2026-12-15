@@ -98,6 +98,7 @@ describe("rewrite API generation command", () => {
       "/api/auth/staff/register/**",
       "/api/auth/staff/invitations",
       "/api/auth/staff/{staffId}/access",
+      "/api/auth/staff/{staffId}/recovery",
       "/api/auth/me",
       "/api/auth/logout",
       "/api/releases",

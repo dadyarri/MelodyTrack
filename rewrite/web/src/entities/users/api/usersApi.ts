@@ -9,9 +9,17 @@ export async function getStaffDirectory(api: Api, signal: AbortSignal) {
 
 export async function inviteStaff(api: Api, role: string, signal: AbortSignal) {
   const response = await api.auth.staff.invitations.post({ role }, apiOptions(signal));
-  const challenge = response?.challenge;
+  return readStaffSetupSecret(response?.challenge);
+}
+
+export async function resetStaffAccess(api: Api, staffId: string, signal: AbortSignal) {
+  const response = await api.auth.staff.byStaffId(staffId).recovery.post(apiOptions(signal));
+  return readStaffSetupSecret(response?.challenge);
+}
+
+function readStaffSetupSecret(challenge: unknown): string {
   if (typeof challenge !== "string" || !/^[0-9A-F]{64}$/.test(challenge))
-    throw new Error("Сервер вернул некорректное приглашение.");
+    throw new Error("Сервер вернул некорректную ссылку настройки входа.");
   return challenge;
 }
 

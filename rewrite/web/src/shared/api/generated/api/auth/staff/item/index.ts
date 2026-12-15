@@ -4,6 +4,8 @@
 // @ts-ignore
 import { AccessRequestBuilderRequestsMetadata, type AccessRequestBuilder } from './access/index.js';
 // @ts-ignore
+import { RecoveryRequestBuilderRequestsMetadata, type RecoveryRequestBuilder } from './recovery/index.js';
+// @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
 
 /**
@@ -14,6 +16,10 @@ export interface WithStaffItemRequestBuilder extends BaseRequestBuilder<WithStaf
      * The access property
      */
     get access(): AccessRequestBuilder;
+    /**
+     * The recovery property
+     */
+    get recovery(): RecoveryRequestBuilder;
 }
 /**
  * Uri template for the request builder.
@@ -25,6 +31,9 @@ export const WithStaffItemRequestBuilderUriTemplate = "{+baseurl}/api/auth/staff
 export const WithStaffItemRequestBuilderNavigationMetadata: Record<Exclude<keyof WithStaffItemRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
     access: {
         requestsMetadata: AccessRequestBuilderRequestsMetadata,
+    },
+    recovery: {
+        requestsMetadata: RecoveryRequestBuilderRequestsMetadata,
     },
 };
 /* tslint:enable */

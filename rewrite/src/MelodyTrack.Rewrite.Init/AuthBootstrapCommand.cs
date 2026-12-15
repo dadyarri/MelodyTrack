@@ -19,8 +19,11 @@ internal static class AuthBootstrapCommand
         var recoveryId = target is null ? (Guid?)null : Guid.Parse(target);
         var result = await CreateAsync(database, recoveryId, cancellationToken);
         if (result.IsFailure) return 2;
+        if (recoveryId is not null && setup.AbsolutePath == "/auth/register")
+            setup = new UriBuilder(setup) { Path = "/auth/recovery" }.Uri;
+        var fragmentKey = recoveryId is null ? "invitation" : "recovery";
         // Functional secret output for the operator, never sent through the application's logger.
-        await Console.Out.WriteLineAsync($"{setup.AbsoluteUri}#invitation={result.Value}");
+        await Console.Out.WriteLineAsync($"{setup.AbsoluteUri}#{fragmentKey}={result.Value}");
         return 0;
     }
 

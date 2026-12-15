@@ -13,7 +13,10 @@ public sealed record StaffRegistrationInvitationRequest([property: JsonRequired]
 {
     public override string ToString() => nameof(StaffRegistrationInvitationRequest);
 }
-public sealed record StaffRegistrationInvitationResponse(string Role);
+public sealed record StaffRegistrationInvitationResponse(string Role, string? RecoveryLogin)
+{
+    public override string ToString() => nameof(StaffRegistrationInvitationResponse);
+}
 public sealed record StaffRegistrationRequest([property: JsonRequired] string? Link, [property: JsonRequired] string? Login,
     string? Password, bool Authenticator = false, bool SecondFactor = false)
 {
@@ -89,11 +92,20 @@ public static class StaffCredentialEndpoints
             return result;
         });
 
-        Public(routes.MapPost("/register/invitation", async (StaffRegistrationInvitationRequest request, StaffCredentialFlows flows, CancellationToken ct) =>
+        Public(routes.MapPost("/register/invitation", async (StaffRegistrationInvitationRequest request, StaffCredentialFlows flows,
+            HttpContext context, ILogger<StaffCredentialFlows> logger, CancellationToken ct) =>
         {
-            if (!Present(request.Link)) return Unauthorized<StaffRegistrationInvitationResponse>();
-            var invitation = await flows.PreviewInvitationAsync(request.Link!, ct);
-            return Map(invitation.Map(role => new StaffRegistrationInvitationResponse(StaffSessionEndpoints.Label(role))), true);
+            var invitation = await flows.PreviewInvitationAsync(request.Link ?? "", ct);
+            if (invitation.IsFailure)
+            {
+                var issue = invitation.Error.Issues.FirstOrDefault();
+                logger.LogInformation("Ссылка настройки входа отклонена. TraceId: {TraceId}. Причина: {Reason}. Код: {Code}",
+                    System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier, issue?.Field, issue?.Error.Code);
+                return InvalidSetupLink();
+            }
+            var preview = invitation.Value;
+            return TypedResults.Ok(new StaffRegistrationInvitationResponse(
+                StaffSessionEndpoints.Label(preview.Role), preview.RecoveryLogin));
         }));
         Public(routes.MapPost("/register/options", async (StaffRegistrationRequest request, StaffCredentialFlows flows, CancellationToken ct) =>
             !Present(request.Link) || !Present(request.Login) ? Unauthorized<StaffCredentialResponse>()
@@ -198,6 +210,8 @@ public static class StaffCredentialEndpoints
     }
     private static Results<Ok<T>, ProblemHttpResult> Invalid<T>() => Failure<T>(new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "request")));
     private static Results<Ok<T>, ProblemHttpResult> Unauthorized<T>() => Failure<T>(new OperationError.Unauthorized());
+    private static Results<Ok<StaffRegistrationInvitationResponse>, ProblemHttpResult> InvalidSetupLink() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Ссылка недействительна");
     private static Results<Ok<T>, ProblemHttpResult> Failure<T>(OperationError error) => Result.Failure<T, OperationError>(error)
         .ToHttpResult(TypedResults.Ok, issue => new ApiIssue(issue.Error.Code, "Операция аутентификации не выполнена", issue.Field));
     private static Results<Ok<StaffCredentialResponse>, ProblemHttpResult> Map(Result<StaffCredentialResult, ErrorList> result,

@@ -27,6 +27,15 @@ describe("invitation address", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("takes the recovery proof only on the recovery route", () => {
+    const recovery = "B".repeat(64);
+    window.history.replaceState(null, "", `/auth/recovery#recovery=${recovery}`);
+
+    expect(takeInvitationFromAddress()).toBeNull();
+    expect(takeInvitationFromAddress("recovery")).toBe(recovery);
+    expect(window.location.hash).toBe("");
+  });
+
   it("leaves unrelated page anchors alone", () => {
     window.history.replaceState(null, "", "/learning#article");
 
