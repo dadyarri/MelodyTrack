@@ -121,6 +121,18 @@ export function AppointmentResultPopover({
     }
   }
 
+  const saveButton = (
+    <PaperButton
+      {...(inDrawer ? {} : { size: "small" as const })}
+      variant="primary"
+      loading={busy}
+      disabled={!canSubmit && !canRetry}
+      onClick={() => void submit()}
+    >
+      {frozenCommand ? "Повторить сохранение" : "Сохранить результат"}
+    </PaperButton>
+  );
+
   const fields = (
     <>
       {appointment.participants.map((person) => (
@@ -171,17 +183,7 @@ export function AppointmentResultPopover({
           Будущее занятие можно отменить. Завершить его или отметить пропуск можно после окончания.
         </p>
       ) : null}
-      <div className={styles.resultActions}>
-        <PaperButton
-          size="small"
-          variant="primary"
-          loading={busy}
-          disabled={!canSubmit && !canRetry}
-          onClick={() => void submit()}
-        >
-          {frozenCommand ? "Повторить сохранение" : "Сохранить результат"}
-        </PaperButton>
-      </div>
+      {inDrawer ? null : <div className={styles.resultActions}>{saveButton}</div>}
       <div className={recordStyles.errorSlot}>
         {error ? (
           <p className={recordStyles.inlineError} role="alert">
@@ -197,6 +199,7 @@ export function AppointmentResultPopover({
       <PaperDrawer
         open={open}
         title="Результат занятия"
+        footer={saveButton}
         onClose={() => {
           if (!busy) onOpenChange(false);
         }}
@@ -208,6 +211,7 @@ export function AppointmentResultPopover({
 
   return (
     <Popover.Root
+      modal
       open={open}
       onOpenChange={(nextOpen) => {
         if (busy && !nextOpen) return;
@@ -263,9 +267,6 @@ export function AppointmentResultPopover({
                 />
               </PaperTooltip>
             </div>
-            <Popover.Description className={styles.resultHint}>
-              Выберите результат для участников занятия.
-            </Popover.Description>
             {fields}
           </Popover.Popup>
         </Popover.Positioner>
