@@ -32,6 +32,10 @@
   overflow-wrap: anywhere;
 }
 
+.controls {
+  margin-top: 12px;
+}
+
 .actions {
   margin-top: 16px;
   display: flex;

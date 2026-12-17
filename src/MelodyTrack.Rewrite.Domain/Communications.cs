@@ -11,6 +11,9 @@ public closed record NotificationEvent
     public sealed record AppointmentCreated(AppointmentId AppointmentId) : NotificationEvent;
     public sealed record AppointmentMoved(AppointmentId AppointmentId, DateTimeOffset PreviousStart, DateTimeOffset CurrentStart) : NotificationEvent;
     public sealed record AppointmentCancelled(AppointmentId AppointmentId) : NotificationEvent;
+    public sealed record CalendarSeriesChanged(Guid SeriesId, Guid CommandId, int MovedCount,
+        int TransferredCount, int AssignedCount, int CancelledCount,
+        DateTimeOffset? PreviousStart, DateTimeOffset? CurrentStart) : NotificationEvent;
     public sealed record VacationRequestChanged(VacationRequestId RequestId, Guid CommandId) : NotificationEvent;
     public sealed record VacationChanged(VacationId VacationId, Guid CommandId) : NotificationEvent;
     public sealed record WorkingScheduleChanged(StaffId StaffId, Guid CommandId) : NotificationEvent;
@@ -26,6 +29,8 @@ public closed record NotificationEvent
         AppointmentCreated created => Validation.Identifier(created.AppointmentId.Value, "appointmentId"),
         AppointmentMoved moved => Validation.Identifier(moved.AppointmentId.Value, "appointmentId"),
         AppointmentCancelled cancelled => Validation.Identifier(cancelled.AppointmentId.Value, "appointmentId"),
+        CalendarSeriesChanged series => Validation.Collect(Validation.Identifier(series.SeriesId, "seriesId"),
+            Validation.Identifier(series.CommandId, "commandId"), ValidateSeriesSummary(series)),
         VacationRequestChanged request => Validation.Collect(Validation.Identifier(request.RequestId.Value, "requestId"),
             Validation.Identifier(request.CommandId, "commandId")),
         VacationChanged vacation => Validation.Collect(Validation.Identifier(vacation.VacationId.Value, "vacationId"),
@@ -35,6 +40,16 @@ public closed record NotificationEvent
         WorkingScheduleRequestCreated request => Validation.Collect(Validation.Identifier(request.StaffId.Value, "staffId"),
             Validation.Identifier(request.RequestId, "requestId"))
     };
+
+    private static UnitResult<ErrorList> ValidateSeriesSummary(CalendarSeriesChanged summary) =>
+        summary.MovedCount < 0 || summary.TransferredCount < 0 || summary.AssignedCount < 0 ||
+        summary.CancelledCount < 0 ||
+        (summary.MovedCount == 0 && summary.TransferredCount == 0 &&
+            summary.AssignedCount == 0 && summary.CancelledCount == 0) ||
+        summary.PreviousStart.HasValue != summary.CurrentStart.HasValue ||
+        (summary.PreviousStart.HasValue && summary.MovedCount == 0)
+            ? ErrorList.Single(new ModelError.InvalidValue(), "seriesSummary")
+            : UnitResult.Success<ErrorList>();
 }
 
 public sealed record Notification

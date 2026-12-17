@@ -8,6 +8,7 @@ const eventKinds = new Set<StaffNotificationEventKind>([
   "appointmentCreated",
   "appointmentMoved",
   "appointmentCancelled",
+  "calendarSeriesChanged",
   "vacationRequestChanged",
   "vacationChanged",
   "workingScheduleChanged",
@@ -20,6 +21,10 @@ function readDate(value: unknown): string | undefined | null {
   if (value === undefined || value === null) return value;
   const date = value instanceof Date ? value : typeof value === "string" ? new Date(value) : null;
   return date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+
+function readCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function readStaffNotifications(value: unknown): StaffNotification[] {
@@ -50,6 +55,21 @@ export function readStaffNotifications(value: unknown): StaffNotification[] {
       (!readAt && entry.readAt !== undefined && entry.readAt !== null)
     )
       throw invalidResponse("notifications.item", "a notification");
+    const movedCount = readCount(entry.movedCount);
+    const transferredCount = readCount(entry.transferredCount);
+    const assignedCount = readCount(entry.assignedCount);
+    const cancelledCount = readCount(entry.cancelledCount);
+    if (
+      entry.eventKind === "calendarSeriesChanged" &&
+      (movedCount === undefined ||
+        transferredCount === undefined ||
+        assignedCount === undefined ||
+        cancelledCount === undefined ||
+        movedCount + transferredCount + assignedCount + cancelledCount === 0 ||
+        Boolean(previousStart) !== Boolean(currentStart) ||
+        (previousStart && movedCount === 0))
+    )
+      throw invalidResponse("notifications.item", "a series change summary");
     return {
       id: entry.id,
       eventKind: entry.eventKind as StaffNotificationEventKind,
@@ -58,6 +78,10 @@ export function readStaffNotifications(value: unknown): StaffNotification[] {
       ...(Array.isArray(entry.topicIds) ? { topicIds: entry.topicIds as string[] } : {}),
       ...(previousStart ? { previousStart } : {}),
       ...(currentStart ? { currentStart } : {}),
+      ...(movedCount !== undefined ? { movedCount } : {}),
+      ...(transferredCount !== undefined ? { transferredCount } : {}),
+      ...(assignedCount !== undefined ? { assignedCount } : {}),
+      ...(cancelledCount !== undefined ? { cancelledCount } : {}),
       createdAt,
       ...(readAt ? { readAt } : {}),
     };

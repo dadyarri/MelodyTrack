@@ -149,12 +149,19 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
             await database.Query(vacationMigration).ExecuteAsync(Token);
             var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
             var vacationId = Guid.NewGuid();
-            Assert.True((await Publish(publisher, database, vacationId, Staff(Owner),
-                new NotificationEvent.VacationChanged(new(Guid.NewGuid()), Guid.NewGuid()), now)).IsSuccess);
+            await database.Query("""
+                INSERT INTO public.notifications (id, recipient_type, recipient_staff_id, event_kind,
+                    subject_id, related_id, created_at)
+                VALUES (@id, 'staff', @owner, 'vacationChanged', @subject, @command, @now)
+                """).WithParameter("id", vacationId).WithParameter("owner", Owner.Value)
+                .WithParameter("subject", Guid.NewGuid()).WithParameter("command", Guid.NewGuid())
+                .WithParameter("now", now).ExecuteAsync(Token);
 
             var migration = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
                 "Schema", "0055_AddWorkingScheduleNotifications.sql"), Token);
             await database.Query(migration).ExecuteAsync(Token);
+            await ApplyMigration(database, "0059_AddWorkingScheduleRequestNotifications.sql");
+            await ApplyMigration(database, "0082_AddCalendarSeriesNotifications.sql");
             var notificationId = Guid.NewGuid();
             var commandId = Guid.NewGuid();
             var subject = new NotificationEvent.WorkingScheduleChanged(Owner, commandId);
@@ -173,9 +180,10 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
             Assert.Null(notification.CurrentStart);
             Assert.Empty(notification.TopicIds);
             Assert.Empty(await store.ReadAsync(Other, Token));
-        });
+        }, upgrade: false);
 
-    private async Task WithNotifications(Func<Database, StaffNotificationsStore, NotificationPublisher, Task> scenario)
+    private async Task WithNotifications(Func<Database, StaffNotificationsStore, NotificationPublisher, Task> scenario,
+        bool upgrade = true)
     {
         var connectionString = await fixture.CreateDatabaseAsync(Token);
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -183,14 +191,23 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
         foreach (var migration in new[] { "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql",
                      "0008_CreateStaffPermissions.sql", "0051_CreateNotifications.sql" })
         {
-            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
-            await database.Query(sql).ExecuteAsync(Token);
+            await ApplyMigration(database, migration);
         }
+        if (upgrade)
+            foreach (var migration in new[] { "0053_AddVacationNotifications.sql", "0055_AddWorkingScheduleNotifications.sql",
+                         "0059_AddWorkingScheduleRequestNotifications.sql", "0082_AddCalendarSeriesNotifications.sql" })
+                await ApplyMigration(database, migration);
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role) VALUES (@owner,'teacher'),(@other,'teacher'),(@super,'superuser')
             """).WithParameter("owner", Owner.Value).WithParameter("other", Other.Value)
             .WithParameter("super", Superuser.Value).ExecuteAsync(Token);
         await scenario(database, new StaffNotificationsStore(database), new NotificationPublisher());
+    }
+
+    private static async Task ApplyMigration(Database database, string migration)
+    {
+        var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
+        await database.Query(sql).ExecuteAsync(Token);
     }
 
     private static Actor.Staff Staff(StaffId id, StaffRole role = StaffRole.Teacher) => new(id, role,

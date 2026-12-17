@@ -6,7 +6,8 @@ namespace MelodyTrack.Rewrite.Application;
 /// <summary>A private notification in the authenticated staff member's inbox.</summary>
 public sealed record StaffNotificationEntry(Guid Id, string EventKind, Guid SubjectId, Guid? RelatedId,
     DateTimeOffset? PreviousStart, DateTimeOffset? CurrentStart, Guid[] TopicIds,
-    DateTimeOffset CreatedAt, DateTimeOffset? ReadAt)
+    DateTimeOffset CreatedAt, DateTimeOffset? ReadAt, int? MovedCount = null,
+    int? TransferredCount = null, int? AssignedCount = null, int? CancelledCount = null)
 {
     public override string ToString() => nameof(StaffNotificationEntry);
 }

@@ -61,6 +61,12 @@ public sealed class CalendarResultsStore(Database database, PersonalDataProtecto
         if (await tx.Query("SELECT deleted_at IS NOT NULL FROM public.calendar_meetings WHERE id=@id")
             .WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken))
             return ErrorList.Single(new ModelError.NotFound());
+        if (command.Participants.Any(item => item.Status != "cancelled") && await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.calendar_meetings m
+                JOIN public.calendar_series_skips s ON s.series_id=m.series_id AND s.series_sequence_number=m.series_sequence_number
+                WHERE m.id=@id)
+            """).WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken))
+            return ErrorList.Single(new AppointmentError.InvalidState());
         foreach (var participant in command.Participants.OrderBy(item => item.ClientId))
         {
             // Financial commands use the same client row lock; two meetings cannot spend one reserve twice.

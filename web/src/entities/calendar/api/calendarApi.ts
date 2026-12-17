@@ -1,8 +1,46 @@
 import { DateOnly } from "@microsoft/kiota-abstractions";
 import type { applicationApi } from "@/shared/api";
 import { apiOptions, invalidResponse, isObject } from "@/shared/api";
+import type { ScheduleConflictDetail } from "@/shared/api/generated/models";
 
 type Api = ReturnType<typeof applicationApi>;
+
+function scheduleConflictMessage(detail: ScheduleConflictDetail | null | undefined) {
+  if (!detail) return null;
+  const clock = (value: number) =>
+    `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+  const from = detail.fromMinute == null ? null : clock(detail.fromMinute);
+  const to = detail.toMinute == null ? null : clock(detail.toMinute);
+  const duration = detail.minutes == null ? null : `${detail.minutes} мин`;
+  switch (detail.kind) {
+    case "dayOff":
+      return "По графику у преподавателя выходной.";
+    case "beforeOpening":
+      return to && duration
+        ? `Занятие начинается на ${duration} раньше рабочего времени. Преподаватель работает с ${to}.`
+        : null;
+    case "afterClosing":
+      return from && duration
+        ? `Занятие заканчивается на ${duration} позже рабочего времени. Преподаватель работает до ${from}.`
+        : null;
+    case "gap":
+      return from && to && duration
+        ? `На промежуток между рабочими окнами с ${from} до ${to} приходится ${duration} занятия.`
+        : null;
+    case "break":
+      return from && to && duration
+        ? `Занятие пересекает перерыв с ${from} до ${to} на ${duration}.`
+        : null;
+    case "nextDay":
+      if (detail.minutes === 0)
+        return "Занятие заканчивается в полночь, на границе следующего дня.";
+      return duration
+        ? `Занятие заканчивается на следующий день, через ${duration} после полуночи.`
+        : null;
+    default:
+      return null;
+  }
+}
 
 export type CalendarParticipant = {
   clientId: string;
@@ -19,6 +57,9 @@ export type CalendarAppointment = {
   serviceId: string;
   serviceName: string;
   isConsultation?: boolean;
+  seriesWeeklyHours?: number[];
+  seriesEnded?: boolean;
+  seriesEndsOn?: string;
   roomId: string | null;
   roomName: string | null;
   participants: CalendarParticipant[];
@@ -216,6 +257,15 @@ function readAppointment(value: unknown): CalendarAppointment {
     );
   if (value.isConsultation !== undefined && typeof value.isConsultation !== "boolean")
     throw invalidResponse("calendar.appointment.isConsultation", "a consultation flag");
+  const seriesWeeklyHours = value.seriesWeeklyHours;
+  if (
+    seriesWeeklyHours != null &&
+    (!Array.isArray(seriesWeeklyHours) ||
+      seriesWeeklyHours.length !== 7 ||
+      !seriesWeeklyHours.every((hour) => Number.isInteger(hour) && hour >= -1 && hour <= 23) ||
+      !seriesWeeklyHours.some((hour) => hour >= 0))
+  )
+    throw invalidResponse("calendar.appointment.seriesWeeklyHours", "a weekly series schedule");
   return {
     id: text(value.id),
     startsAt,
@@ -225,6 +275,11 @@ function readAppointment(value: unknown): CalendarAppointment {
     serviceId: text(value.serviceId),
     serviceName: text(value.serviceName),
     ...(value.isConsultation === undefined ? {} : { isConsultation: value.isConsultation }),
+    ...(seriesWeeklyHours == null ? {} : { seriesWeeklyHours }),
+    ...(value.seriesEnded === true ? { seriesEnded: true } : {}),
+    ...(value.seriesEndsOn instanceof DateOnly || typeof value.seriesEndsOn === "string"
+      ? { seriesEndsOn: value.seriesEndsOn.toString() }
+      : {}),
     roomId: nullableText(value.roomId),
     roomName: nullableText(value.roomName),
     participants: value.participants.map((participant): CalendarParticipant => {
@@ -465,14 +520,79 @@ export async function createAppointment(
   );
 }
 
+export type SeriesCreationResolution = { number: number; startsAt?: Date; staffId?: string };
+
 export type CreateSeriesCommand = Omit<CreateAppointmentCommand, "startsAt"> & {
   startsOn: string;
   endsOn: string;
   weeklyHours: number[];
   skipNumbers: number[];
+  resolutions?: SeriesCreationResolution[];
 };
 
-export type SeriesConflict = { number: number; startsAt: Date; message: string };
+export type SeriesConflict = {
+  number: number;
+  startsAt: Date;
+  message: string;
+  canMove: boolean;
+  canReplaceStaff: boolean;
+};
+
+export type SeriesChangeCommand = {
+  commandId: string;
+  deleteFollowing?: boolean;
+  endFrom?: string;
+  targetDate?: string;
+  extendThrough?: string;
+  startHour?: number;
+  staffId?: string;
+  resolutions?: { meetingId: string; startsAt?: Date; staffId?: string; skip?: boolean }[];
+  previewToken?: string;
+};
+
+export async function changeCalendarSeries(
+  api: Api,
+  signal: AbortSignal,
+  meetingId: string,
+  { endFrom, targetDate, extendThrough, ...command }: SeriesChangeCommand,
+) {
+  const result = await api.calendar.appointments.byId(meetingId).seriesChange.post(
+    {
+      ...command,
+      ...(endFrom ? { endFrom: DateOnly.parse(endFrom) } : {}),
+      ...(targetDate ? { targetDate: DateOnly.parse(targetDate) } : {}),
+      ...(extendThrough ? { extendThrough: DateOnly.parse(extendThrough) } : {}),
+    },
+    apiOptions(signal, undefined, {
+      ...appointmentIssueMessages,
+      "model.invalid_value:targetDate":
+        "В недельном плане этой серии уже есть занятие в выбранный день. Выберите другой день.",
+      "model.invalid_value:extendThrough": "Выберите дату позже текущей даты окончания серии.",
+      "model.invalid_state:seriesConflict":
+        "Доступность изменилась. Вернитесь к выбору даты и обновите предпросмотр.",
+    }),
+  );
+  if (!result?.token || typeof result.applied !== "boolean" || !Array.isArray(result.meetings))
+    throw invalidResponse("calendar.seriesChange", "a series preview");
+  const meetings = result.meetings.map((row) => {
+    if (!row.meetingId || !row.startsAt || !row.staffId || !row.effect)
+      throw invalidResponse("calendar.seriesChange.meetings", "a dated series change");
+    return {
+      meetingId: row.meetingId,
+      startsAt: row.startsAt,
+      newStartsAt: row.newStartsAt,
+      staffId: row.staffId,
+      individualMove: row.individualMove,
+      effect: row.effect,
+      conflict: row.conflict,
+      conflictMessage: scheduleConflictMessage(row.scheduleDetail),
+      canSkip: row.canSkip,
+      canMove: row.canMove === true,
+      canReplaceStaff: row.canReplaceStaff === true,
+    };
+  });
+  return { token: result.token, applied: result.applied, meetings };
+}
 
 const seriesIssueMessages: Readonly<Record<string, string>> = {
   ...appointmentIssueMessages,
@@ -503,7 +623,13 @@ export async function createCalendarSeries(
       typeof conflict.message !== "string"
     )
       throw invalidResponse("calendar.series.conflicts", "a dated conflict");
-    return { number: conflict.number, startsAt: conflict.startsAt, message: conflict.message };
+    return {
+      number: conflict.number,
+      startsAt: conflict.startsAt,
+      message: scheduleConflictMessage(conflict.scheduleDetail) ?? conflict.message,
+      canMove: conflict.canMove === true,
+      canReplaceStaff: conflict.canReplaceStaff === true,
+    };
   });
   if (!result.seriesId && conflicts.length === 0)
     throw invalidResponse("calendar.series.seriesId", "a series ID or conflicts");

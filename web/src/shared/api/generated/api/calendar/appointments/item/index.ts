@@ -8,6 +8,8 @@ import { DeletionRequestBuilderRequestsMetadata, type DeletionRequestBuilder } f
 // @ts-ignore
 import { ResultsRequestBuilderRequestsMetadata, type ResultsRequestBuilder } from './results/index.js';
 // @ts-ignore
+import { SeriesChangeRequestBuilderRequestsMetadata, type SeriesChangeRequestBuilder } from './seriesChange/index.js';
+// @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
 /**
@@ -22,6 +24,10 @@ export interface AppointmentsItemRequestBuilder extends BaseRequestBuilder<Appoi
      * The results property
      */
     get results(): ResultsRequestBuilder;
+    /**
+     * The seriesChange property
+     */
+    get seriesChange(): SeriesChangeRequestBuilder;
     /**
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
      * @returns {Promise<CalendarAppointmentResponse>}
@@ -67,6 +73,9 @@ export const AppointmentsItemRequestBuilderNavigationMetadata: Record<Exclude<ke
     },
     results: {
         requestsMetadata: ResultsRequestBuilderRequestsMetadata,
+    },
+    seriesChange: {
+        requestsMetadata: SeriesChangeRequestBuilderRequestsMetadata,
     },
 };
 /**

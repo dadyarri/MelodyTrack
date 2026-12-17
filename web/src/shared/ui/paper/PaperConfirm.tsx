@@ -9,6 +9,7 @@ export function PaperConfirm({
   trigger,
   title,
   children,
+  controls,
   confirmLabel,
   onConfirm,
   loading = false,
@@ -19,6 +20,7 @@ export function PaperConfirm({
   trigger: ReactElement;
   title: ReactNode;
   children?: ReactNode;
+  controls?: ReactNode;
   confirmLabel: string;
   onConfirm: (close: () => void) => void;
   loading?: boolean;
@@ -59,6 +61,7 @@ export function PaperConfirm({
             {children ? (
               <Popover.Description className={styles.description}>{children}</Popover.Description>
             ) : null}
+            {controls ? <div className={styles.controls}>{controls}</div> : null}
             <div className={styles.actions}>
               <Popover.Close render={<PaperButton />} ref={cancel} disabled={loading}>
                 Отмена

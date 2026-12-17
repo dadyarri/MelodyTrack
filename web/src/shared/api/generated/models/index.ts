@@ -242,6 +242,18 @@ export interface CalendarAppointmentResponse extends Parsable {
      */
     roomName?: string | null | undefined;
     /**
+     * The seriesEnded property
+     */
+    seriesEnded?: boolean | null | undefined;
+    /**
+     * The seriesEndsOn property
+     */
+    seriesEndsOn?: DateOnly | null | undefined;
+    /**
+     * The seriesWeeklyHours property
+     */
+    seriesWeeklyHours?: number[] | null | undefined;
+    /**
      * The serviceId property
      */
     serviceId?: Guid | null | undefined;
@@ -378,7 +390,75 @@ export interface CalendarPlacement extends Parsable {
      */
     startsAt?: Date | null | undefined;
 }
+export interface CalendarSeriesChangePreview extends Parsable {
+    /**
+     * The applied property
+     */
+    applied?: boolean | null | undefined;
+    /**
+     * The meetings property
+     */
+    meetings?: CalendarSeriesChangeRow[] | null | undefined;
+    /**
+     * The token property
+     */
+    token?: string | null | undefined;
+}
+export interface CalendarSeriesChangeRow extends Parsable {
+    /**
+     * The canMove property
+     */
+    canMove?: boolean | null | undefined;
+    /**
+     * The canReplaceStaff property
+     */
+    canReplaceStaff?: boolean | null | undefined;
+    /**
+     * The canSkip property
+     */
+    canSkip?: boolean | null | undefined;
+    /**
+     * The conflict property
+     */
+    conflict?: string | null | undefined;
+    /**
+     * The effect property
+     */
+    effect?: string | null | undefined;
+    /**
+     * The individualMove property
+     */
+    individualMove?: boolean | null | undefined;
+    /**
+     * The meetingId property
+     */
+    meetingId?: Guid | null | undefined;
+    /**
+     * The newStartsAt property
+     */
+    newStartsAt?: Date | null | undefined;
+    /**
+     * The scheduleDetail property
+     */
+    scheduleDetail?: ScheduleConflictDetail | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
 export interface CalendarSeriesConflictResponse extends Parsable {
+    /**
+     * The canMove property
+     */
+    canMove?: boolean | null | undefined;
+    /**
+     * The canReplaceStaff property
+     */
+    canReplaceStaff?: boolean | null | undefined;
     /**
      * The message property
      */
@@ -387,6 +467,24 @@ export interface CalendarSeriesConflictResponse extends Parsable {
      * The number property
      */
     number?: number | null | undefined;
+    /**
+     * The scheduleDetail property
+     */
+    scheduleDetail?: ScheduleConflictDetail | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
+}
+export interface CalendarSeriesCreationResolution extends Parsable {
+    /**
+     * The number property
+     */
+    number?: number | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
     /**
      * The startsAt property
      */
@@ -405,6 +503,24 @@ export interface CalendarSeriesCreationResponse extends Parsable {
      * The seriesId property
      */
     seriesId?: Guid | null | undefined;
+}
+export interface CalendarSeriesResolution extends Parsable {
+    /**
+     * The meetingId property
+     */
+    meetingId?: Guid | null | undefined;
+    /**
+     * The skip property
+     */
+    skip?: boolean | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The startsAt property
+     */
+    startsAt?: Date | null | undefined;
 }
 export interface CalendarStaffAvailabilityEntry extends Parsable {
     /**
@@ -461,6 +577,44 @@ export interface CalendarWorkingIntervalEntry extends Parsable {
      * The startsAt property
      */
     startsAt?: Date | null | undefined;
+}
+export interface ChangeCalendarSeriesRequest extends Parsable {
+    /**
+     * The commandId property
+     */
+    commandId?: Guid | null | undefined;
+    /**
+     * The deleteFollowing property
+     */
+    deleteFollowing?: boolean | null | undefined;
+    /**
+     * The endFrom property
+     */
+    endFrom?: DateOnly | null | undefined;
+    /**
+     * The extendThrough property
+     */
+    extendThrough?: DateOnly | null | undefined;
+    /**
+     * The previewToken property
+     */
+    previewToken?: string | null | undefined;
+    /**
+     * The resolutions property
+     */
+    resolutions?: CalendarSeriesResolution[] | null | undefined;
+    /**
+     * The staffId property
+     */
+    staffId?: Guid | null | undefined;
+    /**
+     * The startHour property
+     */
+    startHour?: number | null | undefined;
+    /**
+     * The targetDate property
+     */
+    targetDate?: DateOnly | null | undefined;
 }
 export interface ChangeVacationRequest extends Parsable {
     /**
@@ -1350,11 +1504,38 @@ export function createCalendarPlacementFromDiscriminatorValue(parseNode: ParseNo
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarSeriesChangePreview}
+ */
+// @ts-ignore
+export function createCalendarSeriesChangePreviewFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarSeriesChangePreview;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarSeriesChangeRow}
+ */
+// @ts-ignore
+export function createCalendarSeriesChangeRowFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarSeriesChangeRow;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CalendarSeriesConflictResponse}
  */
 // @ts-ignore
 export function createCalendarSeriesConflictResponseFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCalendarSeriesConflictResponse;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarSeriesCreationResolution}
+ */
+// @ts-ignore
+export function createCalendarSeriesCreationResolutionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarSeriesCreationResolution;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1379,6 +1560,10 @@ export interface CreateCalendarSeriesRequest extends Parsable {
      */
     endsOn?: DateOnly | null | undefined;
     /**
+     * The resolutions property
+     */
+    resolutions?: CalendarSeriesCreationResolution[] | null | undefined;
+    /**
      * The roomId property
      */
     roomId?: Guid | null | undefined;
@@ -1402,6 +1587,15 @@ export interface CreateCalendarSeriesRequest extends Parsable {
      * The weeklyHours property
      */
     weeklyHours?: number[] | null | undefined;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CalendarSeriesResolution}
+ */
+// @ts-ignore
+export function createCalendarSeriesResolutionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCalendarSeriesResolution;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1438,6 +1632,15 @@ export function createCalendarVacationResponseFromDiscriminatorValue(parseNode: 
 // @ts-ignore
 export function createCalendarWorkingIntervalEntryFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCalendarWorkingIntervalEntry;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ChangeCalendarSeriesRequest}
+ */
+// @ts-ignore
+export function createChangeCalendarSeriesRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoChangeCalendarSeriesRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2401,6 +2604,15 @@ export function createSavedCalendarResultsFromDiscriminatorValue(parseNode: Pars
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ScheduleConflictDetail}
+ */
+// @ts-ignore
+export function createScheduleConflictDetailFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoScheduleConflictDetail;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {ScheduleServicePriceRequest}
  */
 // @ts-ignore
@@ -3254,6 +3466,9 @@ export function deserializeIntoCalendarAppointmentResponse(calendarAppointmentRe
         "participants": n => { calendarAppointmentResponse.participants = n.getCollectionOfObjectValues<CalendarParticipantResponse>(createCalendarParticipantResponseFromDiscriminatorValue); },
         "roomId": n => { calendarAppointmentResponse.roomId = n.getGuidValue(); },
         "roomName": n => { calendarAppointmentResponse.roomName = n.getStringValue(); },
+        "seriesEnded": n => { calendarAppointmentResponse.seriesEnded = n.getBooleanValue(); },
+        "seriesEndsOn": n => { calendarAppointmentResponse.seriesEndsOn = n.getDateOnlyValue(); },
+        "seriesWeeklyHours": n => { calendarAppointmentResponse.seriesWeeklyHours = n.getCollectionOfPrimitiveValues<number>("number"); },
         "serviceId": n => { calendarAppointmentResponse.serviceId = n.getGuidValue(); },
         "serviceName": n => { calendarAppointmentResponse.serviceName = n.getStringValue(); },
         "staffId": n => { calendarAppointmentResponse.staffId = n.getGuidValue(); },
@@ -3349,15 +3564,65 @@ export function deserializeIntoCalendarPlacement(calendarPlacement: Partial<Cale
 }
 /**
  * The deserialization information for the current model
+ * @param CalendarSeriesChangePreview The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarSeriesChangePreview(calendarSeriesChangePreview: Partial<CalendarSeriesChangePreview> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "applied": n => { calendarSeriesChangePreview.applied = n.getBooleanValue(); },
+        "meetings": n => { calendarSeriesChangePreview.meetings = n.getCollectionOfObjectValues<CalendarSeriesChangeRow>(createCalendarSeriesChangeRowFromDiscriminatorValue); },
+        "token": n => { calendarSeriesChangePreview.token = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarSeriesChangeRow The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarSeriesChangeRow(calendarSeriesChangeRow: Partial<CalendarSeriesChangeRow> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "canMove": n => { calendarSeriesChangeRow.canMove = n.getBooleanValue() ?? false; },
+        "canReplaceStaff": n => { calendarSeriesChangeRow.canReplaceStaff = n.getBooleanValue() ?? false; },
+        "canSkip": n => { calendarSeriesChangeRow.canSkip = n.getBooleanValue() ?? false; },
+        "conflict": n => { calendarSeriesChangeRow.conflict = n.getStringValue(); },
+        "effect": n => { calendarSeriesChangeRow.effect = n.getStringValue(); },
+        "individualMove": n => { calendarSeriesChangeRow.individualMove = n.getBooleanValue(); },
+        "meetingId": n => { calendarSeriesChangeRow.meetingId = n.getGuidValue(); },
+        "newStartsAt": n => { calendarSeriesChangeRow.newStartsAt = n.getDateValue(); },
+        "scheduleDetail": n => { calendarSeriesChangeRow.scheduleDetail = n.getObjectValue<ScheduleConflictDetail>(createScheduleConflictDetailFromDiscriminatorValue); },
+        "staffId": n => { calendarSeriesChangeRow.staffId = n.getGuidValue(); },
+        "startsAt": n => { calendarSeriesChangeRow.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CalendarSeriesConflictResponse The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
 // @ts-ignore
 export function deserializeIntoCalendarSeriesConflictResponse(calendarSeriesConflictResponse: Partial<CalendarSeriesConflictResponse> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "canMove": n => { calendarSeriesConflictResponse.canMove = n.getBooleanValue(); },
+        "canReplaceStaff": n => { calendarSeriesConflictResponse.canReplaceStaff = n.getBooleanValue(); },
         "message": n => { calendarSeriesConflictResponse.message = n.getStringValue(); },
         "number": n => { calendarSeriesConflictResponse.number = n.getNumberValue(); },
+        "scheduleDetail": n => { calendarSeriesConflictResponse.scheduleDetail = n.getObjectValue<ScheduleConflictDetail>(createScheduleConflictDetailFromDiscriminatorValue); },
         "startsAt": n => { calendarSeriesConflictResponse.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarSeriesCreationResolution The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarSeriesCreationResolution(calendarSeriesCreationResolution: Partial<CalendarSeriesCreationResolution> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "number": n => { calendarSeriesCreationResolution.number = n.getNumberValue(); },
+        "staffId": n => { calendarSeriesCreationResolution.staffId = n.getGuidValue(); },
+        "startsAt": n => { calendarSeriesCreationResolution.startsAt = n.getDateValue(); },
     }
 }
 /**
@@ -3371,6 +3636,20 @@ export function deserializeIntoCalendarSeriesCreationResponse(calendarSeriesCrea
         "conflicts": n => { calendarSeriesCreationResponse.conflicts = n.getCollectionOfObjectValues<CalendarSeriesConflictResponse>(createCalendarSeriesConflictResponseFromDiscriminatorValue); },
         "createdCount": n => { calendarSeriesCreationResponse.createdCount = n.getNumberValue(); },
         "seriesId": n => { calendarSeriesCreationResponse.seriesId = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CalendarSeriesResolution The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCalendarSeriesResolution(calendarSeriesResolution: Partial<CalendarSeriesResolution> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "meetingId": n => { calendarSeriesResolution.meetingId = n.getGuidValue(); },
+        "skip": n => { calendarSeriesResolution.skip = n.getBooleanValue() ?? false; },
+        "staffId": n => { calendarSeriesResolution.staffId = n.getGuidValue(); },
+        "startsAt": n => { calendarSeriesResolution.startsAt = n.getDateValue(); },
     }
 }
 /**
@@ -3423,6 +3702,25 @@ export function deserializeIntoCalendarWorkingIntervalEntry(calendarWorkingInter
     return {
         "endsAt": n => { calendarWorkingIntervalEntry.endsAt = n.getDateValue(); },
         "startsAt": n => { calendarWorkingIntervalEntry.startsAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ChangeCalendarSeriesRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoChangeCalendarSeriesRequest(changeCalendarSeriesRequest: Partial<ChangeCalendarSeriesRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "commandId": n => { changeCalendarSeriesRequest.commandId = n.getGuidValue(); },
+        "deleteFollowing": n => { changeCalendarSeriesRequest.deleteFollowing = n.getBooleanValue() ?? false; },
+        "endFrom": n => { changeCalendarSeriesRequest.endFrom = n.getDateOnlyValue(); },
+        "extendThrough": n => { changeCalendarSeriesRequest.extendThrough = n.getDateOnlyValue(); },
+        "previewToken": n => { changeCalendarSeriesRequest.previewToken = n.getStringValue(); },
+        "resolutions": n => { changeCalendarSeriesRequest.resolutions = n.getCollectionOfObjectValues<CalendarSeriesResolution>(createCalendarSeriesResolutionFromDiscriminatorValue); },
+        "staffId": n => { changeCalendarSeriesRequest.staffId = n.getGuidValue(); },
+        "startHour": n => { changeCalendarSeriesRequest.startHour = n.getNumberValue(); },
+        "targetDate": n => { changeCalendarSeriesRequest.targetDate = n.getDateOnlyValue(); },
     }
 }
 /**
@@ -3942,6 +4240,7 @@ export function deserializeIntoCreateCalendarSeriesRequest(createCalendarSeriesR
         "clientIds": n => { createCalendarSeriesRequest.clientIds = n.getCollectionOfPrimitiveValues<Guid>("string"); },
         "commandId": n => { createCalendarSeriesRequest.commandId = n.getGuidValue(); },
         "endsOn": n => { createCalendarSeriesRequest.endsOn = n.getDateOnlyValue(); },
+        "resolutions": n => { createCalendarSeriesRequest.resolutions = n.getCollectionOfObjectValues<CalendarSeriesCreationResolution>(createCalendarSeriesCreationResolutionFromDiscriminatorValue); },
         "roomId": n => { createCalendarSeriesRequest.roomId = n.getGuidValue(); },
         "serviceId": n => { createCalendarSeriesRequest.serviceId = n.getGuidValue(); },
         "skipNumbers": n => { createCalendarSeriesRequest.skipNumbers = n.getCollectionOfPrimitiveValues<number>("number"); },
@@ -4696,6 +4995,20 @@ export function deserializeIntoSavedCalendarResults(savedCalendarResults: Partia
 }
 /**
  * The deserialization information for the current model
+ * @param ScheduleConflictDetail The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoScheduleConflictDetail(scheduleConflictDetail: Partial<ScheduleConflictDetail> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "fromMinute": n => { scheduleConflictDetail.fromMinute = n.getNumberValue(); },
+        "kind": n => { scheduleConflictDetail.kind = n.getStringValue(); },
+        "minutes": n => { scheduleConflictDetail.minutes = n.getNumberValue(); },
+        "toMinute": n => { scheduleConflictDetail.toMinute = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param ScheduleServicePriceRequest The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -4917,15 +5230,19 @@ export function deserializeIntoStaffInvitationRequest(staffInvitationRequest: Pa
 // @ts-ignore
 export function deserializeIntoStaffNotificationEntry(staffNotificationEntry: Partial<StaffNotificationEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "assignedCount": n => { staffNotificationEntry.assignedCount = n.getNumberValue(); },
+        "cancelledCount": n => { staffNotificationEntry.cancelledCount = n.getNumberValue(); },
         "createdAt": n => { staffNotificationEntry.createdAt = n.getDateValue(); },
         "currentStart": n => { staffNotificationEntry.currentStart = n.getDateValue(); },
         "eventKind": n => { staffNotificationEntry.eventKind = n.getStringValue(); },
         "id": n => { staffNotificationEntry.id = n.getGuidValue(); },
+        "movedCount": n => { staffNotificationEntry.movedCount = n.getNumberValue(); },
         "previousStart": n => { staffNotificationEntry.previousStart = n.getDateValue(); },
         "readAt": n => { staffNotificationEntry.readAt = n.getDateValue(); },
         "relatedId": n => { staffNotificationEntry.relatedId = n.getGuidValue(); },
         "subjectId": n => { staffNotificationEntry.subjectId = n.getGuidValue(); },
         "topicIds": n => { staffNotificationEntry.topicIds = n.getCollectionOfPrimitiveValues<Guid>("string"); },
+        "transferredCount": n => { staffNotificationEntry.transferredCount = n.getNumberValue(); },
     }
 }
 /**
@@ -6078,6 +6395,24 @@ export interface SavedCalendarResults extends Parsable {
      */
     id?: Guid | null | undefined;
 }
+export interface ScheduleConflictDetail extends Parsable {
+    /**
+     * The fromMinute property
+     */
+    fromMinute?: number | null | undefined;
+    /**
+     * The kind property
+     */
+    kind?: string | null | undefined;
+    /**
+     * The minutes property
+     */
+    minutes?: number | null | undefined;
+    /**
+     * The toMinute property
+     */
+    toMinute?: number | null | undefined;
+}
 export interface ScheduleServicePriceRequest extends Parsable {
     /**
      * The amount property
@@ -6259,6 +6594,9 @@ export function serializeCalendarAppointmentResponse(writer: SerializationWriter
     writer.writeCollectionOfObjectValues<CalendarParticipantResponse>("participants", calendarAppointmentResponse.participants, serializeCalendarParticipantResponse);
     writer.writeGuidValue("roomId", calendarAppointmentResponse.roomId);
     writer.writeStringValue("roomName", calendarAppointmentResponse.roomName);
+    writer.writeBooleanValue("seriesEnded", calendarAppointmentResponse.seriesEnded);
+    writer.writeDateOnlyValue("seriesEndsOn", calendarAppointmentResponse.seriesEndsOn);
+    writer.writeCollectionOfPrimitiveValues<number>("seriesWeeklyHours", calendarAppointmentResponse.seriesWeeklyHours);
     writer.writeGuidValue("serviceId", calendarAppointmentResponse.serviceId);
     writer.writeStringValue("serviceName", calendarAppointmentResponse.serviceName);
     writer.writeGuidValue("staffId", calendarAppointmentResponse.staffId);
@@ -6353,6 +6691,40 @@ export function serializeCalendarPlacement(writer: SerializationWriter, calendar
 }
 /**
  * Serializes information the current object
+ * @param CalendarSeriesChangePreview The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarSeriesChangePreview(writer: SerializationWriter, calendarSeriesChangePreview: Partial<CalendarSeriesChangePreview> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarSeriesChangePreview || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("applied", calendarSeriesChangePreview.applied);
+    writer.writeCollectionOfObjectValues<CalendarSeriesChangeRow>("meetings", calendarSeriesChangePreview.meetings, serializeCalendarSeriesChangeRow);
+    writer.writeStringValue("token", calendarSeriesChangePreview.token);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarSeriesChangeRow The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarSeriesChangeRow(writer: SerializationWriter, calendarSeriesChangeRow: Partial<CalendarSeriesChangeRow> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarSeriesChangeRow || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("canMove", calendarSeriesChangeRow.canMove ?? false);
+    writer.writeBooleanValue("canReplaceStaff", calendarSeriesChangeRow.canReplaceStaff ?? false);
+    writer.writeBooleanValue("canSkip", calendarSeriesChangeRow.canSkip ?? false);
+    writer.writeStringValue("conflict", calendarSeriesChangeRow.conflict);
+    writer.writeStringValue("effect", calendarSeriesChangeRow.effect);
+    writer.writeBooleanValue("individualMove", calendarSeriesChangeRow.individualMove);
+    writer.writeGuidValue("meetingId", calendarSeriesChangeRow.meetingId);
+    writer.writeDateValue("newStartsAt", calendarSeriesChangeRow.newStartsAt);
+    writer.writeObjectValue<ScheduleConflictDetail>("scheduleDetail", calendarSeriesChangeRow.scheduleDetail, serializeScheduleConflictDetail);
+    writer.writeGuidValue("staffId", calendarSeriesChangeRow.staffId);
+    writer.writeDateValue("startsAt", calendarSeriesChangeRow.startsAt);
+}
+/**
+ * Serializes information the current object
  * @param CalendarSeriesConflictResponse The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -6360,9 +6732,25 @@ export function serializeCalendarPlacement(writer: SerializationWriter, calendar
 // @ts-ignore
 export function serializeCalendarSeriesConflictResponse(writer: SerializationWriter, calendarSeriesConflictResponse: Partial<CalendarSeriesConflictResponse> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!calendarSeriesConflictResponse || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("canMove", calendarSeriesConflictResponse.canMove);
+    writer.writeBooleanValue("canReplaceStaff", calendarSeriesConflictResponse.canReplaceStaff);
     writer.writeStringValue("message", calendarSeriesConflictResponse.message);
     writer.writeNumberValue("number", calendarSeriesConflictResponse.number);
+    writer.writeObjectValue<ScheduleConflictDetail>("scheduleDetail", calendarSeriesConflictResponse.scheduleDetail, serializeScheduleConflictDetail);
     writer.writeDateValue("startsAt", calendarSeriesConflictResponse.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarSeriesCreationResolution The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarSeriesCreationResolution(writer: SerializationWriter, calendarSeriesCreationResolution: Partial<CalendarSeriesCreationResolution> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarSeriesCreationResolution || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("number", calendarSeriesCreationResolution.number);
+    writer.writeGuidValue("staffId", calendarSeriesCreationResolution.staffId);
+    writer.writeDateValue("startsAt", calendarSeriesCreationResolution.startsAt);
 }
 /**
  * Serializes information the current object
@@ -6376,6 +6764,20 @@ export function serializeCalendarSeriesCreationResponse(writer: SerializationWri
     writer.writeCollectionOfObjectValues<CalendarSeriesConflictResponse>("conflicts", calendarSeriesCreationResponse.conflicts, serializeCalendarSeriesConflictResponse);
     writer.writeNumberValue("createdCount", calendarSeriesCreationResponse.createdCount);
     writer.writeGuidValue("seriesId", calendarSeriesCreationResponse.seriesId);
+}
+/**
+ * Serializes information the current object
+ * @param CalendarSeriesResolution The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCalendarSeriesResolution(writer: SerializationWriter, calendarSeriesResolution: Partial<CalendarSeriesResolution> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!calendarSeriesResolution || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("meetingId", calendarSeriesResolution.meetingId);
+    writer.writeBooleanValue("skip", calendarSeriesResolution.skip ?? false);
+    writer.writeGuidValue("staffId", calendarSeriesResolution.staffId);
+    writer.writeDateValue("startsAt", calendarSeriesResolution.startsAt);
 }
 /**
  * Serializes information the current object
@@ -6428,6 +6830,25 @@ export function serializeCalendarWorkingIntervalEntry(writer: SerializationWrite
     if (!calendarWorkingIntervalEntry || isSerializingDerivedType) { return; }
     writer.writeDateValue("endsAt", calendarWorkingIntervalEntry.endsAt);
     writer.writeDateValue("startsAt", calendarWorkingIntervalEntry.startsAt);
+}
+/**
+ * Serializes information the current object
+ * @param ChangeCalendarSeriesRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeChangeCalendarSeriesRequest(writer: SerializationWriter, changeCalendarSeriesRequest: Partial<ChangeCalendarSeriesRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!changeCalendarSeriesRequest || isSerializingDerivedType) { return; }
+    writer.writeGuidValue("commandId", changeCalendarSeriesRequest.commandId);
+    writer.writeBooleanValue("deleteFollowing", changeCalendarSeriesRequest.deleteFollowing ?? false);
+    writer.writeDateOnlyValue("endFrom", changeCalendarSeriesRequest.endFrom);
+    writer.writeDateOnlyValue("extendThrough", changeCalendarSeriesRequest.extendThrough);
+    writer.writeStringValue("previewToken", changeCalendarSeriesRequest.previewToken);
+    writer.writeCollectionOfObjectValues<CalendarSeriesResolution>("resolutions", changeCalendarSeriesRequest.resolutions, serializeCalendarSeriesResolution);
+    writer.writeGuidValue("staffId", changeCalendarSeriesRequest.staffId);
+    writer.writeNumberValue("startHour", changeCalendarSeriesRequest.startHour);
+    writer.writeDateOnlyValue("targetDate", changeCalendarSeriesRequest.targetDate);
 }
 /**
  * Serializes information the current object
@@ -6947,6 +7368,7 @@ export function serializeCreateCalendarSeriesRequest(writer: SerializationWriter
     writer.writeCollectionOfPrimitiveValues<Guid>("clientIds", createCalendarSeriesRequest.clientIds);
     writer.writeGuidValue("commandId", createCalendarSeriesRequest.commandId);
     writer.writeDateOnlyValue("endsOn", createCalendarSeriesRequest.endsOn);
+    writer.writeCollectionOfObjectValues<CalendarSeriesCreationResolution>("resolutions", createCalendarSeriesRequest.resolutions, serializeCalendarSeriesCreationResolution);
     writer.writeGuidValue("roomId", createCalendarSeriesRequest.roomId);
     writer.writeGuidValue("serviceId", createCalendarSeriesRequest.serviceId);
     writer.writeCollectionOfPrimitiveValues<number>("skipNumbers", createCalendarSeriesRequest.skipNumbers);
@@ -7702,6 +8124,20 @@ export function serializeSavedCalendarResults(writer: SerializationWriter, saved
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ScheduleConflictDetail The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeScheduleConflictDetail(writer: SerializationWriter, scheduleConflictDetail: Partial<ScheduleConflictDetail> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!scheduleConflictDetail || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("fromMinute", scheduleConflictDetail.fromMinute);
+    writer.writeStringValue("kind", scheduleConflictDetail.kind);
+    writer.writeNumberValue("minutes", scheduleConflictDetail.minutes);
+    writer.writeNumberValue("toMinute", scheduleConflictDetail.toMinute);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param ScheduleServicePriceRequest The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -7924,15 +8360,19 @@ export function serializeStaffInvitationRequest(writer: SerializationWriter, sta
 // @ts-ignore
 export function serializeStaffNotificationEntry(writer: SerializationWriter, staffNotificationEntry: Partial<StaffNotificationEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!staffNotificationEntry || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("assignedCount", staffNotificationEntry.assignedCount);
+    writer.writeNumberValue("cancelledCount", staffNotificationEntry.cancelledCount);
     writer.writeDateValue("createdAt", staffNotificationEntry.createdAt);
     writer.writeDateValue("currentStart", staffNotificationEntry.currentStart);
     writer.writeStringValue("eventKind", staffNotificationEntry.eventKind);
     writer.writeGuidValue("id", staffNotificationEntry.id);
+    writer.writeNumberValue("movedCount", staffNotificationEntry.movedCount);
     writer.writeDateValue("previousStart", staffNotificationEntry.previousStart);
     writer.writeDateValue("readAt", staffNotificationEntry.readAt);
     writer.writeGuidValue("relatedId", staffNotificationEntry.relatedId);
     writer.writeGuidValue("subjectId", staffNotificationEntry.subjectId);
     writer.writeCollectionOfPrimitiveValues<Guid>("topicIds", staffNotificationEntry.topicIds);
+    writer.writeNumberValue("transferredCount", staffNotificationEntry.transferredCount);
 }
 /**
  * Serializes information the current object
@@ -8743,6 +9183,14 @@ export interface StaffInvitationRequest extends Parsable {
 }
 export interface StaffNotificationEntry extends Parsable {
     /**
+     * The assignedCount property
+     */
+    assignedCount?: number | null | undefined;
+    /**
+     * The cancelledCount property
+     */
+    cancelledCount?: number | null | undefined;
+    /**
      * The createdAt property
      */
     createdAt?: Date | null | undefined;
@@ -8758,6 +9206,10 @@ export interface StaffNotificationEntry extends Parsable {
      * The id property
      */
     id?: Guid | null | undefined;
+    /**
+     * The movedCount property
+     */
+    movedCount?: number | null | undefined;
     /**
      * The previousStart property
      */
@@ -8778,6 +9230,10 @@ export interface StaffNotificationEntry extends Parsable {
      * The topicIds property
      */
     topicIds?: Guid[] | null | undefined;
+    /**
+     * The transferredCount property
+     */
+    transferredCount?: number | null | undefined;
 }
 export interface StaffPasskeyCompleteRequest extends Parsable {
     /**

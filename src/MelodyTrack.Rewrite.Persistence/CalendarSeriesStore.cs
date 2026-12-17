@@ -4,11 +4,12 @@ using CSharpFunctionalExtensions;
 using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Persistence.Access;
+using MelodyTrack.Rewrite.Persistence.Security;
 
 namespace MelodyTrack.Rewrite.Persistence;
 
 /// <summary>Persists authorized decisions on individual series conflicts.</summary>
-public sealed class CalendarSeriesStore(Database database) : ICalendarSeriesStore
+public sealed partial class CalendarSeriesStore(Database database, PersonalDataProtector? protection = null) : ICalendarSeriesStore
 {
     private const string CreateOperation = "calendar.series.create";
     private const string SkipOperation = "calendar.series.skip_conflict";
@@ -18,9 +19,12 @@ public sealed class CalendarSeriesStore(Database database) : ICalendarSeriesStor
         IReadOnlyList<CalendarSeriesOccurrence> occurrences, CancellationToken cancellationToken)
     {
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var resolutions = (command.Resolutions ?? []).ToDictionary(item => item.Number);
         var resources = command.ClientIds.Select(id => ("client", id))
             .Append(("staff", command.StaffId)).Append(("service", command.ServiceId))
             .Append(("command", command.CommandId))
+            .Concat(resolutions.Values.Where(item => item.StaffId.HasValue)
+                .Select(item => ("staff", item.StaffId!.Value)))
             .Concat(command.RoomId is { } room ? [("room", room)] : []);
         await SchedulingLocks.AcquireAsync(tx, resources, cancellationToken);
         var authorRole = await ReadWriterRoleAsync(tx, author, cancellationToken);
@@ -44,24 +48,47 @@ public sealed class CalendarSeriesStore(Database database) : ICalendarSeriesStor
 
         var conflicts = new List<CalendarSeriesConflict>();
         var skipped = command.SkipNumbers.ToHashSet();
-        DateTimeOffset? previousEnd = null;
-        foreach (var slot in occurrences)
+        var placements = new Dictionary<int, (DateTimeOffset Start, Guid Staff)>();
+        var acceptedStarts = new SortedSet<long>();
+        var durationTicks = TimeSpan.FromMinutes(duration.Value).Ticks;
+        var unavailableStaff = new Dictionary<Guid, DomainIssue?>();
+        Guid[] excluded = [Guid.Empty];
+        foreach (var nominal in occurrences)
         {
+            var canAdjust = CalendarStore.IsCreationDateAllowed(authorRole, nominal.StartsAt, now);
+            var resolution = canAdjust ? resolutions.GetValueOrDefault(nominal.Number) : null;
+            var slot = nominal with { StartsAt = resolution?.StartsAt ?? nominal.StartsAt };
+            var staff = resolution?.StaffId ?? command.StaffId;
+            if (resolution is not null)
+            {
+                access = await StaffPolicyStore.AuthorizeWriteAsync(tx, author, StaffPermission.SchedulePlan,
+                    [slot.StartsAt], cancellationToken, subjectOwner: new StaffId(staff));
+                if (access.IsFailure) return access.Error;
+            }
+            if (staff != command.StaffId && !unavailableStaff.ContainsKey(staff))
+            {
+                var replacement = await CalendarStore.ReadBookingDurationAsync(tx, booking with { StaffId = staff }, cancellationToken);
+                unavailableStaff.Add(staff, replacement.IsFailure ? replacement.Error.Issues[0] : null);
+            }
             var end = slot.StartsAt.AddMinutes(duration.Value);
-            var issue = CalendarStore.IsCreationDateAllowed(authorRole, slot.StartsAt, now)
-                ? (await CalendarStore.CheckAvailabilityAsync(tx, command.ClientIds, command.StaffId,
-                    command.RoomId, slot.StartsAt, end, Guid.Empty, cancellationToken))?.Issues[0]
-                : new DomainIssue(new AppointmentError.OutsideEditableMonth(), "startsAt");
-            if (issue is null && previousEnd > slot.StartsAt)
-                issue = new DomainIssue(new AvailabilityError.Conflict("seriesOverlap"), "startsAt");
-            if (issue is not null)
-                conflicts.Add(new CalendarSeriesConflict(slot, issue));
+            var overlaps = acceptedStarts.GetViewBetween(slot.StartsAt.UtcTicks - durationTicks + 1, end.UtcTicks - 1).Any();
+            var conflict = canAdjust && CalendarStore.IsCreationDateAllowed(authorRole, slot.StartsAt, now)
+                ? await CheckSeriesSlotAsync(tx, command.ClientIds, staff, command.RoomId, slot.StartsAt, end,
+                    overlaps, unavailableStaff.GetValueOrDefault(staff), excluded, cancellationToken)
+                : new SeriesSlotConflict(new DomainIssue(new AppointmentError.OutsideEditableMonth(), "startsAt"),
+                    CanReplaceStaff: false,
+                    CanMove: canAdjust && unavailableStaff.GetValueOrDefault(staff) is null);
+            if (conflict is not null)
+                conflicts.Add(new CalendarSeriesConflict(slot, conflict.Issue, conflict.CanMove, conflict.CanReplaceStaff));
             if (skipped.Contains(slot.Number))
             {
-                if (issue is null) return ErrorList.Single(new ModelError.InvalidState(), "seriesConflict");
+                if (conflict is null) return ErrorList.Single(new ModelError.InvalidState(), "seriesConflict");
             }
-            else if (issue is null)
-                previousEnd = end;
+            else if (conflict is null)
+            {
+                acceptedStarts.Add(slot.StartsAt.UtcTicks);
+                placements.Add(slot.Number, (slot.StartsAt, staff));
+            }
         }
         if (conflicts.Any(conflict => !skipped.Contains(conflict.Occurrence.Number)))
             return new CalendarSeriesCreation(null, conflicts, 0);
@@ -83,29 +110,56 @@ public sealed class CalendarSeriesStore(Database database) : ICalendarSeriesStor
             .ExecuteAsync(cancellationToken);
 
         await AuditContext.SetStaffAsync(tx, author, command.CommandId, CreateOperation, cancellationToken);
-        var skipReasons = conflicts.ToDictionary(conflict => conflict.Occurrence.Number, conflict => conflict.ReasonCode);
+        var skippedConflicts = conflicts.ToDictionary(conflict => conflict.Occurrence.Number);
         foreach (var slot in occurrences)
         {
             if (skipped.Contains(slot.Number))
             {
+                var conflict = skippedConflicts[slot.Number];
                 await tx.Query("""
                     INSERT INTO public.calendar_series_skips(series_id,series_sequence_number,starts_at,author_staff_id,reason_code)
                     VALUES (@series,@number,@start,@author,@reason)
                     """).WithParameter("series", series).WithParameter("number", slot.Number)
-                    .WithParameter("start", slot.StartsAt).WithParameter("author", author.Value)
-                    .WithParameter("reason", skipReasons[slot.Number]).ExecuteAsync(cancellationToken);
+                    .WithParameter("start", conflict.Occurrence.StartsAt).WithParameter("author", author.Value)
+                    .WithParameter("reason", conflict.ReasonCode).ExecuteAsync(cancellationToken);
                 continue;
             }
 
-            var meetingCommand = booking with { CommandId = Guid.NewGuid(), StartsAt = slot.StartsAt };
+            var placement = placements[slot.Number];
+            var meetingCommand = booking with { CommandId = Guid.NewGuid(), StartsAt = placement.Start, StaffId = placement.Staff };
+            var overrides = new List<string>();
+            if (placement.Start != slot.StartsAt) overrides.Add("start_time");
+            if (placement.Staff != command.StaffId) overrides.Add("staff");
             await tx.Query("SET CONSTRAINTS public.audit_calendar_meeting_create DEFERRED").ExecuteAsync(cancellationToken);
             var meeting = await CalendarStore.InsertMeetingAsync(tx, meetingCommand, author, duration.Value,
-                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(meetingCommand)), cancellationToken, series, slot.Number);
+                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(meetingCommand)), cancellationToken, series, slot.Number,
+                overrides.ToArray());
             if (meeting.IsFailure) return meeting.Error;
             await tx.Query("SET CONSTRAINTS public.audit_calendar_meeting_create IMMEDIATE").ExecuteAsync(cancellationToken);
         }
         await tx.CommitAsync(cancellationToken);
         return new CalendarSeriesCreation(series, [], createdCount);
+    }
+
+    private sealed record SeriesSlotConflict(DomainIssue Issue, bool CanMove, bool CanReplaceStaff);
+
+    private static async Task<SeriesSlotConflict?> CheckSeriesSlotAsync(DatabaseTransaction tx,
+        IReadOnlyList<Guid> clients, Guid staff, Guid? room, DateTimeOffset start, DateTimeOffset end,
+        bool overlaps, DomainIssue? staffIssue, Guid[] excluded, CancellationToken cancellationToken)
+    {
+        var sharedIssue = (await CalendarStore.CheckClientAvailabilityAsync(tx, clients, start, end, excluded,
+            cancellationToken))?.Issues[0]
+            ?? (await CalendarStore.CheckRoomAvailabilityAsync(tx, room, start, end, excluded, cancellationToken))?.Issues[0];
+        if (sharedIssue is null && overlaps)
+            sharedIssue = new DomainIssue(new AvailabilityError.Conflict("seriesOverlap"), "startsAt");
+        staffIssue ??= (await CalendarStore.CheckAvailabilityAsync(tx, [], staff, null, start, end,
+            Guid.Empty, cancellationToken, excluded))?.Issues[0];
+        var issue = sharedIssue ?? staffIssue;
+        return issue is null ? null : new SeriesSlotConflict(issue,
+            CanMove: staffIssue?.Error is not (BookingError.StaffUnavailable or AvailabilityError.ScheduleUnavailable),
+            CanReplaceStaff: sharedIssue is null && staffIssue?.Error is (BookingError.StaffUnavailable
+                or AvailabilityError.ScheduleUnavailable
+                or AvailabilityError.Conflict { Resource: "staff" or "staffVacation" or "outsideWorkingHours" or "break" }));
     }
 
     /// <inheritdoc />

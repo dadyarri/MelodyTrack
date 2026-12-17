@@ -11,6 +11,9 @@ public sealed record CalendarAppointmentEntry(Guid Id, DateTimeOffset StartsAt, 
     IReadOnlyList<CalendarParticipantEntry> Participants)
 {
     public bool IsConsultation { get; init; }
+    public int[]? SeriesWeeklyHours { get; init; }
+    public bool SeriesEnded { get; init; }
+    public DateOnly? SeriesEndsOn { get; init; }
 }
 public sealed record CalendarVacationEntry(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 public sealed record CalendarWorkingIntervalEntry(DateTimeOffset StartsAt, DateTimeOffset EndsAt);

@@ -125,6 +125,11 @@
   font-size: 13px;
 }
 
+.seriesDetails {
+  display: grid;
+  gap: 4px;
+}
+
 .itemFooter {
   align-items: flex-end;
   color: var(--color-muted);

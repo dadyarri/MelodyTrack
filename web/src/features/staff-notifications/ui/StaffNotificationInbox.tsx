@@ -11,6 +11,7 @@ export type StaffNotificationEventKind =
   | "appointmentCreated"
   | "appointmentMoved"
   | "appointmentCancelled"
+  | "calendarSeriesChanged"
   | "vacationRequestChanged"
   | "vacationChanged"
   | "workingScheduleChanged"
@@ -24,6 +25,10 @@ export type StaffNotification = {
   topicIds?: readonly string[];
   previousStart?: string;
   currentStart?: string;
+  movedCount?: number;
+  transferredCount?: number;
+  assignedCount?: number;
+  cancelledCount?: number;
   createdAt: string;
   readAt?: string;
 };
@@ -63,6 +68,8 @@ function title(item: StaffNotification): string {
       return "Занятие перенесено";
     case "appointmentCancelled":
       return "Занятие отменено";
+    case "calendarSeriesChanged":
+      return "Изменения в серии занятий";
     case "vacationRequestChanged":
       return "Заявка на отпуск обновлена";
     case "vacationChanged":
@@ -85,6 +92,35 @@ function formatDate(value: string): string | null {
 }
 
 function description(item: StaffNotification): ReactNode {
+  if (item.eventKind === "calendarSeriesChanged") {
+    const counts = [
+      ["Перенесено", item.movedCount],
+      ["Передано другому преподавателю", item.transferredCount],
+      ["Назначено вам", item.assignedCount],
+      ["Отменено", item.cancelledCount],
+    ]
+      .filter(([, count]) => Boolean(count))
+      .map(([label, count]) => `${label}: ${count}`)
+      .join(" · ");
+    const slotFormat = new Intl.DateTimeFormat("ru-RU", {
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Moscow",
+    });
+    return (
+      <div className={styles.seriesDetails}>
+        <span>{counts}</span>
+        {item.previousStart && item.currentStart ? (
+          <span className={styles.details}>
+            <span>{slotFormat.format(new Date(item.previousStart))}</span>
+            <Icon name="arrow" size={16} />
+            <span>{slotFormat.format(new Date(item.currentStart))}</span>
+          </span>
+        ) : null}
+      </div>
+    );
+  }
   if (item.eventKind === "appointmentMoved" && item.previousStart && item.currentStart) {
     const previous = formatDate(item.previousStart);
     const current = formatDate(item.currentStart);

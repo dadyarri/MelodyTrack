@@ -29,7 +29,6 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
     {
         var setup = await CreateDatabaseAsync();
         await using var dataSource = setup.DataSource;
-        await ApplyMigrationAsync(setup.Database, "0074_CreateCalendarSeries.sql");
         var start = FutureStart();
         var meeting = await Store(setup.Database).CreateAsync(Command(Guid.NewGuid(), [ClientA], start), Author, Token);
         Assert.True(meeting.IsSuccess);
@@ -584,8 +583,9 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             "0031_EnableStaffParticipation.sql", "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql",
             "0052_CreateVacations.sql", "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql",
             "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
-            "0058_FixCalendarParticipantValidation.sql", "0064_RecordCalendarEdits.sql",
-            "0065_RecordCalendarDeletions.sql"
+            "0058_FixCalendarParticipantValidation.sql", "0059_AddWorkingScheduleRequestNotifications.sql",
+            "0064_RecordCalendarEdits.sql", "0065_RecordCalendarDeletions.sql",
+            "0074_CreateCalendarSeries.sql", "0082_AddCalendarSeriesNotifications.sql"
         })
             await ApplyMigrationAsync(database, migration);
         if (includeCalendarHistoryMigration)

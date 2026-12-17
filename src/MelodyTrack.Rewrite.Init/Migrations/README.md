@@ -22,6 +22,17 @@ calendar series commands.
 `0078_RecordCalendarSeriesSkipReasons.sql` stores the conflict reason code
 on new skips confirmed during series creation. Historical reasons stay unset.
 
+`0079_RetainCancelledSeriesSkipHistory.sql` lets an explicit skip retain its
+previously materialized, cancelled meeting.
+Apply before deploying the API version with series editing from the calendar.
+
+`0080_TrackCalendarSeriesWeekdayChanges.sql` preserves original sequence
+numbering when a recurring weekday changes. Apply before deploying weekday edits.
+
+`0081_AuditCalendarSeriesEndDate.sql` records changes to a dated series' final day.
+`0082_AddCalendarSeriesNotifications.sql` adds a staff inbox summary for a confirmed series edit.
+Apply before deploying manual series extension.
+
 `0048_AddBalanceTransferPermission.sql` adds the `balance_transfer` permission;
 `0049_CreateBalanceTransfers.sql` grants it to administrators, creates an
 immutable transfer history with protected comments and idempotency fingerprints.

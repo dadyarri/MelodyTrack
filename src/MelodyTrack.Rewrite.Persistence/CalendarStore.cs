@@ -24,15 +24,18 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
                 m.staff_id AS "StaffId", coalesce(nullif(btrim(concat_ws(' ', s.first_name, s.last_name)), ''), credential.login, 'Преподаватель') AS "StaffName",
                 m.service_id AS "ServiceId", service.name AS "ServiceName", service.is_consultation AS "IsConsultation", m.room_id AS "RoomId", room.name AS "RoomName",
                 participant.client_id AS "ClientId", btrim(concat_ws(' ', client.first_name, client.last_name)) AS "ClientName",
-                participant.status AS "Status"
-            FROM public.calendar_visible_meetings m
+                participant.status AS "Status", series.weekly_hours::integer[] AS "SeriesWeeklyHours",
+                series.terminated_from IS NOT NULL AS "SeriesEnded", series.ends_on::timestamp AS "SeriesEndsOn"
+            FROM public.calendar_meetings m
+            LEFT JOIN public.calendar_series series ON series.id=m.series_id
             JOIN public.calendar_meeting_participants participant ON participant.meeting_id=m.id
             JOIN public.clients client ON client.id=participant.client_id
             JOIN public.staff_access_state s ON s.staff_id=m.staff_id
             LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             JOIN public.services service ON service.id=m.service_id
             LEFT JOIN public.rooms room ON room.id=m.room_id
-            WHERE m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts
+            WHERE m.deleted_at IS NULL
+              AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts
               AND (@all_staff OR m.staff_id=@actor)
               AND (@staff IS NULL OR m.staff_id=@staff)
               AND (@service IS NULL OR m.service_id=@service)
@@ -52,7 +55,13 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
                 meeting.StartsAt.AddMinutes(meeting.DurationMinutes), meeting.StaffId, meeting.StaffName,
                 meeting.ServiceId, meeting.ServiceName, meeting.RoomId, meeting.RoomName,
                 group.Select(row => new CalendarParticipantEntry(row.ClientId, row.ClientName,
-                    ParseStatus(row.Status))).ToArray()) { IsConsultation = meeting.IsConsultation };
+                    ParseStatus(row.Status))).ToArray())
+            {
+                IsConsultation = meeting.IsConsultation,
+                SeriesWeeklyHours = meeting.SeriesWeeklyHours,
+                SeriesEnded = meeting.SeriesEnded,
+                SeriesEndsOn = meeting.SeriesEndsOn is { } endsOn ? DateOnly.FromDateTime(endsOn) : null
+            };
         }).ToArray();
         IReadOnlyList<VacationRow> clientVacations = [];
         if (filter.ClientId is { } clientId)
@@ -172,15 +181,18 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             SELECT m.id AS "Id", m.starts_at AS "StartsAt", m.duration_minutes AS "DurationMinutes",
                 m.staff_id AS "StaffId", coalesce(nullif(btrim(concat_ws(' ', s.first_name, s.last_name)), ''), credential.login, 'Преподаватель') AS "StaffName",
                 m.service_id AS "ServiceId", service.name AS "ServiceName", service.is_consultation AS "IsConsultation", m.room_id AS "RoomId", room.name AS "RoomName",
-                p.client_id AS "ClientId", btrim(concat_ws(' ', c.first_name, c.last_name)) AS "ClientName", p.status AS "Status"
-            FROM public.calendar_visible_meetings m
+                p.client_id AS "ClientId", btrim(concat_ws(' ', c.first_name, c.last_name)) AS "ClientName",
+                p.status AS "Status", series.weekly_hours::integer[] AS "SeriesWeeklyHours",
+                series.terminated_from IS NOT NULL AS "SeriesEnded", series.ends_on::timestamp AS "SeriesEndsOn"
+            FROM public.calendar_meetings m
+            LEFT JOIN public.calendar_series series ON series.id=m.series_id
             JOIN public.calendar_meeting_participants p ON p.meeting_id=m.id
             JOIN public.clients c ON c.id=p.client_id
             JOIN public.staff_access_state s ON s.staff_id=m.staff_id
             LEFT JOIN public.staff_credentials credential ON credential.staff_id=s.staff_id
             JOIN public.services service ON service.id=m.service_id
             LEFT JOIN public.rooms room ON room.id=m.room_id
-            WHERE m.id=@id AND (@all_staff OR m.staff_id=@actor)
+            WHERE m.id=@id AND m.deleted_at IS NULL AND (@all_staff OR m.staff_id=@actor)
             ORDER BY p.client_id
             """).WithParameter("id", id).WithParameter("all_staff", allStaff).WithParameter("actor", actorId.Value)
             .GetAllAsync<MeetingRow>(cancellationToken);
@@ -189,7 +201,13 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         return new CalendarAppointmentEntry(first.Id, first.StartsAt,
             first.StartsAt.AddMinutes(first.DurationMinutes), first.StaffId, first.StaffName,
             first.ServiceId, first.ServiceName, first.RoomId, first.RoomName,
-            rows.Select(row => new CalendarParticipantEntry(row.ClientId, row.ClientName, ParseStatus(row.Status))).ToArray()) { IsConsultation = first.IsConsultation };
+            rows.Select(row => new CalendarParticipantEntry(row.ClientId, row.ClientName, ParseStatus(row.Status))).ToArray())
+        {
+            IsConsultation = first.IsConsultation,
+            SeriesWeeklyHours = first.SeriesWeeklyHours,
+            SeriesEnded = first.SeriesEnded,
+            SeriesEndsOn = first.SeriesEndsOn is { } endsOn ? DateOnly.FromDateTime(endsOn) : null
+        };
     }
 
     /// <summary>Reads planning choices and calendar filter suggestions within their respective scopes.</summary>
@@ -370,7 +388,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
 
     internal static async Task<Result<CreatedCalendarAppointment, ErrorList>> InsertMeetingAsync(DatabaseTransaction tx,
         CreateCalendarAppointment command, StaffId authorId, int duration, byte[] fingerprint,
-        CancellationToken cancellationToken, Guid? seriesId = null, long? sequenceNumber = null)
+        CancellationToken cancellationToken, Guid? seriesId = null, long? sequenceNumber = null,
+        string[]? seriesOverrides = null)
     {
         var validatedDuration = LessonDuration.Create(duration);
         if (validatedDuration.IsFailure) return Error(new ModelError.InvalidState(), "serviceId");
@@ -383,13 +402,14 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         var meeting = meetingResult.Value;
         var insert = tx.Query(seriesId is null
                 ? "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id) VALUES (@id,@starts,@duration,@staff,@service,@room,@author)"
-                : "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id,series_id,series_sequence_number) VALUES (@id,@starts,@duration,@staff,@service,@room,@author,@series,@sequence)")
+                : "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id,series_id,series_sequence_number,series_overrides) VALUES (@id,@starts,@duration,@staff,@service,@room,@author,@series,@sequence,@overrides)")
             .WithParameter("id", meeting.Id).WithParameter("starts", meeting.StartsAt).WithParameter("duration", meeting.Duration.Minutes)
             .WithParameter("staff", command.StaffId).WithParameter("service", command.ServiceId)
             .WithParameter("room", command.RoomId).WithParameter("author", authorId.Value);
         if (seriesId is not null)
             insert = insert.WithParameter("series", seriesId, DbType.Guid)
-                .WithParameter("sequence", sequenceNumber, DbType.Int64);
+                .WithParameter("sequence", sequenceNumber, DbType.Int64)
+                .WithParameter("overrides", seriesOverrides ?? Array.Empty<string>());
         await insert.ExecuteAsync(cancellationToken);
         foreach (var participant in meeting.Participants)
             await tx.Query("INSERT INTO public.calendar_meeting_participants(meeting_id,client_id) VALUES (@meeting,@client)")
@@ -498,7 +518,16 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             """).WithParameter("command", command.CommandId.ToString("D"))
             .WithParameter("author", authorId.Value.ToString("D")).ExecuteAsync(cancellationToken);
         await tx.Query("""
-            UPDATE public.calendar_meetings SET starts_at=@start, staff_id=@staff, room_id=@room WHERE id=@id
+            UPDATE public.calendar_meetings
+            SET starts_at=@start, staff_id=@staff, room_id=@room,
+                series_overrides=CASE WHEN series_id IS NULL THEN series_overrides ELSE ARRAY(
+                    SELECT field FROM unnest(ARRAY['start_time', 'staff', 'room']) AS fields(field)
+                    WHERE field=ANY(series_overrides)
+                       OR (field='start_time' AND starts_at IS DISTINCT FROM @start)
+                       OR (field='staff' AND staff_id IS DISTINCT FROM @staff)
+                       OR (field='room' AND room_id IS DISTINCT FROM @room)
+                ) END
+            WHERE id=@id
             """).WithParameter("id", command.MeetingId).WithParameter("start", target.StartsAt)
             .WithParameter("staff", target.StaffId).WithParameter("room", target.RoomId)
             .ExecuteAsync(cancellationToken);
@@ -562,10 +591,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             .WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken);
         if (deleted) return ErrorList.Single(new ModelError.NotFound());
 
-        var hasCharge = await tx.Query("""
-            SELECT EXISTS(SELECT 1 FROM public.calendar_active_results WHERE meeting_id=@id AND amount>0)
-            """).WithParameter("id", command.MeetingId).GetSingleAsync<bool>(cancellationToken);
-        if (hasCharge) return ErrorList.Single(new AppointmentError.ClearResultFirst());
+        if (await HasActiveChargeAsync(tx, command.MeetingId, cancellationToken))
+            return ErrorList.Single(new AppointmentError.ClearResultFirst());
 
         await tx.Query("""
             INSERT INTO public.calendar_commands(operation, meeting_id, command_id, author_staff_id)
@@ -583,10 +610,17 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         return UnitResult.Success<ErrorList>();
     }
 
+    internal static Task<bool> HasActiveChargeAsync(DatabaseTransaction tx, Guid meetingId,
+        CancellationToken cancellationToken) => tx.Query("""
+        SELECT EXISTS(SELECT 1 FROM public.calendar_active_results WHERE meeting_id=@id AND amount>0)
+        """).WithParameter("id", meetingId).GetSingleAsync<bool>(cancellationToken);
+
     internal static async Task<ErrorList?> CheckAvailabilityAsync(DatabaseTransaction tx,
         IReadOnlyList<Guid> clientIds, Guid staffId, Guid? roomId, DateTimeOffset startsAt,
-        DateTimeOffset endsAt, Guid excludedMeetingId, CancellationToken cancellationToken)
+        DateTimeOffset endsAt, Guid excludedMeetingId, CancellationToken cancellationToken,
+        Guid[]? movingMeetings = null)
     {
+        var excluded = movingMeetings ?? [excludedMeetingId];
         var scheduleJson = await tx.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@id")
             .WithParameter("id", staffId).GetSingleOrDefaultAsync<string>(cancellationToken);
         if (scheduleJson is null) return ErrorList.Single(new AvailabilityError.ScheduleUnavailable(), "staffId");
@@ -600,6 +634,21 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         var staffVacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='staff' AND staff_id=@staff AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
             .WithParameter("staff", staffId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
         if (staffVacation) return ErrorList.Single(new AvailabilityError.Conflict("staffVacation"), "staffVacation");
+        var clientConflict = await CheckClientAvailabilityAsync(tx, clientIds, startsAt, endsAt, excluded, cancellationToken);
+        if (clientConflict is not null) return clientConflict;
+        var staffBusy = await tx.Query("""
+            SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m WHERE m.staff_id=@staff
+              AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
+              AND m.id <> ALL(@excluded) AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+            """).WithParameter("staff", staffId).WithParameter("excluded", excluded).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+        if (staffBusy) return ErrorList.Single(new AvailabilityError.Conflict("staff"), "staff");
+        return await CheckRoomAvailabilityAsync(tx, roomId, startsAt, endsAt, excluded, cancellationToken);
+    }
+
+    internal static async Task<ErrorList?> CheckClientAvailabilityAsync(DatabaseTransaction tx,
+        IReadOnlyList<Guid> clientIds, DateTimeOffset startsAt, DateTimeOffset endsAt, Guid[] excluded,
+        CancellationToken cancellationToken)
+    {
         foreach (var clientId in clientIds)
         {
             var vacation = await tx.Query("SELECT EXISTS(SELECT 1 FROM public.vacations WHERE subject_type='client' AND client_id=@client AND NOT is_deleted AND starts_at < @ends AND ends_at > @starts)")
@@ -608,23 +657,24 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             var busy = await tx.Query("""
                 SELECT EXISTS(SELECT 1 FROM public.calendar_meeting_participants p JOIN public.calendar_visible_meetings m ON m.id=p.meeting_id
                   WHERE p.client_id=@client AND p.status IN ('scheduled','completed')
-                    AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-                """).WithParameter("client", clientId).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+                    AND m.id <> ALL(@excluded) AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+                """).WithParameter("client", clientId).WithParameter("excluded", excluded).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
             if (busy) return ErrorList.Single(new AvailabilityError.Conflict("client"), "client");
         }
-        var staffBusy = await tx.Query("""
-            SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m WHERE m.staff_id=@staff
-              AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
-              AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-            """).WithParameter("staff", staffId).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
-        if (staffBusy) return ErrorList.Single(new AvailabilityError.Conflict("staff"), "staff");
+        return null;
+    }
+
+    internal static async Task<ErrorList?> CheckRoomAvailabilityAsync(DatabaseTransaction tx,
+        Guid? roomId, DateTimeOffset startsAt, DateTimeOffset endsAt, Guid[] excluded,
+        CancellationToken cancellationToken)
+    {
         if (roomId is { } assignedRoom)
         {
             var roomBusy = await tx.Query("""
                 SELECT EXISTS(SELECT 1 FROM public.calendar_visible_meetings m WHERE m.room_id=@room
                   AND EXISTS(SELECT 1 FROM public.calendar_meeting_participants p WHERE p.meeting_id=m.id AND p.status IN ('scheduled','completed'))
-                  AND m.id <> @excluded AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
-                """).WithParameter("room", assignedRoom).WithParameter("excluded", excludedMeetingId).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
+                  AND m.id <> ALL(@excluded) AND m.starts_at < @ends AND m.starts_at + m.duration_minutes * interval '1 minute' > @starts)
+                """).WithParameter("room", assignedRoom).WithParameter("excluded", excluded).WithParameter("starts", startsAt).WithParameter("ends", endsAt).GetSingleAsync<bool>(cancellationToken);
             if (roomBusy) return ErrorList.Single(new AvailabilityError.Conflict("room"), "room");
         }
         return null;
@@ -660,7 +710,25 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
     };
     private static Result<CreatedCalendarAppointment, ErrorList> Error(DomainError error, string? field = null) => ErrorList.Single(error, field);
 
-    private sealed class MeetingRow { public Guid Id { get; set; } public DateTimeOffset StartsAt { get; set; } public int DurationMinutes { get; set; } public Guid StaffId { get; set; } public string StaffName { get; set; } = ""; public Guid ServiceId { get; set; } public string ServiceName { get; set; } = ""; public bool IsConsultation { get; set; } public Guid? RoomId { get; set; } public string? RoomName { get; set; } public Guid ClientId { get; set; } public string ClientName { get; set; } = ""; public string Status { get; set; } = ""; }
+    private sealed class MeetingRow
+    {
+        public Guid Id { get; set; }
+        public DateTimeOffset StartsAt { get; set; }
+        public int DurationMinutes { get; set; }
+        public Guid StaffId { get; set; }
+        public string StaffName { get; set; } = "";
+        public Guid ServiceId { get; set; }
+        public string ServiceName { get; set; } = "";
+        public bool IsConsultation { get; set; }
+        public Guid? RoomId { get; set; }
+        public string? RoomName { get; set; }
+        public Guid ClientId { get; set; }
+        public string ClientName { get; set; } = "";
+        public string Status { get; set; } = "";
+        public int[]? SeriesWeeklyHours { get; set; }
+        public bool SeriesEnded { get; set; }
+        public DateTime? SeriesEndsOn { get; set; }
+    }
     private sealed class VacationRow { public Guid Id { get; set; } public DateTimeOffset StartsAt { get; set; } public DateTimeOffset EndsAt { get; set; } }
     private sealed class RangeIntervalRow { public Guid StaffId { get; set; } public DateTimeOffset StartsAt { get; set; } public DateTimeOffset EndsAt { get; set; } }
     private sealed class RangeScheduleRow { public Guid StaffId { get; set; } public string Schedule { get; set; } = ""; }

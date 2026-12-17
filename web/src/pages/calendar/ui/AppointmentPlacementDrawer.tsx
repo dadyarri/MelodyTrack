@@ -6,6 +6,7 @@ import { uuidv7 } from "@/shared/lib/uuidv7";
 import { DateInput, TimeInput } from "@/shared/ui/date-time";
 import { PaperButton, PaperDrawer, PaperSelect } from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
+import { AppointmentSeriesDrawer, type SeriesEdit } from "./AppointmentSeriesDrawer";
 import styles from "./calendar.module.css";
 
 const dayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -27,6 +28,8 @@ export function AppointmentPlacementDrawer({
   dropAnchor,
   options,
   online,
+  singleEditable = true,
+  onSeriesApplied,
   onClose,
   onSave,
 }: {
@@ -35,6 +38,8 @@ export function AppointmentPlacementDrawer({
   dropAnchor?: { getBoundingClientRect: () => DOMRect };
   options: CalendarOptions | null;
   online: boolean;
+  singleEditable?: boolean;
+  onSeriesApplied?: (() => void) | undefined;
   onClose: () => void;
   onSave: (commandId: string, placement: CalendarPlacement) => Promise<void>;
 }) {
@@ -50,6 +55,12 @@ export function AppointmentPlacementDrawer({
   const [pending, setPending] = useState<{ id: string; placement: CalendarPlacement } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scope, setScope] = useState(singleEditable ? "single" : "following");
+  const [seriesEdit, setSeriesEdit] = useState<SeriesEdit | null>(null);
+  const following = scope === "following";
+  const originalStart = new Date(appointment.startsAt);
+  const timeChanged = time !== timeFormat.format(originalStart);
+  const seriesDateChanged = Boolean(dropAnchor && date !== dayFormat.format(originalStart));
   const timestamp =
     date && time && /^\d{2}:00$/.test(time) ? Date.parse(`${date}T${time}:00+03:00`) : NaN;
   const moved = timestamp !== Date.parse(appointment.startsAt);
@@ -58,12 +69,27 @@ export function AppointmentPlacementDrawer({
   const canSave =
     online &&
     !busy &&
-    (pending !== null || (Number.isFinite(timestamp) && dirty && !!staffId && (!moved || canMove)));
+    (following
+      ? !!onSeriesApplied &&
+        (!dropAnchor || Number.isFinite(timestamp)) &&
+        !!staffId &&
+        /^\d{2}:00$/.test(time ?? "") &&
+        (seriesDateChanged || timeChanged || staffId !== appointment.staffId)
+      : pending !== null ||
+        (Number.isFinite(timestamp) && dirty && !!staffId && (!moved || canMove)));
   const staff = options?.staff ?? [];
   const rooms = options?.rooms ?? [];
 
   async function save() {
     if (!canSave) return;
+    if (following) {
+      setSeriesEdit({
+        ...(timeChanged || seriesDateChanged ? { startHour: Number(time?.slice(0, 2)) } : {}),
+        ...(seriesDateChanged && date ? { targetDate: date } : {}),
+        ...(staffId !== appointment.staffId ? { staffId } : {}),
+      });
+      return;
+    }
     const command = pending ?? {
       id: uuidv7(),
       placement: { startsAt: new Date(timestamp).toISOString(), staffId, roomId: roomId || null },
@@ -95,18 +121,40 @@ export function AppointmentPlacementDrawer({
 
   const saveButton = (
     <PaperButton variant="primary" loading={busy} disabled={!canSave} onClick={() => void save()}>
-      {pending ? "Повторить сохранение" : dropAnchor ? "Перенести" : "Сохранить"}
+      {pending
+        ? "Повторить сохранение"
+        : following
+          ? "Предпросмотр изменений"
+          : dropAnchor
+            ? "Перенести"
+            : "Сохранить"}
     </PaperButton>
   );
   const fields = (
     <>
       <fieldset className={layout.formFields} disabled={busy || pending !== null}>
-        <label className={layout.field} htmlFor={`${id}-date`}>
-          Дата
-          <DateInput id={`${id}-date`} value={date} onChange={setDate} disabled={!canMove} />
-        </label>
+        {onSeriesApplied && singleEditable ? (
+          <label className={layout.field} htmlFor={`${id}-scope`}>
+            Сохранить для
+            <PaperSelect
+              id={`${id}-scope`}
+              value={scope}
+              onValueChange={setScope}
+              options={[
+                { value: "single", label: "Только это занятие" },
+                { value: "following", label: "Это и последующие" },
+              ]}
+            />
+          </label>
+        ) : null}
+        {!following || dropAnchor ? (
+          <label className={layout.field} htmlFor={`${id}-date`}>
+            Дата
+            <DateInput id={`${id}-date`} value={date} onChange={setDate} disabled={!canMove} />
+          </label>
+        ) : null}
         <label className={layout.field} htmlFor={`${id}-time`}>
-          Начало · МСК
+          {following ? "Начало для этого дня недели" : "Начало · МСК"}
           <TimeInput id={`${id}-time`} value={time} onChange={setTime} disabled={!canMove} />
         </label>
         {!canMove ? <p>Для переноса верните результат в «Запланировано».</p> : null}
@@ -126,22 +174,24 @@ export function AppointmentPlacementDrawer({
             ]}
           />
         </label>
-        <label className={layout.field} htmlFor={`${id}-room`}>
-          Помещение
-          <PaperSelect
-            id={`${id}-room`}
-            value={roomId}
-            onValueChange={setRoomId}
-            disabled={busy || pending !== null}
-            options={[
-              { value: "", label: "Без помещения" },
-              ...rooms.map(({ id, name }) => ({ value: id, label: name })),
-              ...(appointment.roomId && !rooms.some((item) => item.id === appointment.roomId)
-                ? [{ value: appointment.roomId, label: appointment.roomName ?? "Помещение" }]
-                : []),
-            ]}
-          />
-        </label>
+        {!following ? (
+          <label className={layout.field} htmlFor={`${id}-room`}>
+            Помещение
+            <PaperSelect
+              id={`${id}-room`}
+              value={roomId}
+              onValueChange={setRoomId}
+              disabled={busy || pending !== null}
+              options={[
+                { value: "", label: "Без помещения" },
+                ...rooms.map(({ id, name }) => ({ value: id, label: name })),
+                ...(appointment.roomId && !rooms.some((item) => item.id === appointment.roomId)
+                  ? [{ value: appointment.roomId, label: appointment.roomName ?? "Помещение" }]
+                  : []),
+              ]}
+            />
+          </label>
+        ) : null}
       </fieldset>
       {!online ? <p role="status">Подключитесь к сети для сохранения.</p> : null}
       {error ? (
@@ -152,7 +202,21 @@ export function AppointmentPlacementDrawer({
     </>
   );
 
+  const seriesPreview =
+    seriesEdit && onSeriesApplied ? (
+      <AppointmentSeriesDrawer
+        appointment={appointment}
+        mode="edit"
+        edit={seriesEdit}
+        options={options}
+        online={online}
+        onClose={() => setSeriesEdit(null)}
+        onApplied={onSeriesApplied}
+      />
+    ) : null;
+
   if (dropAnchor) {
+    if (seriesPreview) return seriesPreview;
     return (
       <Popover.Root
         open
@@ -191,8 +255,14 @@ export function AppointmentPlacementDrawer({
   }
 
   return (
-    <PaperDrawer open title="Редактирование занятия" onClose={close} footer={saveButton}>
+    <PaperDrawer
+      open
+      title={singleEditable ? "Редактирование занятия" : "Это и последующие"}
+      onClose={close}
+      footer={saveButton}
+    >
       {fields}
+      {seriesPreview}
     </PaperDrawer>
   );
 }

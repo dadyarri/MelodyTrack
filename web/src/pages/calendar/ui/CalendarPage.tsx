@@ -32,6 +32,7 @@ import { DateInput, TimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { SnapshotLabel, useErrorNotification } from "@/shared/ui/notifications";
 import {
+  PaperBadge,
   PaperButton,
   PaperCheckbox,
   PaperConfirm,
@@ -44,6 +45,7 @@ import {
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
 import { AppointmentPlacementDrawer } from "./AppointmentPlacementDrawer";
 import { AppointmentResultPopover } from "./AppointmentResultPopover";
+import { AppointmentSeriesDrawer } from "./AppointmentSeriesDrawer";
 import styles from "./calendar.module.css";
 
 const moscowDate = (date: Date) =>
@@ -129,6 +131,12 @@ const statusLabels = {
   burned: "Сгорело",
   cancelled: "Отменено",
 };
+const statusBadges = {
+  scheduled: { icon: "clock", tone: "neutral" },
+  completed: { icon: "check", tone: "neutral" },
+  burned: { icon: "flame", tone: "error" },
+  cancelled: { icon: "close", tone: "muted" },
+} as const;
 const statusColors = {
   scheduled: "#4e8fc8",
   completed: "#438648",
@@ -380,6 +388,8 @@ export function CalendarPage() {
     anchor: { getBoundingClientRect: () => DOMRect };
   } | null>(null);
   const [editResult, setEditResult] = useState(false);
+  const [seriesAction, setSeriesAction] = useState<"end" | "delete" | "extend" | null>(null);
+  const [deleteScope, setDeleteScope] = useState("single");
   const draggedAppointment = useRef<CalendarAppointment | null>(null);
   const [dragPreview, setDragPreview] = useState<CalendarAppointment | null>(null);
   const dragImage = useRef<HTMLCanvasElement>(null);
@@ -600,6 +610,16 @@ export function CalendarPage() {
       appointment.participants.length === 1 &&
       appointment.participants[0]?.status !== "cancelled" &&
       canManagePlacement(appointment)
+    );
+  }
+
+  function canEditSeries(appointment: CalendarAppointment) {
+    return Boolean(
+      appointment.seriesWeeklyHours &&
+        !appointment.seriesEnded &&
+        (staff?.role === "administrator" || staff?.role === "superuser") &&
+        canManagePlacement(appointment) &&
+        appointment.participants.every(({ status }) => status === "scheduled"),
     );
   }
 
@@ -1524,29 +1544,60 @@ export function CalendarPage() {
           setDetailAppointment(null);
           setEditStartsAt(null);
           setEditResult(false);
+          setSeriesAction(null);
         }}
         footer={
           appointmentDetails ? (
             <>
               {canManagePlacement(appointmentDetails) ? (
-                <PaperConfirm
-                  key={appointmentDetails.id}
-                  trigger={<PaperButton variant="danger">Удалить</PaperButton>}
-                  title="Удалить ошибочную запись?"
-                  confirmLabel="Удалить"
-                  disabled={calendar.offline}
-                  loading={deletingAppointment}
-                  onConfirm={(close) => void deleteAppointment(appointmentDetails, close)}
-                >
-                  Занятие исчезнет из расписания, история сохранится.
-                </PaperConfirm>
+                <div className={styles.appointmentDelete}>
+                  <PaperConfirm
+                    key={appointmentDetails.id}
+                    trigger={
+                      <PaperButton variant="danger" onClick={() => setDeleteScope("single")}>
+                        Удалить
+                      </PaperButton>
+                    }
+                    title="Удалить ошибочную запись?"
+                    confirmLabel="Удалить"
+                    disabled={calendar.offline}
+                    loading={deletingAppointment}
+                    controls={
+                      appointmentDetails.seriesWeeklyHours &&
+                      (staff?.role === "administrator" || staff?.role === "superuser") ? (
+                        <PaperSelect
+                          aria-label="Какие занятия удалить"
+                          value={deleteScope}
+                          disabled={deletingAppointment}
+                          options={[
+                            { value: "single", label: "Только это занятие" },
+                            { value: "following", label: "Это и последующие" },
+                          ]}
+                          onValueChange={setDeleteScope}
+                        />
+                      ) : null
+                    }
+                    onConfirm={(close) => {
+                      if (deleteScope === "following") {
+                        close();
+                        setSeriesAction("delete");
+                      } else {
+                        void deleteAppointment(appointmentDetails, close);
+                      }
+                    }}
+                  >
+                    {deleteScope === "following"
+                      ? "Занятия исчезнут из расписания, история сохранится."
+                      : "Занятие исчезнет из расписания, история сохранится."}
+                  </PaperConfirm>
+                </div>
               ) : null}
               {canEditResult(appointmentDetails) ? (
                 <PaperButton disabled={deletingAppointment} onClick={() => setEditResult(true)}>
                   Изменить результат
                 </PaperButton>
               ) : null}
-              {canEditPlacement(appointmentDetails) ? (
+              {canEditPlacement(appointmentDetails) || canEditSeries(appointmentDetails) ? (
                 <PaperButton
                   variant="primary"
                   disabled={deletingAppointment}
@@ -1563,30 +1614,93 @@ export function CalendarPage() {
         }
       >
         {appointmentDetails ? (
-          <dl className={styles.appointmentDetails}>
-            <dt>Дата и время (Москва)</dt>
-            <dd>
-              {fullDate.format(new Date(appointmentDetails.startsAt))},{" "}
-              {timeLabel.format(new Date(appointmentDetails.startsAt))}–
-              {timeLabel.format(new Date(appointmentDetails.endsAt))}
-            </dd>
-            <dt>Длительность</dt>
-            <dd>
-              {(Date.parse(appointmentDetails.endsAt) - Date.parse(appointmentDetails.startsAt)) /
-                60_000}{" "}
-              мин
-            </dd>
-            <dt>Преподаватель</dt>
-            <dd>{appointmentDetails.staffName}</dd>
-            <dt>Помещение</dt>
-            <dd>{appointmentDetails.roomName ?? "Без помещения"}</dd>
-            <dt>Участники</dt>
-            {appointmentDetails.participants.map((participant) => (
-              <dd key={participant.clientId}>
-                {participant.clientName} · {statusLabels[participant.status]}
-              </dd>
-            ))}
-          </dl>
+          <div className={styles.appointmentDetails}>
+            <div className={styles.appointmentSchedule}>
+              <Icon name="calendar" size={22} />
+              <div>
+                <p className={styles.appointmentDate}>
+                  {fullDate.format(new Date(appointmentDetails.startsAt))}
+                </p>
+                <p className={styles.appointmentHours}>
+                  <time dateTime={appointmentDetails.startsAt}>
+                    {timeLabel.format(new Date(appointmentDetails.startsAt))}
+                  </time>
+                  –
+                  <time dateTime={appointmentDetails.endsAt}>
+                    {timeLabel.format(new Date(appointmentDetails.endsAt))}
+                  </time>
+                </p>
+                <p className={styles.appointmentMeta}>
+                  {(Date.parse(appointmentDetails.endsAt) -
+                    Date.parse(appointmentDetails.startsAt)) /
+                    60_000}{" "}
+                  мин
+                </p>
+              </div>
+            </div>
+            <dl className={styles.appointmentPlacement}>
+              <div>
+                <dt>
+                  <Icon name="staff" size={16} /> Преподаватель
+                </dt>
+                <dd>{appointmentDetails.staffName}</dd>
+              </div>
+              <div>
+                <dt>
+                  <Icon name="rooms" size={16} /> Помещение
+                </dt>
+                <dd>{appointmentDetails.roomName ?? "Без помещения"}</dd>
+              </div>
+              {appointmentDetails.seriesWeeklyHours ? (
+                <div className={styles.appointmentSeries}>
+                  <dt>
+                    <Icon name="calendar" size={16} /> Серия занятий
+                  </dt>
+                  <dd>
+                    {appointmentDetails.seriesWeeklyHours
+                      .flatMap((hour, day) =>
+                        hour < 0
+                          ? []
+                          : [`${weekdayNames[day]}\u00a0${String(hour).padStart(2, "0")}:00`],
+                      )
+                      .join(" · ")}
+                    {appointmentDetails.seriesEnded ? " · Завершена" : null}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+            {appointmentDetails.seriesWeeklyHours &&
+            !appointmentDetails.seriesEnded &&
+            (staff?.role === "administrator" || staff?.role === "superuser") &&
+            canManagePlacement(appointmentDetails) ? (
+              <div className={styles.seriesActions}>
+                {appointmentDetails.seriesEndsOn ? (
+                  <PaperButton
+                    disabled={calendar.offline}
+                    onClick={() => setSeriesAction("extend")}
+                  >
+                    Продлить серию
+                  </PaperButton>
+                ) : null}
+                <PaperButton disabled={calendar.offline} onClick={() => setSeriesAction("end")}>
+                  Завершить серию
+                </PaperButton>
+              </div>
+            ) : null}
+            <section className={styles.appointmentParticipants}>
+              <h3>Участники</h3>
+              <ul>
+                {appointmentDetails.participants.map((participant) => (
+                  <li key={participant.clientId}>
+                    <span>{participant.clientName}</span>
+                    <PaperBadge {...statusBadges[participant.status]}>
+                      {statusLabels[participant.status]}
+                    </PaperBadge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
         ) : null}
         {appointmentDetails && editStartsAt ? (
           <AppointmentPlacementDrawer
@@ -1594,6 +1708,17 @@ export function CalendarPage() {
             initialStartsAt={editStartsAt}
             options={options}
             online={!calendar.offline}
+            singleEditable={canEditPlacement(appointmentDetails)}
+            onSeriesApplied={
+              canEditSeries(appointmentDetails)
+                ? () => {
+                    setEditStartsAt(null);
+                    setDetailAppointment(null);
+                    void calendar.refresh(query);
+                    toast.success("Серия обновлена");
+                  }
+                : undefined
+            }
             onClose={() => setEditStartsAt(null)}
             onSave={(commandId, placement) =>
               savePlacement(detailAppointment ?? appointmentDetails, commandId, placement)
@@ -1611,6 +1736,28 @@ export function CalendarPage() {
             onSubmit={(command) => calendar.saveResults(appointmentDetails.id, command)}
           />
         ) : null}
+        {appointmentDetails && seriesAction ? (
+          <AppointmentSeriesDrawer
+            key={appointmentDetails.id + seriesAction}
+            appointment={appointmentDetails}
+            mode={seriesAction}
+            options={options}
+            online={!calendar.offline}
+            onClose={() => setSeriesAction(null)}
+            onApplied={() => {
+              setSeriesAction(null);
+              setDetailAppointment(null);
+              void calendar.refresh(query);
+              toast.success(
+                seriesAction === "extend"
+                  ? "Серия продлена"
+                  : seriesAction === "delete"
+                    ? "Занятия удалены"
+                    : "Серия завершена",
+              );
+            }}
+          />
+        ) : null}
       </PaperDrawer>
       {droppedAppointment ? (
         <AppointmentPlacementDrawer
@@ -1619,6 +1766,16 @@ export function CalendarPage() {
           dropAnchor={droppedAppointment.anchor}
           options={options}
           online={!calendar.offline}
+          onSeriesApplied={
+            canEditSeries(droppedAppointment.appointment)
+              ? () => {
+                  setDroppedAppointment(null);
+                  setExpanded(null);
+                  void calendar.refresh(query);
+                  toast.success("Серия обновлена");
+                }
+              : undefined
+          }
           onClose={() => setDroppedAppointment(null)}
           onSave={(commandId, placement) =>
             savePlacement(droppedAppointment.appointment, commandId, placement)
@@ -1712,7 +1869,8 @@ function AppointmentDialog({
   const [seriesPreview, setSeriesPreview] = useState<{
     key: string;
     conflicts: SeriesConflict[];
-    skips: number[];
+    resolutions: NonNullable<CreateSeriesCommand["resolutions"]>;
+    choices: Record<number, { action: string; staffId?: string; start?: string }>;
   } | null>(null);
   const [restored, setRestored] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
@@ -1745,7 +1903,27 @@ function AppointmentDialog({
   ]);
   const preview = seriesPreview?.key === seriesKey ? seriesPreview : null;
   const allConflictsSkipped =
-    preview?.conflicts.every((item) => preview.skips.includes(item.number)) ?? false;
+    preview?.conflicts.every((item) => preview.choices[item.number]?.action === "skip") ?? false;
+  const allConflictsResolved =
+    preview?.conflicts.every((item) => {
+      const choice = preview.choices[item.number];
+      if (choice?.action === "skip") return true;
+      if (choice?.action === "staff") return item.canReplaceStaff && Boolean(choice.staffId);
+      return (
+        item.canMove &&
+        choice?.action === "move" &&
+        Boolean(choice.start?.endsWith(":00") && instantFromMoscow(choice.start)) &&
+        choice.start !== moscowInput(item.startsAt)
+      );
+    }) ?? true;
+  const updateConflictChoice = (
+    number: number,
+    choice: NonNullable<typeof preview>["choices"][number],
+  ) => {
+    setSeriesPreview((current) =>
+      current ? { ...current, choices: { ...current.choices, [number]: choice } } : current,
+    );
+  };
   const showConflicts = open && repeat && conflictsOpen && preview !== null;
   const canRepeat = staff?.role === "administrator" || staff?.role === "superuser";
   const calculatedEnd =
@@ -1915,7 +2093,7 @@ function AppointmentDialog({
           endsOn >= startsOn &&
           activeDays.length > 0 &&
           activeDays.every((day) => /^\d{2}:00$/.test(weeklyTimes[day] ?? "")) &&
-          (!preview || allConflictsSkipped))),
+          (Boolean(seriesPending) || allConflictsResolved))),
   );
   const changeField = (setter: (value: string) => void, value: string) => {
     draftCleared.current = false;
@@ -1977,6 +2155,27 @@ function AppointmentDialog({
         startsAt: draft.startsAt,
       });
     if (repeat && !uncertainCommand) {
+      const resolutions = new Map(preview?.resolutions.map((item) => [item.number, item]));
+      const skipNumbers: number[] = [];
+      for (const item of preview?.conflicts ?? []) {
+        const choice = preview?.choices[item.number];
+        const previous = resolutions.get(item.number);
+        if (choice?.action === "skip") skipNumbers.push(item.number);
+        if (choice?.action === "staff" && choice.staffId) {
+          resolutions.set(item.number, {
+            ...previous,
+            number: item.number,
+            staffId: choice.staffId,
+          });
+        }
+        const instant = choice?.action === "move" && instantFromMoscow(choice.start ?? "");
+        if (instant)
+          resolutions.set(item.number, {
+            ...previous,
+            number: item.number,
+            startsAt: new Date(instant),
+          });
+      }
       const series = seriesPending ?? {
         commandId: command.commandId,
         clientIds: command.clientIds,
@@ -1986,7 +2185,8 @@ function AppointmentDialog({
         startsOn,
         endsOn,
         weeklyHours,
-        skipNumbers: preview?.skips ?? [],
+        skipNumbers,
+        resolutions: [...resolutions.values()],
       };
       setBusy(true);
       setError(null);
@@ -2001,16 +2201,33 @@ function AppointmentDialog({
           setSeriesPreview({
             key: seriesKey,
             conflicts: result.conflicts,
-            skips: series.skipNumbers,
+            resolutions: series.resolutions ?? [],
+            choices: Object.fromEntries(
+              series.skipNumbers.map((number) => [number, { action: "skip" }]),
+            ),
           });
           setConflictsOpen(true);
           return;
         }
 
+        const skipped = new Set(series.skipNumbers);
+        const applied = series.resolutions?.filter((item) => !skipped.has(item.number)) ?? [];
+        const movedCount = applied.filter((item) => item.startsAt).length;
+        const staffChangedCount = applied.filter(
+          (item) => item.staffId && item.staffId !== series.staffId,
+        ).length;
         const message =
           result.createdCount === 0
             ? "Все даты пропущены. Занятия не созданы."
             : "Серия занятий создана.";
+        const notice = [
+          message,
+          movedCount > 0 ? `Перенесено: ${movedCount}.` : "",
+          staffChangedCount > 0 ? `Заменён преподаватель: ${staffChangedCount}.` : "",
+          skipped.size > 0 ? `Пропущено: ${skipped.size}.` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         draftCleared.current = true;
         setHasDraft(false);
         id.current = uuidv7();
@@ -2018,10 +2235,10 @@ function AppointmentDialog({
           await draftWrites.current;
           await calendar.removeDraft();
         } catch {
-          onSaved(`${message} Сохранённый черновик очистить не удалось.`);
+          onSaved(`${notice} Сохранённый черновик очистить не удалось.`);
           return;
         }
-        onSaved(message);
+        onSaved(notice);
       } catch (cause) {
         if (
           cause instanceof ApiError &&
@@ -2478,7 +2695,7 @@ function AppointmentDialog({
             disabled={!canSubmit}
             onClick={() => void submit()}
           >
-            {seriesPending ? "Повторить отправку" : "Создать с пропусками"}
+            {seriesPending ? "Повторить отправку" : "Создать серию"}
           </PaperButton>
         }
       >
@@ -2490,33 +2707,96 @@ function AppointmentDialog({
               onCheckedChange={(checked) =>
                 setSeriesPreview({
                   ...preview,
-                  skips: checked ? preview.conflicts.map((item) => item.number) : [],
+                  choices: checked
+                    ? Object.fromEntries(
+                        preview.conflicts.map((item) => [item.number, { action: "skip" }]),
+                      )
+                    : {},
                 })
               }
             >
               Пропустить все даты
             </PaperCheckbox>
-            <fieldset aria-label="Даты для пропуска" className={styles.seriesConflictDates}>
-              {preview.conflicts.map((item) => (
-                <PaperCheckbox
-                  key={item.number}
-                  checked={preview.skips.includes(item.number)}
-                  disabled={busy || Boolean(seriesPending)}
-                  onCheckedChange={(checked) =>
-                    setSeriesPreview({
-                      ...preview,
-                      skips: checked
-                        ? [...preview.skips, item.number]
-                        : preview.skips.filter((number) => number !== item.number),
-                    })
-                  }
-                >
-                  <span className={styles.seriesConflictDate}>
-                    {conflictDateLabel.format(item.startsAt)} · {timeLabel.format(item.startsAt)}
-                  </span>
-                  <span className={styles.seriesConflictReason}>{item.message}</span>
-                </PaperCheckbox>
-              ))}
+            <fieldset aria-label="Даты с конфликтами" className={styles.seriesConflictDates}>
+              {preview.conflicts.map((item) => {
+                const choice = preview.choices[item.number];
+                const disabled = busy || Boolean(seriesPending);
+                const staffAtConflict =
+                  preview.resolutions.find((resolution) => resolution.number === item.number)
+                    ?.staffId ?? staffId;
+                const replacementStaff = (options?.staff ?? []).filter(
+                  (person) => person.id !== staffAtConflict,
+                );
+                const dateLabel = `${conflictDateLabel.format(item.startsAt)} · ${timeLabel.format(item.startsAt)}`;
+                const [date, time] = (choice?.start ?? moscowInput(item.startsAt)).split("T");
+                return (
+                  <div key={item.number} className={styles.seriesConflictRow}>
+                    <div>
+                      <span className={styles.seriesConflictDate}>{dateLabel}</span>
+                      <span className={styles.seriesConflictReason}>{item.message}</span>
+                    </div>
+                    <PaperSelect
+                      aria-label={`Решение для ${dateLabel}`}
+                      disabled={disabled}
+                      value={choice?.action ?? ""}
+                      options={[
+                        { value: "", label: "Выберите действие" },
+                        { value: "skip", label: "Пропустить дату" },
+                        ...(item.canReplaceStaff && replacementStaff.length
+                          ? [{ value: "staff", label: "Заменить преподавателя" }]
+                          : []),
+                        ...(item.canMove
+                          ? [{ value: "move", label: "Перенести на другой слот" }]
+                          : []),
+                      ]}
+                      onValueChange={(action) => updateConflictChoice(item.number, { action })}
+                    />
+                    {choice?.action === "staff" ? (
+                      <PaperSelect
+                        aria-label={`Новый преподаватель для ${dateLabel}`}
+                        disabled={disabled}
+                        value={choice.staffId ?? ""}
+                        options={[
+                          { value: "", label: "Выберите преподавателя" },
+                          ...replacementStaff.map((person) => ({
+                            value: person.id,
+                            label: person.name,
+                          })),
+                        ]}
+                        onValueChange={(staffId) =>
+                          updateConflictChoice(item.number, { ...choice, staffId })
+                        }
+                      />
+                    ) : null}
+                    {choice?.action === "move" ? (
+                      <div className={styles.appointmentTimes}>
+                        <DateInput
+                          aria-label={`Новая дата для ${dateLabel}`}
+                          disabled={disabled}
+                          value={date || null}
+                          onChange={(value) =>
+                            updateConflictChoice(item.number, {
+                              ...choice,
+                              start: `${value ?? ""}T${time ?? ""}`,
+                            })
+                          }
+                        />
+                        <TimeInput
+                          aria-label={`Новое время для ${dateLabel}`}
+                          disabled={disabled}
+                          value={time || null}
+                          onChange={(value) =>
+                            updateConflictChoice(item.number, {
+                              ...choice,
+                              start: `${date ?? ""}T${value ?? ""}`,
+                            })
+                          }
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </fieldset>
             {error ? (
               <p className={layout.inlineError} role="alert">

@@ -19,8 +19,14 @@ public sealed record CalendarAppointmentResponse(Guid Id, DateTimeOffset StartsA
     IReadOnlyList<CalendarParticipantResponse> Participants)
 {
     public bool IsConsultation { get; init; }
+    public int[]? SeriesWeeklyHours { get; init; }
+    public bool SeriesEnded { get; init; }
+    public DateOnly? SeriesEndsOn { get; init; }
 }
 public sealed record CalendarVacationResponse(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+public sealed record ChangeCalendarSeriesRequest(Guid CommandId, DateOnly? EndFrom, int? StartHour,
+    Guid? StaffId, CalendarSeriesResolution[]? Resolutions, string? PreviewToken, bool DeleteFollowing = false,
+    DateOnly? TargetDate = null, DateOnly? ExtendThrough = null);
 public sealed record CalendarListResponse(IReadOnlyList<CalendarAppointmentResponse> Appointments,
     IReadOnlyList<CalendarVacationResponse> ClientVacations, CalendarStaffAvailabilityEntry? StaffAvailability)
 {
@@ -55,8 +61,10 @@ public sealed record CreateCalendarSeriesRequest(
     [property: JsonRequired] DateOnly StartsOn,
     [property: JsonRequired] DateOnly EndsOn,
     [property: JsonRequired] IReadOnlyList<short> WeeklyHours,
-    [property: JsonRequired] IReadOnlyList<int> SkipNumbers);
-public sealed record CalendarSeriesConflictResponse(int Number, DateTimeOffset StartsAt, string Message);
+    [property: JsonRequired] IReadOnlyList<int> SkipNumbers,
+    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);
+public sealed record CalendarSeriesConflictResponse(int Number, DateTimeOffset StartsAt, string Message,
+    bool CanMove, bool CanReplaceStaff, ScheduleConflictDetail? ScheduleDetail);
 public sealed record CalendarSeriesCreationResponse(Guid? SeriesId, IReadOnlyList<CalendarSeriesConflictResponse> Conflicts,
     int CreatedCount);
 
@@ -86,6 +94,9 @@ public static class CalendarEndpoints
         Describe(endpoints.MapPost("/api/calendar/series", CreateSeriesAsync)
             .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
             .WithName("CreateCalendarSeries"));
+        Describe(endpoints.MapPost("/api/calendar/appointments/{id:guid}/series-change", ChangeSeriesAsync)
+            .RequireAuthorization(StaffAuthorizationExtensions.Policy(StaffPermission.SchedulePlan))
+            .WithName("ChangeCalendarSeries"));
         return endpoints;
     }
 
@@ -144,6 +155,15 @@ public static class CalendarEndpoints
                     Status(item.Status))).ToArray())), MapIssue);
     }
 
+    private static async Task<Results<Ok<CalendarSeriesChangePreview>, ProblemHttpResult>> ChangeSeriesAsync(Guid id,
+        ChangeCalendarSeriesRequest request, CurrentStaff current, CalendarSeriesService service,
+        CancellationToken cancellationToken) =>
+        (await service.ChangeAsync(new ChangeCalendarSeries(id, request.CommandId, request.EndFrom, request.StartHour,
+            request.StaffId, request.Resolutions, request.PreviewToken, request.DeleteFollowing, request.TargetDate,
+            request.ExtendThrough),
+            current.Actor, cancellationToken))
+        .ToHttpResult(TypedResults.Ok, MapIssue);
+
     private static string Status(AppointmentStatus status) => status switch
     {
         AppointmentStatus.Scheduled => "scheduled", AppointmentStatus.Completed => "completed",
@@ -174,11 +194,13 @@ public static class CalendarEndpoints
         CancellationToken cancellationToken)
     {
         var result = await service.CreateAsync(new CreateCalendarSeries(request.CommandId, request.ClientIds, request.ServiceId,
-            request.StaffId, request.RoomId, request.StartsOn, request.EndsOn, request.WeeklyHours, request.SkipNumbers),
+            request.StaffId, request.RoomId, request.StartsOn, request.EndsOn, request.WeeklyHours, request.SkipNumbers,
+            request.Resolutions),
             current.Actor, cancellationToken);
         return result.ToHttpResult(created => TypedResults.Ok(new CalendarSeriesCreationResponse(created.SeriesId,
             created.Conflicts.Select(item => new CalendarSeriesConflictResponse(item.Occurrence.Number,
-                item.Occurrence.StartsAt, AuditPresentation.SeriesConflictReason(item.ReasonCode))).ToArray(),
+                item.Occurrence.StartsAt, AuditPresentation.SeriesConflictReason(item.ReasonCode),
+                item.CanMove, item.CanReplaceStaff, (item.Issue.Error as AvailabilityError.Conflict)?.ScheduleDetail)).ToArray(),
             created.CreatedCount)), MapIssue);
     }
 
@@ -192,7 +214,13 @@ public static class CalendarEndpoints
         new(item.Id, item.StartsAt, item.EndsAt, item.StaffId, item.StaffName, item.ServiceId,
             item.ServiceName, item.RoomId, item.RoomName, item.Participants.Select(participant =>
                 new CalendarParticipantResponse(participant.ClientId, participant.ClientName,
-                    Status(participant.Status))).ToArray()) { IsConsultation = item.IsConsultation };
+                    Status(participant.Status))).ToArray())
+        {
+            IsConsultation = item.IsConsultation,
+            SeriesWeeklyHours = item.SeriesWeeklyHours,
+            SeriesEnded = item.SeriesEnded,
+            SeriesEndsOn = item.SeriesEndsOn
+        };
 
     private static ApiIssue MapIssue(DomainIssue issue) => new(issue.Error.Code, issue.Error switch
     {

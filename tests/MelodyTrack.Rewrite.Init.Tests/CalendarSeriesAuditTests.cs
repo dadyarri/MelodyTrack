@@ -3,6 +3,8 @@ using MelodyTrack.Rewrite.Application;
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Init;
 using MelodyTrack.Rewrite.Persistence;
+using MelodyTrack.Rewrite.Persistence.Notifications;
+using MelodyTrack.Rewrite.Persistence.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
@@ -202,11 +204,19 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
         Assert.Null(administratorPreview.Value.SeriesId);
         Assert.Equal(["pastDate", "pastDate"],
             administratorPreview.Value.Conflicts.Select(conflict => conflict.ReasonCode));
+        Assert.All(administratorPreview.Value.Conflicts, conflict =>
+        {
+            Assert.False(conflict.CanMove);
+            Assert.False(conflict.CanReplaceStaff);
+        });
 
         var author = new Actor.Staff(superuser, StaffRole.Superuser);
         var preview = await seriesService.CreateAsync(command, author, token);
         Assert.Null(preview.Value.SeriesId);
-        Assert.Equal(occupiedStart, Assert.Single(preview.Value.Conflicts).Occurrence.StartsAt);
+        var creationConflict = Assert.Single(preview.Value.Conflicts);
+        Assert.Equal(occupiedStart, creationConflict.Occurrence.StartsAt);
+        Assert.True(creationConflict.CanMove);
+        Assert.False(creationConflict.CanReplaceStaff);
         var saved = await seriesService.CreateAsync(command with { SkipNumbers = [2] }, author, token);
         var seriesId = Assert.IsType<Guid>(saved.Value.SeriesId);
         Assert.Equal(2, saved.Value.CreatedCount);
@@ -215,6 +225,17 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
             WHERE series_id=@series ORDER BY series_sequence_number
             """).WithParameter("series", seriesId).GetAllAsync<long>(token);
         Assert.Equal([1L, 3L], numbers);
+
+        var calendarStore = new CalendarStore(database);
+        var range = new CalendarFilter(occupiedStart.AddDays(-14), occupiedStart.AddDays(14));
+        var appointments = (await calendarStore.ReadAsync(range, superuser, true, token)).Appointments;
+        Assert.Null(Assert.Single(appointments, item => item.Id == occupied.Value.Id).SeriesWeeklyHours);
+        var seriesMeetings = appointments.Where(item => item.Id != occupied.Value.Id).ToArray();
+        Assert.Equal(2, seriesMeetings.Length);
+        var expectedHours = Array.ConvertAll(hours, hour => (int)hour);
+        Assert.All(seriesMeetings, item => Assert.Equal(expectedHours, item.SeriesWeeklyHours));
+        var detail = await calendarStore.ReadOneAsync(seriesMeetings[0].Id, superuser, true, token);
+        Assert.Equal(expectedHours, detail?.SeriesWeeklyHours);
 
         var allSkipped = command with
         {
@@ -248,6 +269,177 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
             new(null, null, "appointment", "appointment.series_skipped", 1, 10), token);
         Assert.NotNull(updatedAudit);
         Assert.Equal(2, updatedAudit.Entries.Count(entry => entry.SeriesSkipReasonCode == "pastDate"));
+    }
+
+    [Fact]
+    public async Task ChangeSeries_RequiresConflictResolutionAndPreservesEarlierMeetingBeforeEnding()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var connectionString = await fixture.CreateDatabaseAsync(token);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(token);
+        await MigrationRunner.PrepareAsync(connection, token);
+        foreach (var step in GeneratedMigrations.All)
+            await MigrationRunner.ApplyAsync(connection, step, NullLogger.Instance, token);
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        using var protection = new PersonalDataProtector("test", new Dictionary<string, string>
+        {
+            ["test"] = Convert.ToBase64String(new byte[32])
+        });
+        var database = new Database(dataSource);
+        var store = new CalendarSeriesStore(database, protection);
+        var calendar = new CalendarStore(database);
+        var superuser = new StaffId(Guid.NewGuid());
+        var teacher = Guid.NewGuid();
+        var client = Guid.NewGuid();
+        var service = Guid.NewGuid();
+        var days = Enumerable.Range(0, 7).Select(day => new WorkingScheduleDay(day, false,
+            [new WorkingScheduleWindow("00:00", "23:59")])).ToArray();
+        var schedule = JsonSerializer.Serialize(new WorkingScheduleDefinition(days, [], []),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await database.Query("""
+            INSERT INTO public.staff_access_state(staff_id,role,participates_in_scheduling)
+            VALUES (@author,'superuser',true),(@teacher,'teacher',true);
+            INSERT INTO public.clients(id,first_name,last_name,created_at)
+            VALUES (@client,'Test','Client',clock_timestamp());
+            INSERT INTO public.services(id,name,duration_minutes,is_consultation)
+            VALUES (@service,'Series lesson',60,false);
+            INSERT INTO public.working_schedules(staff_id,schedule) VALUES (@teacher,@schedule::jsonb);
+            """).WithParameter("author", superuser.Value).WithParameter("teacher", teacher)
+            .WithParameter("client", client).WithParameter("service", service)
+            .WithParameter("schedule", schedule).ExecuteAsync(token);
+
+        var first = SchoolTime.Date(DateTimeOffset.UtcNow).AddDays(14);
+        var weekday = ((int)first.DayOfWeek + 6) % 7;
+        var hours = Enumerable.Repeat((short)-1, 7).ToArray();
+        hours[weekday] = 18;
+        var actor = new Actor.Staff(superuser, StaffRole.Superuser);
+        var seriesService = new CalendarSeriesService(store);
+        var created = await seriesService.CreateAsync(new CreateCalendarSeries(Guid.NewGuid(), [client], service,
+            teacher, null, first, first.AddDays(14), hours, []), actor, token);
+        Assert.Equal(3, created.Value.CreatedCount);
+        var appointments = (await calendar.ReadAsync(new CalendarFilter(
+            SchoolTime.At(first, TimeOnly.MinValue).Value,
+            SchoolTime.At(first.AddDays(15), TimeOnly.MinValue).Value), superuser, true, token)).Appointments;
+        var anchor = appointments[1];
+        var last = appointments[2];
+        var occupied = await calendar.CreateAsync(new CreateCalendarAppointment(Guid.NewGuid(), [client], service,
+            teacher, null, last.StartsAt.AddHours(1)), superuser, token);
+        Assert.True(occupied.IsSuccess);
+
+        var scheduleWithBreak = JsonSerializer.Serialize(new WorkingScheduleDefinition(days, [],
+                [new WorkingScheduleBreak(null, SchoolTime.Date(last.StartsAt), "19:00", "20:00")]),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await database.Query("UPDATE public.working_schedules SET schedule=@schedule::jsonb WHERE staff_id=@teacher")
+            .WithParameter("teacher", teacher).WithParameter("schedule", scheduleWithBreak).ExecuteAsync(token);
+
+        var edit = new ChangeCalendarSeries(anchor.Id, Guid.NewGuid(), null, 19, null, null, null);
+        var blocked = (await seriesService.ChangeAsync(edit, actor, token)).Value;
+        var editConflict = Assert.Single(blocked.Meetings, row => row.Conflict is not null);
+        Assert.Equal(last.Id, editConflict.MeetingId);
+        Assert.Equal("client", editConflict.Conflict);
+        Assert.True(editConflict.CanMove);
+        Assert.False(editConflict.CanReplaceStaff);
+        Assert.False((await seriesService.ChangeAsync(edit with { PreviewToken = blocked.Token }, actor, token)).Value.Applied);
+        Assert.Equal(anchor.StartsAt, (await calendar.ReadOneAsync(anchor.Id, superuser, true, token))?.StartsAt);
+
+        edit = edit with { Resolutions = [new CalendarSeriesResolution(last.Id, last.StartsAt.AddHours(2), teacher)] };
+        var proposal = (await seriesService.ChangeAsync(edit, actor, token)).Value;
+        Assert.All(proposal.Meetings, row => Assert.Null(row.Conflict));
+        var inbox = new StaffNotificationsStore(database);
+        Assert.DoesNotContain(await inbox.ReadAsync(new StaffId(teacher), token),
+            item => item.EventKind == "calendarSeriesChanged");
+        edit = edit with { PreviewToken = proposal.Token };
+        Assert.True((await seriesService.ChangeAsync(edit, actor, token)).Value.Applied);
+        Assert.True((await seriesService.ChangeAsync(edit, actor, token)).Value.Applied);
+        var notifications = await inbox.ReadAsync(new StaffId(teacher), token);
+        var summary = Assert.Single(notifications, item => item.EventKind == "calendarSeriesChanged");
+        Assert.Equal(edit.CommandId, summary.RelatedId);
+        Assert.Equal(2, summary.MovedCount);
+        Assert.Null(summary.PreviousStart);
+        Assert.Null(summary.CurrentStart);
+        Assert.DoesNotContain(notifications, item => item.EventKind == "appointmentMoved");
+        Assert.Equal(appointments[0].StartsAt, (await calendar.ReadOneAsync(appointments[0].Id, superuser, true, token))?.StartsAt);
+        Assert.Equal(19, (await calendar.ReadOneAsync(anchor.Id, superuser, true, token))?.SeriesWeeklyHours?[weekday]);
+
+        var targetDate = SchoolTime.Date(anchor.StartsAt).AddDays(weekday == 6 ? -1 : 1);
+        var targetWeekday = ((int)targetDate.DayOfWeek + 6) % 7;
+        var moveDay = new ChangeCalendarSeries(anchor.Id, Guid.NewGuid(), null, 19, null, null, null,
+            TargetDate: targetDate);
+        var dayPreview = (await seriesService.ChangeAsync(moveDay, actor, token)).Value;
+        Assert.False(dayPreview.Applied);
+        Assert.All(dayPreview.Meetings, row => Assert.Null(row.Conflict));
+        var targetStart = SchoolTime.At(targetDate, new TimeOnly(19, 0)).Value;
+        Assert.Equal(targetStart, Assert.Single(dayPreview.Meetings, row => row.MeetingId == anchor.Id).NewStartsAt);
+        Assert.Equal("keep", Assert.Single(dayPreview.Meetings, row => row.MeetingId == last.Id).Effect);
+        Assert.True((await seriesService.ChangeAsync(moveDay with { PreviewToken = dayPreview.Token }, actor, token)).Value.Applied);
+        var daySummary = Assert.Single(await inbox.ReadAsync(new StaffId(teacher), token),
+            item => item.RelatedId == moveDay.CommandId);
+        Assert.Equal(1, daySummary.MovedCount);
+        Assert.Equal(anchor.StartsAt.AddHours(1), daySummary.PreviousStart);
+        Assert.Equal(targetStart, daySummary.CurrentStart);
+
+        var movedAnchor = await calendar.ReadOneAsync(anchor.Id, superuser, true, token);
+        Assert.NotNull(movedAnchor);
+        Assert.Equal(targetStart, movedAnchor.StartsAt);
+        Assert.Equal(-1, movedAnchor.SeriesWeeklyHours?[weekday]);
+        Assert.Equal(19, movedAnchor.SeriesWeeklyHours?[targetWeekday]);
+        Assert.Equal(appointments[0].StartsAt, (await calendar.ReadOneAsync(appointments[0].Id, superuser, true, token))?.StartsAt);
+        Assert.Equal(last.StartsAt.AddHours(2), (await calendar.ReadOneAsync(last.Id, superuser, true, token))?.StartsAt);
+
+        var extensionDate = targetDate.AddDays(14);
+        var extensionStart = SchoolTime.At(extensionDate, new TimeOnly(19, 0)).Value;
+        var extend = new ChangeCalendarSeries(anchor.Id, Guid.NewGuid(), null, null, null, null, null,
+            ExtendThrough: extensionDate);
+        var extension = (await seriesService.ChangeAsync(extend, actor, token)).Value;
+        Assert.False(extension.Applied);
+        var added = Assert.Single(extension.Meetings);
+        Assert.Equal("create", added.Effect);
+        Assert.Equal(extensionStart, added.StartsAt);
+        Assert.Null(added.Conflict);
+        extend = extend with { PreviewToken = extension.Token };
+        Assert.True((await seriesService.ChangeAsync(extend, actor, token)).Value.Applied);
+        Assert.True((await seriesService.ChangeAsync(extend, actor, token)).Value.Applied);
+        var addedMeeting = Assert.Single((await calendar.ReadAsync(new CalendarFilter(
+            extensionStart, extensionStart.AddHours(1)), superuser, true, token)).Appointments);
+        Assert.Equal(extensionDate, addedMeeting.SeriesEndsOn);
+        Assert.Equal(extensionStart, addedMeeting.StartsAt);
+
+        var end = new ChangeCalendarSeries(anchor.Id, Guid.NewGuid(), first.AddDays(14), null, null, null, null);
+        var ending = (await seriesService.ChangeAsync(end, actor, token)).Value;
+        Assert.Equal(new[] { last.Id, addedMeeting.Id }, ending.Meetings.Select(row => row.MeetingId));
+        var cancellation = ending.Meetings[0];
+        Assert.Equal("cancel", cancellation.Effect);
+        Assert.True(cancellation.IndividualMove);
+        end = end with { PreviewToken = ending.Token };
+        Assert.True((await seriesService.ChangeAsync(end, actor, token)).Value.Applied);
+        Assert.True((await seriesService.ChangeAsync(end, actor, token)).Value.Applied);
+        var ended = await calendar.ReadOneAsync(last.Id, superuser, true, token);
+        Assert.NotNull(ended);
+        Assert.True(ended.SeriesEnded);
+        Assert.Equal(AppointmentStatus.Cancelled, Assert.Single(ended.Participants).Status);
+        Assert.Equal(0m, await database.Query("SELECT amount FROM public.calendar_active_results WHERE meeting_id=@id")
+            .WithParameter("id", last.Id).GetSingleAsync<decimal>(token));
+
+        var delete = new ChangeCalendarSeries(anchor.Id, Guid.NewGuid(), null, null, null, null, null,
+            DeleteFollowing: true);
+        var deletion = (await seriesService.ChangeAsync(delete, actor, token)).Value;
+        Assert.False(deletion.Applied);
+        Assert.Equal(new[] { anchor.Id, last.Id, addedMeeting.Id }, deletion.Meetings.Select(row => row.MeetingId));
+        Assert.All(deletion.Meetings, row => Assert.Equal("delete", row.Effect));
+        Assert.NotNull(await calendar.ReadOneAsync(anchor.Id, superuser, true, token));
+
+        delete = delete with { PreviewToken = deletion.Token };
+        Assert.True((await seriesService.ChangeAsync(delete, actor, token)).Value.Applied);
+        Assert.True((await seriesService.ChangeAsync(delete, actor, token)).Value.Applied);
+        Assert.NotNull(await calendar.ReadOneAsync(appointments[0].Id, superuser, true, token));
+        Assert.Null(await calendar.ReadOneAsync(anchor.Id, superuser, true, token));
+        Assert.Null(await calendar.ReadOneAsync(last.Id, superuser, true, token));
+        var deletionCount = await database.Query("""
+            SELECT count(*) FROM public.calendar_meetings WHERE id=ANY(@ids) AND deleted_at IS NOT NULL
+            """).WithParameter("ids", new[] { anchor.Id, last.Id, addedMeeting.Id }).GetSingleAsync<long>(token);
+        Assert.Equal(3L, deletionCount);
     }
 
     private sealed record AuditRow(string Action, Guid Author, Guid Command, string Changes);

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CSharpFunctionalExtensions;
 using MelodyTrack.Rewrite.Domain;
 
@@ -7,19 +8,36 @@ public sealed record SkipCalendarSeriesConflict(Guid CommandId, Guid SeriesId, l
     CalendarPlacement Expected);
 public sealed record CreateCalendarSeries(Guid CommandId, IReadOnlyList<Guid> ClientIds, Guid ServiceId,
     Guid StaffId, Guid? RoomId, DateOnly StartsOn, DateOnly EndsOn, IReadOnlyList<short> WeeklyHours,
-    IReadOnlyList<int> SkipNumbers);
+    IReadOnlyList<int> SkipNumbers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);
+public sealed record CalendarSeriesCreationResolution(int Number, DateTimeOffset? StartsAt, Guid? StaffId);
 public sealed record CalendarSeriesOccurrence(int Number, DateTimeOffset StartsAt);
-public sealed record CalendarSeriesConflict(CalendarSeriesOccurrence Occurrence, DomainIssue Issue)
+public sealed record CalendarSeriesConflict(CalendarSeriesOccurrence Occurrence, DomainIssue Issue,
+    bool CanMove = false, bool CanReplaceStaff = false)
 {
-    public string ReasonCode => Issue.Error switch
+    public string ReasonCode => GetReasonCode(Issue.Error);
+
+    public static string GetReasonCode(DomainError error) => error switch
     {
         AvailabilityError.ScheduleUnavailable => "scheduleUnavailable",
         AppointmentError.OutsideEditableMonth => "pastDate",
+        BookingError.StaffUnavailable => "staffUnavailable",
         AvailabilityError.Conflict conflict => conflict.Resource,
         _ => "unavailable",
     };
 }
 public sealed record CalendarSeriesCreation(Guid? SeriesId, IReadOnlyList<CalendarSeriesConflict> Conflicts, int CreatedCount);
+public sealed record CalendarSeriesResolution(Guid MeetingId, DateTimeOffset? StartsAt, Guid? StaffId, bool Skip = false);
+public sealed record ChangeCalendarSeries(Guid MeetingId, Guid CommandId, DateOnly? EndFrom,
+    int? StartHour, Guid? StaffId, CalendarSeriesResolution[]? Resolutions, string? PreviewToken,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DeleteFollowing = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? TargetDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ExtendThrough = null);
+public sealed record CalendarSeriesChangeRow(Guid MeetingId, DateTimeOffset StartsAt, DateTimeOffset? NewStartsAt,
+    Guid StaffId, bool IndividualMove, string Effect, string? Conflict, bool CanSkip = false,
+    bool CanMove = false, bool CanReplaceStaff = false, ScheduleConflictDetail? ScheduleDetail = null);
+public sealed record CalendarSeriesChangePreview(string Token, bool Applied, IReadOnlyList<CalendarSeriesChangeRow> Meetings);
 
 public interface ICalendarSeriesStore
 {
@@ -27,10 +45,38 @@ public interface ICalendarSeriesStore
         IReadOnlyList<CalendarSeriesOccurrence> occurrences, CancellationToken cancellationToken);
     Task<UnitResult<ErrorList>> SkipConflictAsync(SkipCalendarSeriesConflict command, StaffId author,
         CancellationToken cancellationToken);
+    Task<Result<CalendarSeriesChangePreview, ErrorList>> ChangeAsync(ChangeCalendarSeries command, StaffId author,
+        CancellationToken cancellationToken);
 }
 
 public sealed class CalendarSeriesService(ICalendarSeriesStore store)
 {
+    public async Task<Result<CalendarSeriesChangePreview, OperationError>> ChangeAsync(ChangeCalendarSeries command,
+        Actor actor, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (actor is not Actor.Staff { Role: StaffRole.Administrator or StaffRole.Superuser } staff)
+            return new OperationError.Forbidden();
+        if (command.MeetingId == Guid.Empty || command.CommandId == Guid.Empty || command.StaffId == Guid.Empty
+            || command.StartHour is < 0 or > 23 || (command.EndFrom.HasValue || command.DeleteFollowing
+                ? command.StartHour.HasValue || command.TargetDate.HasValue || command.StaffId.HasValue || command.Resolutions is { Length: > 0 }
+                : command.ExtendThrough.HasValue
+                    ? command.StartHour.HasValue || command.StaffId.HasValue || command.TargetDate.HasValue
+                    : !command.StartHour.HasValue && !command.StaffId.HasValue)
+            || (command.DeleteFollowing && command.EndFrom.HasValue)
+            || (command.ExtendThrough.HasValue && (command.DeleteFollowing || command.EndFrom.HasValue))
+            || (command.TargetDate.HasValue && !command.StartHour.HasValue)
+            || command.Resolutions?.Any(item => item is null || item.MeetingId == Guid.Empty || (item.Skip
+                ? item.StartsAt.HasValue || item.StaffId.HasValue
+                : item.StaffId is null || item.StaffId == Guid.Empty || item.StartsAt is not { } start
+                    || start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(start))) == true
+            || command.Resolutions is { } items && items.Select(item => item.MeetingId).Distinct().Count() != items.Length)
+            return new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "series"));
+
+        var result = await store.ChangeAsync(command, staff.Id, cancellationToken);
+        return result.IsSuccess ? result.Value : ToError(result.Error);
+    }
+
     public async Task<Result<CalendarSeriesCreation, OperationError>> CreateAsync(CreateCalendarSeries command, Actor actor,
         CancellationToken cancellationToken)
     {
@@ -59,9 +105,19 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store)
         }
         if (occurrences.Count == 0)
             return new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "weeklyHours"));
-        if (command.SkipNumbers.Any(number => number < 1 || number > occurrences.Count))
+        if (command.SkipNumbers.Any(number => number < 1 || number > occurrences.Count)
+            || command.Resolutions?.Any(item => item is null || item.Number < 1 || item.Number > occurrences.Count
+                || item.StaffId == Guid.Empty || (item.StaffId is null && item.StartsAt is null)
+                || (item.StartsAt is { } start && (start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(start)
+                    || start > DateTimeOffset.MaxValue.AddMinutes(-775)))) == true
+            || (command.Resolutions is { } fixes && fixes.Select(item => item.Number).Distinct().Count() != fixes.Count))
             return invalid;
-        var canonical = command with { ClientIds = command.ClientIds.Order().ToArray(), SkipNumbers = command.SkipNumbers.Order().ToArray() };
+        var canonical = command with
+        {
+            ClientIds = command.ClientIds.Order().ToArray(),
+            SkipNumbers = command.SkipNumbers.Order().ToArray(),
+            Resolutions = command.Resolutions is { Count: > 0 } resolutions ? resolutions.OrderBy(item => item.Number).ToArray() : null,
+        };
         var result = await store.CreateAsync(canonical, staff.Id, occurrences, cancellationToken);
         return result.IsSuccess ? result.Value : ToError(result.Error);
     }

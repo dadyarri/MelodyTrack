@@ -13,6 +13,7 @@ export {
   type CalendarVacation,
   type CreateAppointmentCommand,
   type CreateSeriesCommand,
+  changeCalendarSeries,
   createAppointment,
   createCalendarSeries,
   deleteCalendarAppointment,
@@ -26,6 +27,7 @@ export {
   readCalendarOptions,
   readCalendarSnapshot,
   type SaveAppointmentResultsCommand,
+  type SeriesChangeCommand,
   type SeriesConflict,
   saveAppointmentResults,
 } from "./api/calendarApi";

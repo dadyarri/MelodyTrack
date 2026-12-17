@@ -16,7 +16,9 @@ public sealed class StaffNotificationsStore(Database database) : IStaffNotificat
         var rows = await database.Query("""
             SELECT id AS "Id", event_kind AS "EventKind", subject_id AS "SubjectId",
                 related_id AS "RelatedId", previous_start AS "PreviousStart", current_start AS "CurrentStart",
-                topic_ids AS "TopicIds", created_at AS "CreatedAt", read_at AS "ReadAt"
+                topic_ids AS "TopicIds", created_at AS "CreatedAt", read_at AS "ReadAt",
+                moved_count AS "MovedCount", transferred_count AS "TransferredCount",
+                assigned_count AS "AssignedCount", cancelled_count AS "CancelledCount"
             FROM public.notifications
             WHERE recipient_type = 'staff' AND recipient_staff_id = @staffId
                 AND (read_at IS NULL OR id IN (
@@ -28,7 +30,8 @@ public sealed class StaffNotificationsStore(Database database) : IStaffNotificat
             ORDER BY created_at DESC, id DESC
             """).WithParameter("staffId", staffId.Value).GetAllAsync<NotificationRow>(cancellationToken);
         return rows.Select(row => new StaffNotificationEntry(row.Id, row.EventKind, row.SubjectId, row.RelatedId,
-            Utc(row.PreviousStart), Utc(row.CurrentStart), row.TopicIds, Utc(row.CreatedAt), Utc(row.ReadAt))).ToArray();
+            Utc(row.PreviousStart), Utc(row.CurrentStart), row.TopicIds, Utc(row.CreatedAt), Utc(row.ReadAt),
+            row.MovedCount, row.TransferredCount, row.AssignedCount, row.CancelledCount)).ToArray();
     }
 
     /// <summary>Marks an owned notification read once and treats repeats as success.</summary>
@@ -78,5 +81,9 @@ public sealed class StaffNotificationsStore(Database database) : IStaffNotificat
         public Guid[] TopicIds { get; set; } = [];
         public DateTime CreatedAt { get; set; }
         public DateTime? ReadAt { get; set; }
+        public int? MovedCount { get; set; }
+        public int? TransferredCount { get; set; }
+        public int? AssignedCount { get; set; }
+        public int? CancelledCount { get; set; }
     }
 }
