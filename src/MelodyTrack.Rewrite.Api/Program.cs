@@ -33,6 +33,8 @@ builder.Services.AddDatabase();
 if (!isOpenApiGeneration)
 {
     builder.Services.AddRecurringWork(builder.Configuration);
+    builder.Services.AddRecurringWorkHandler<StaffNotificationRetention>("staff-notification-retention",
+        "0 0 3 1 * ?", TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"), batchSize: 1000, maxBatches: 100);
 }
 
 builder.Services.AddSingleton<IAuditReadStore, AuditReadStore>();

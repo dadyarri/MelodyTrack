@@ -1,6 +1,7 @@
 using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Notifications;
+using MelodyTrack.Rewrite.Persistence.RecurringWork;
 using Npgsql;
 using Xunit;
 
@@ -141,6 +142,55 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
         });
 
     [Fact]
+    public Task Retention_KeepsNewestTwentyPerEmployeeAndPreventsReplayAfterDeletion() =>
+        WithNotifications(async (database, _, publisher) =>
+        {
+            var id = Guid.NewGuid();
+            var created = new DateTimeOffset(2020, 1, 1, 10, 0, 0, TimeSpan.Zero);
+            var subject = new NotificationEvent.AppointmentCreated(new(Guid.NewGuid()));
+            Assert.True((await Publish(publisher, database, id, Staff(Owner), subject, created)).IsSuccess);
+            await database.Query("""
+                UPDATE public.notifications SET read_at = now() - interval '100 days' WHERE id = @id;
+
+                INSERT INTO public.notifications(id, recipient_type, recipient_staff_id, event_kind,
+                    subject_id, created_at, read_at)
+                SELECT ('019a2c63-8c00-7000-8000-' || lpad(i::text, 12, '0'))::uuid,
+                    'staff', CASE WHEN i <= 25 THEN @owner ELSE @other END,
+                    'appointmentCreated', @subject, @created + interval '1 day', now() - interval '100 days'
+                FROM generate_series(1, 50) AS i;
+
+                INSERT INTO public.notifications(id, recipient_type, recipient_staff_id, event_kind,
+                    subject_id, created_at, read_at)
+                VALUES (@recentlyRead, 'staff', @owner, 'appointmentCreated', @subject, @created,
+                        now() - interval '89 days'),
+                    (@unread, 'staff', @owner, 'appointmentCreated', @subject, @created, NULL);
+                """).WithParameter("id", id).WithParameter("owner", Owner.Value).WithParameter("other", Other.Value)
+                .WithParameter("subject", subject.AppointmentId.Value).WithParameter("created", created)
+                .WithParameter("recentlyRead", Guid.NewGuid()).WithParameter("unread", Guid.NewGuid())
+                .ExecuteAsync(Token);
+            var runner = new RecurringWorkRunner(database);
+            var handler = new StaffNotificationRetention();
+
+            await runner.RunAsync("staff-notification-retention", handler, 3, 10, Token);
+            await runner.RunAsync("staff-notification-retention", handler, 3, 10, Token);
+            Assert.True((await Publish(publisher, database, id, Staff(Owner), subject, created)).IsSuccess);
+            var mismatch = await Publish(publisher, database, id, Staff(Other), subject, created);
+            Assert.True(mismatch.IsFailure);
+            Assert.Contains(mismatch.Error.Issues, issue => issue.Error is ModelError.Duplicate);
+
+            var oldRead = await database.Query("""
+                SELECT id FROM public.notifications WHERE read_at < now() - interval '90 days' ORDER BY id
+                """).GetAllAsync<Guid>(Token);
+            var expected = Enumerable.Range(6, 20).Concat(Enumerable.Range(31, 20))
+                .Select(i => Guid.Parse($"019a2c63-8c00-7000-8000-{i:D12}"));
+            Assert.Equal(expected, oldRead);
+            Assert.Equal(1, await database.Query("SELECT count(*) FROM public.notifications WHERE read_at IS NULL")
+                .GetSingleAsync<long>(Token));
+            Assert.Equal(1, await database.Query("SELECT count(*) FROM public.notifications WHERE read_at >= now() - interval '90 days'")
+                .GetSingleAsync<long>(Token));
+        });
+
+    [Fact]
     public Task WorkingScheduleNotificationUpgrade_PreservesExistingEventsAndScopesNewEventToRecipient() =>
         WithNotifications(async (database, store, publisher) =>
         {
@@ -149,12 +199,14 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
             await database.Query(vacationMigration).ExecuteAsync(Token);
             var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
             var vacationId = Guid.NewGuid();
+            var vacation = new VacationId(Guid.NewGuid());
+            var vacationCommand = Guid.NewGuid();
             await database.Query("""
                 INSERT INTO public.notifications (id, recipient_type, recipient_staff_id, event_kind,
                     subject_id, related_id, created_at)
                 VALUES (@id, 'staff', @owner, 'vacationChanged', @subject, @command, @now)
                 """).WithParameter("id", vacationId).WithParameter("owner", Owner.Value)
-                .WithParameter("subject", Guid.NewGuid()).WithParameter("command", Guid.NewGuid())
+                .WithParameter("subject", vacation.Value).WithParameter("command", vacationCommand)
                 .WithParameter("now", now).ExecuteAsync(Token);
 
             var migration = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
@@ -162,6 +214,9 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
             await database.Query(migration).ExecuteAsync(Token);
             await ApplyMigration(database, "0059_AddWorkingScheduleRequestNotifications.sql");
             await ApplyMigration(database, "0082_AddCalendarSeriesNotifications.sql");
+            await ApplyMigration(database, "0083_AddNotificationRetention.sql");
+            Assert.True((await Publish(publisher, database, vacationId, Staff(Owner),
+                new NotificationEvent.VacationChanged(vacation, vacationCommand), now)).IsSuccess);
             var notificationId = Guid.NewGuid();
             var commandId = Guid.NewGuid();
             var subject = new NotificationEvent.WorkingScheduleChanged(Owner, commandId);
@@ -195,7 +250,8 @@ public sealed class NotificationPersistenceTests(PostgreSqlFixture fixture) : IC
         }
         if (upgrade)
             foreach (var migration in new[] { "0053_AddVacationNotifications.sql", "0055_AddWorkingScheduleNotifications.sql",
-                         "0059_AddWorkingScheduleRequestNotifications.sql", "0082_AddCalendarSeriesNotifications.sql" })
+                         "0059_AddWorkingScheduleRequestNotifications.sql", "0073_CreateRecurringWork.sql",
+                         "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql" })
                 await ApplyMigration(database, migration);
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role) VALUES (@owner,'teacher'),(@other,'teacher'),(@super,'superuser')

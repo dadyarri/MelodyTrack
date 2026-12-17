@@ -585,7 +585,7 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
             "0058_FixCalendarParticipantValidation.sql", "0059_AddWorkingScheduleRequestNotifications.sql",
             "0064_RecordCalendarEdits.sql", "0065_RecordCalendarDeletions.sql",
-            "0074_CreateCalendarSeries.sql", "0082_AddCalendarSeriesNotifications.sql"
+            "0074_CreateCalendarSeries.sql", "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql"
         })
             await ApplyMigrationAsync(database, migration);
         if (includeCalendarHistoryMigration)

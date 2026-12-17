@@ -31,6 +31,7 @@ numbering when a recurring weekday changes. Apply before deploying weekday edits
 
 `0081_AuditCalendarSeriesEndDate.sql` records changes to a dated series' final day.
 `0082_AddCalendarSeriesNotifications.sql` adds a staff inbox summary for a confirmed series edit.
+`0083_AddNotificationRetention.sql` records publication fingerprints and indexes staff inbox cleanup candidates.
 Apply before deploying manual series extension.
 
 `0048_AddBalanceTransferPermission.sql` adds the `balance_transfer` permission;

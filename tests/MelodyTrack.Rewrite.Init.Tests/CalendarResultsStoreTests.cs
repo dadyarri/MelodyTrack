@@ -652,7 +652,7 @@ public sealed class CalendarResultsStoreTests(PostgreSqlFixture fixture) : IClas
             "0059_AddWorkingScheduleRequestNotifications.sql", "0060_CreateCalendarResults.sql",
             "0064_RecordCalendarEdits.sql", "0065_RecordCalendarDeletions.sql",
             "0066_ConsolidateCalendarEditAndDeletionHistory.sql", "0074_CreateCalendarSeries.sql",
-            "0082_AddCalendarSeriesNotifications.sql"
+            "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql"
         })
         {
             var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
