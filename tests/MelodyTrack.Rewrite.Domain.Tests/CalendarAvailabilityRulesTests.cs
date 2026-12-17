@@ -59,6 +59,32 @@ public sealed class CalendarAvailabilityRulesTests
         var result = Assert.IsType<AvailabilityError.Conflict>(
             CalendarAvailabilityRules.CheckSchedule(Schedule, Moscow(8), Moscow(9)));
         Assert.Equal("outsideWorkingHours", result.Resource);
+        Assert.Equal(new ScheduleConflictDetail("beforeOpening", ToMinute: 540, Minutes: 60), result.ScheduleDetail);
+    }
+
+    [Fact]
+    public void CheckSchedule_ExplainsTimeAfterClosingAndDateSpecificDayOff()
+    {
+        var afterClosing = Assert.IsType<AvailabilityError.Conflict>(
+            CalendarAvailabilityRules.CheckSchedule(Schedule, Moscow(11), Moscow(12).AddMinutes(25)));
+        Assert.Equal(new ScheduleConflictDetail("afterClosing", FromMinute: 720, Minutes: 25), afterClosing.ScheduleDetail);
+
+        var dayOff = Schedule with { Exceptions = [new WorkingScheduleException(Monday, true, [])] };
+        var closed = Assert.IsType<AvailabilityError.Conflict>(
+            CalendarAvailabilityRules.CheckSchedule(dayOff, Moscow(10), Moscow(11)));
+        Assert.Equal(new ScheduleConflictDetail("dayOff"), closed.ScheduleDetail);
+    }
+
+    [Fact]
+    public void CheckSchedule_ExplainsGapEvenWhenMeetingStartsAndEndsInWorkingWindows()
+    {
+        var schedule = Schedule with
+        {
+            Exceptions = [new WorkingScheduleException(Monday, false, [new("09:00", "10:15"), new("10:45", "12:00")])],
+        };
+        var conflict = Assert.IsType<AvailabilityError.Conflict>(
+            CalendarAvailabilityRules.CheckSchedule(schedule, Moscow(10), Moscow(11)));
+        Assert.Equal(new ScheduleConflictDetail("gap", 615, 645, 30), conflict.ScheduleDetail);
     }
 
     [Fact]
@@ -74,6 +100,7 @@ public sealed class CalendarAvailabilityRulesTests
         var breakResult = Assert.IsType<AvailabilityError.Conflict>(
             CalendarAvailabilityRules.CheckSchedule(withBreakOnlyException, Moscow(10), Moscow(11)));
         Assert.Equal("break", breakResult.Resource);
+        Assert.Equal(new ScheduleConflictDetail("break", 600, 660, 60), breakResult.ScheduleDetail);
         Assert.Null(CalendarAvailabilityRules.CheckSchedule(withBreakOnlyException, Moscow(11), Moscow(12)));
     }
 

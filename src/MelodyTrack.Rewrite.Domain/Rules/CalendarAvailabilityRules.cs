@@ -72,45 +72,69 @@ public static class CalendarAvailabilityRules
         var localEnd = SchoolTime.ToLocal(endsAt);
         var date = DateOnly.FromDateTime(localStart.DateTime);
         if (DateOnly.FromDateTime(localEnd.DateTime) != date)
-            return new AvailabilityError.Conflict("outsideWorkingHours");
+            return OutsideHours(new("nextDay", Minutes: Minutes(localEnd.DateTime - localStart.DateTime.Date.AddDays(1))));
 
         var exception = schedule.Exceptions.FirstOrDefault(item => item.Date == date);
         var weekday = ((int)date.DayOfWeek + 6) % 7;
         var day = schedule.Days.FirstOrDefault(item => item.Weekday == weekday);
         if (exception?.DayOff == true || exception is null && day?.DayOff != false)
-            return new AvailabilityError.Conflict("outsideWorkingHours");
+            return OutsideHours(new("dayOff"));
 
         // An exception with no windows changes only dated breaks; the weekly hours still apply.
         var windows = exception is { Windows.Count: > 0 } ? exception.Windows : day?.Windows;
         var from = TimeOnly.FromDateTime(localStart.DateTime);
         var to = TimeOnly.FromDateTime(localEnd.DateTime);
-        if (windows is null || !Covers(windows, from, to))
-            return new AvailabilityError.Conflict("outsideWorkingHours");
+        if (FindUncoveredTime(windows ?? [], from, to) is { } detail)
+            return OutsideHours(detail);
 
         foreach (var pause in schedule.Breaks.Where(item => item.Date == date || item.Weekday == weekday))
             if (Parse(pause.StartsAt, out var start) && Parse(pause.EndsAt, out var end)
                 && from < end && start < to)
-                return new AvailabilityError.Conflict("break");
+                return new AvailabilityError.Conflict("break")
+                {
+                    ScheduleDetail = new("break", MinuteOfDay(start), MinuteOfDay(end),
+                        Minutes((end < to ? end : to) - (start > from ? start : from))),
+                };
         return null;
     }
 
     private static bool Parse(string value, out TimeOnly time) => TimeOnly.TryParseExact(value, "HH:mm",
         CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
 
-    private static bool Covers(IReadOnlyList<WorkingScheduleWindow> windows, TimeOnly from, TimeOnly to)
+    private static AvailabilityError.Conflict OutsideHours(ScheduleConflictDetail detail) =>
+        new("outsideWorkingHours") { ScheduleDetail = detail };
+
+    private static int Minutes(TimeSpan span) => (int)Math.Ceiling(span.TotalMinutes);
+
+    private static int MinuteOfDay(TimeOnly time) => time.Hour * 60 + time.Minute;
+
+    private static ScheduleConflictDetail? FindUncoveredTime(
+        IReadOnlyList<WorkingScheduleWindow> windows, TimeOnly from, TimeOnly to)
     {
         var ranges = windows.Select(window => Parse(window.StartsAt, out var start)
                 && Parse(window.EndsAt, out var end) ? (Valid: true, Start: start, End: end)
                 : (Valid: false, Start: default, End: default))
             .Where(range => range.Valid).OrderBy(range => range.Start).ToArray();
         var cursor = from;
+        TimeOnly? previousEnd = null;
         foreach (var range in ranges)
         {
-            if (range.End <= cursor) continue;
-            if (range.Start > cursor) return false;
+            if (range.End <= cursor)
+            {
+                if (previousEnd is null || range.End > previousEnd) previousEnd = range.End;
+                continue;
+            }
+            if (range.Start > cursor)
+                return previousEnd is { } closedAt
+                    ? new("gap", MinuteOfDay(closedAt), MinuteOfDay(range.Start),
+                        Minutes((to < range.Start ? to : range.Start) - cursor))
+                    : new("beforeOpening", ToMinute: MinuteOfDay(range.Start), Minutes: Minutes(range.Start - from));
             cursor = range.End;
-            if (cursor >= to) return true;
+            if (cursor >= to) return null;
+            previousEnd = cursor;
         }
-        return false;
+        return previousEnd is { } lastEnd
+            ? new("afterClosing", FromMinute: MinuteOfDay(lastEnd), Minutes: Minutes(to - lastEnd))
+            : new("dayOff");
     }
 }

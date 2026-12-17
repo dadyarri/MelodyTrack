@@ -105,9 +105,15 @@ public closed record BookingError(string Code) : DomainError(Code)
     public sealed record RoomArchived() : BookingError("booking.room_archived");
 }
 
+public sealed record ScheduleConflictDetail(string Kind, int? FromMinute = null, int? ToMinute = null,
+    int? Minutes = null);
+
 public closed record AvailabilityError(string Code) : DomainError(Code)
 {
-    public sealed record Conflict(string Resource) : AvailabilityError("calendar.availability_conflict");
+    public sealed record Conflict(string Resource) : AvailabilityError("calendar.availability_conflict")
+    {
+        public ScheduleConflictDetail? ScheduleDetail { get; init; }
+    }
     public sealed record ScheduleUnavailable() : AvailabilityError("calendar.schedule_unavailable");
 }
 
