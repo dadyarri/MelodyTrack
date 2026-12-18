@@ -59,7 +59,7 @@ public sealed record CreateCalendarSeriesRequest(
     [property: JsonRequired] Guid StaffId,
     Guid? RoomId,
     [property: JsonRequired] DateOnly StartsOn,
-    [property: JsonRequired] DateOnly EndsOn,
+    [property: JsonRequired] DateOnly? EndsOn,
     [property: JsonRequired] IReadOnlyList<short> WeeklyHours,
     [property: JsonRequired] IReadOnlyList<int> SkipNumbers,
     IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);

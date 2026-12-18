@@ -35,6 +35,8 @@ if (!isOpenApiGeneration)
     builder.Services.AddRecurringWork(builder.Configuration);
     builder.Services.AddRecurringWorkHandler<StaffNotificationRetention>("staff-notification-retention",
         "0 0 3 1 * ?", TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"), batchSize: 1000, maxBatches: 100);
+    builder.Services.AddRecurringWorkHandler<CalendarSeriesRenewal>("calendar-series-renewal",
+        "0 0 4 1 * ?", TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow"), batchSize: 1, maxBatches: 10000);
 }
 
 builder.Services.AddSingleton<IAuditReadStore, AuditReadStore>();

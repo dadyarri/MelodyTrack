@@ -4,7 +4,10 @@ using MelodyTrack.Rewrite.Domain;
 using MelodyTrack.Rewrite.Init;
 using MelodyTrack.Rewrite.Persistence;
 using MelodyTrack.Rewrite.Persistence.Notifications;
+using MelodyTrack.Rewrite.Persistence.RecurringWork;
 using MelodyTrack.Rewrite.Persistence.Security;
+using MelodyTrack.Rewrite.Persistence.Vacations;
+using MelodyTrack.Rewrite.Persistence.WorkingSchedules;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
@@ -13,6 +16,104 @@ namespace MelodyTrack.Rewrite.Init.Tests;
 
 public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
+    [Fact]
+    public async Task AvailabilityChange_RestoresFutureSkipAfterAllObstaclesAreRemoved()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var connectionString = await fixture.CreateMigratedDatabaseAsync(token);
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        var database = new Database(dataSource);
+        var calendar = new CalendarStore(database);
+        var author = new StaffId(Guid.NewGuid());
+        var teacher = Guid.NewGuid();
+        var client = Guid.NewGuid();
+        var service = Guid.NewGuid();
+        var first = new DateOnly(2031, 1, 6);
+        var today = SchoolTime.At(first, TimeOnly.MinValue).Value;
+        var days = Enumerable.Range(0, 7).Select(day => new WorkingScheduleDay(day, false,
+            [new WorkingScheduleWindow("00:00", "23:59")])).ToArray();
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var schedule = JsonSerializer.Serialize(new WorkingScheduleDefinition(days, [], []), json);
+        await database.Query("""
+            INSERT INTO public.staff_access_state(staff_id,role,participates_in_scheduling)
+            VALUES (@author,'superuser',true),(@teacher,'teacher',true);
+            INSERT INTO public.clients(id,first_name,last_name,created_at)
+            VALUES (@client,'Test','Client',clock_timestamp());
+            INSERT INTO public.services(id,name,duration_minutes,is_consultation)
+            VALUES (@service,'Series lesson',60,false);
+            INSERT INTO public.working_schedules(staff_id,schedule) VALUES (@teacher,@schedule::jsonb);
+            """).WithParameter("author", author.Value).WithParameter("teacher", teacher)
+            .WithParameter("client", client).WithParameter("service", service)
+            .WithParameter("schedule", schedule).ExecuteAsync(token);
+
+        var actor = new Actor.Staff(author, StaffRole.Superuser);
+        var create = new CreateCalendarSeries(Guid.NewGuid(), [client], service, teacher, null,
+            first, null, [18, -1, -1, -1, -1, -1, -1], []);
+        var seriesService = new CalendarSeriesService(new CalendarSeriesStore(database), new RenewalClock(today));
+        var created = (await seriesService.CreateAsync(create, actor, token)).Value;
+        Assert.Equal(53, created.CreatedCount);
+        Assert.NotNull(created.SeriesId);
+
+        var collision = SchoolTime.At(first.AddDays(53 * 7), new TimeOnly(18, 0)).Value;
+        var breakDate = first.AddDays(54 * 7);
+        var occupied = await calendar.CreateAsync(new CreateCalendarAppointment(Guid.NewGuid(), [client], service,
+            teacher, null, collision), author, token);
+        Assert.True(occupied.IsSuccess);
+        var withBreak = JsonSerializer.Serialize(new WorkingScheduleDefinition(days, [],
+            [new WorkingScheduleBreak(null, breakDate, "18:00", "19:00"),
+             new WorkingScheduleBreak(null, breakDate.AddDays(7), "18:00", "19:00")]), json);
+        await database.Query("UPDATE public.working_schedules SET schedule=@schedule::jsonb WHERE staff_id=@staff")
+            .WithParameter("schedule", withBreak).WithParameter("staff", teacher).ExecuteAsync(token);
+
+        var runner = new RecurringWorkRunner(database);
+        var renewal = new CalendarSeriesRenewal(new RenewalClock(today.AddMonths(1)));
+        await runner.RunAsync("calendar-series-renewal", renewal, 1, 10, token);
+        Assert.Equal(54, await database.Query("""
+            SELECT series_sequence_number FROM public.calendar_series_conflicts
+            WHERE series_id=@series AND resolution='pending'
+            """).WithParameter("series", created.SeriesId).GetSingleAsync<long>(token));
+        Assert.Equal("break", await database.Query("""
+            SELECT reason_code FROM public.calendar_series_availability_skips
+            WHERE series_id=@series AND series_sequence_number=55 AND restored_at IS NULL
+            """).WithParameter("series", created.SeriesId).GetSingleAsync<string>(token));
+
+        var vacation = Guid.NewGuid();
+        var breakStart = SchoolTime.At(breakDate, new TimeOnly(18, 0)).Value;
+        await database.Query("""
+            INSERT INTO public.vacations(id,subject_type,client_id,starts_at,ends_at)
+            VALUES (@id,'client',@client,@start,@end)
+            """).WithParameter("id", vacation).WithParameter("client", client)
+            .WithParameter("start", breakStart).WithParameter("end", breakStart.AddHours(1)).ExecuteAsync(token);
+
+        using var protector = new PersonalDataProtector("test",
+            new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
+        var notifications = new NotificationPublisher();
+        var schedules = new WorkingSchedulesStore(database, protector, notifications);
+        var vacations = new VacationsStore(database, protector, notifications);
+        var apply = new WorkingScheduleCommand(Guid.NewGuid(), author, WorkingScheduleCommandKind.ApplyDirect,
+            teacher, 1, new WorkingScheduleDefinition(days, [], []), null, null);
+        Assert.True((await schedules.ExecuteAsync(apply, token)).IsSuccess);
+        Assert.Equal([56L, 57L], await ReadSystemMeetingNumbersAsync());
+
+        var delete = new VacationCommand(Guid.NewGuid(), author, VacationCommandKinds.DeleteVacation, vacation, 1);
+        Assert.True((await vacations.ExecuteAsync(delete, token)).IsSuccess);
+        Assert.True((await vacations.ExecuteAsync(delete, token)).IsSuccess);
+        Assert.Equal([55L, 56L, 57L], await ReadSystemMeetingNumbersAsync());
+        Assert.Equal(created, (await seriesService.CreateAsync(create, actor, token)).Value);
+
+        Task<IReadOnlyList<long>> ReadSystemMeetingNumbersAsync() => database.Query("""
+            SELECT m.series_sequence_number FROM public.calendar_meetings m
+            JOIN public.change_audit_entries a ON a.entity_id=m.id AND a.operation='appointment.create'
+            WHERE m.series_id=@series AND a.actor_type='system' AND a.system_actor='background'
+            ORDER BY m.series_sequence_number
+            """).WithParameter("series", created.SeriesId).GetAllAsync<long>(token);
+    }
+
+    private sealed class RenewalClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     [Fact]
     public async Task SeriesChanges_WithRolledBackAndCommittedTransactions_AuditOnlyCommittedChanges()
     {

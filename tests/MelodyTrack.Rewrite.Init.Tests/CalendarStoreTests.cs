@@ -222,18 +222,19 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
     [Fact]
     public async Task ApplySchedule_WithExistingMeeting_SavesCompatibleHoursAndRejectsConflictingHours()
     {
-        var setup = await CreateDatabaseAsync();
-        await using var dataSource = setup.DataSource;
-        Assert.True((await Store(setup.Database).CreateAsync(
+        await using var dataSource = NpgsqlDataSource.Create(await fixture.CreateMigratedDatabaseAsync(Token));
+        var database = new Database(dataSource);
+        await SeedDatabaseAsync(database);
+        Assert.True((await Store(database).CreateAsync(
             Command(Guid.NewGuid(), [ClientA], FutureStart()), Author, Token)).IsSuccess);
         using var protector = new PersonalDataProtector("test",
             new Dictionary<string, string> { ["test"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
-        var schedules = new WorkingSchedulesStore(setup.Database, protector, new NotificationPublisher());
+        var schedules = new WorkingSchedulesStore(database, protector, new NotificationPublisher());
         var compatible = new WorkingScheduleDefinition(Enumerable.Range(0, 7)
             .Select(day => new WorkingScheduleDay(day, false, [new("14:00", "17:00")])).ToArray(), [], []);
         var conflicting = new WorkingScheduleDefinition(Enumerable.Range(0, 7)
             .Select(day => new WorkingScheduleDay(day, false, [new("09:00", "12:00")])).ToArray(), [], []);
-        var revision = await setup.Database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
+        var revision = await database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
             .WithParameter("staff", Staff).GetSingleAsync<long>(Token);
 
         var applied = await schedules.ExecuteAsync(new WorkingScheduleCommand(Guid.NewGuid(), Author,
@@ -244,12 +245,12 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.True(applied.IsSuccess);
         Assert.True(rejected.IsFailure);
         Assert.Contains(rejected.Error.Issues, issue => issue.Error is WorkingScheduleError.ConflictingAppointments);
-        var persisted = await setup.Database.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@staff")
+        var persisted = await database.Query("SELECT schedule::text FROM public.working_schedules WHERE staff_id=@staff")
             .WithParameter("staff", Staff).GetSingleAsync<string>(Token);
         var saved = JsonSerializer.Deserialize<WorkingScheduleDefinition>(persisted,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.All(saved.Days, day => Assert.Equal("14:00", Assert.Single(day.Windows).StartsAt));
-        Assert.Equal(revision + 1, await setup.Database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
+        Assert.Equal(revision + 1, await database.Query("SELECT revision FROM public.working_schedules WHERE staff_id=@staff")
             .WithParameter("staff", Staff).GetSingleAsync<long>(Token));
     }
 
@@ -591,7 +592,12 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
         if (includeCalendarHistoryMigration)
             await ApplyMigrationAsync(database, CalendarHistoryMigration);
 
-        await database.Query("""
+        await SeedDatabaseAsync(database);
+        return new(database, dataSource);
+    }
+
+    private static Task SeedDatabaseAsync(Database database) =>
+        database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role,first_name,last_name,participates_in_scheduling)
             VALUES (@author,'superuser','Test','Author',true),
                    (@staff,'teacher','Test','Teacher',true),
@@ -608,8 +614,6 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             """).WithParameter("author", Author.Value).WithParameter("staff", Staff).WithParameter("other_staff", OtherStaff)
             .WithParameter("client_a", ClientA).WithParameter("client_b", ClientB).WithParameter("client_c", ClientC)
             .WithParameter("service", Service).WithParameter("schedule", ScheduleJson()).ExecuteAsync(Token);
-        return new(database, dataSource);
-    }
 
     private static async Task<Guid> CreateRoomAsync(Database database)
     {

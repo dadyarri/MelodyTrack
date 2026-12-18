@@ -1,3 +1,5 @@
+using MelodyTrack.Rewrite.Init;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -23,6 +25,17 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\"", connection);
         await command.ExecuteNonQueryAsync(cancellationToken);
         return ConnectionString(name);
+    }
+
+    public async Task<string> CreateMigratedDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var connectionString = await CreateDatabaseAsync(cancellationToken);
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await MigrationRunner.PrepareAsync(connection, cancellationToken);
+        foreach (var step in GeneratedMigrations.All)
+            await MigrationRunner.ApplyAsync(connection, step, NullLogger.Instance, cancellationToken);
+        return connectionString;
     }
 
     public ValueTask InitializeAsync() => new(container.StartAsync(TestContext.Current.CancellationToken));

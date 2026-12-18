@@ -533,6 +533,7 @@ public sealed partial class CalendarSeriesStore
         public DateTime StartsOn { get; set; }
         public DateTime? TerminatedFrom { get; set; }
         public DateTime? EndsOn { get; set; }
+        public DateTime? NextDate { get; set; }
         public long NextNumber { get; set; }
         public Guid? RoomId { get; set; }
         public int[] Hours { get; set; } = [];

@@ -71,6 +71,8 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        var appliesSchedule = command.Kind is WorkingScheduleCommandKind.ApplyDirect or WorkingScheduleCommandKind.ApproveRequest;
+        await SchedulingLocks.AcquireAvailabilityGateAsync(tx, appliesSchedule, cancellationToken);
         if (command.Kind == WorkingScheduleCommandKind.CreateRequest)
             await tx.Query("SELECT staff_id FROM public.staff_access_state WHERE staff_id=@id AND NOT is_blocked AND NOT is_archived FOR UPDATE")
                 .WithParameter("id", command.AuthorId.Value).GetSingleOrDefaultAsync<Guid?>(cancellationToken);
@@ -91,7 +93,7 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
             requireCorrectionComment: false, subjectOwner: managerOperation ? null : command.AuthorId);
         if (permission.IsFailure) return Forbidden();
 
-        if (command.Kind is WorkingScheduleCommandKind.ApplyDirect or WorkingScheduleCommandKind.ApproveRequest)
+        if (appliesSchedule)
             return await ApplyScheduleAsync(tx, command, targetStaffId, cancellationToken);
         if (command.Kind == WorkingScheduleCommandKind.RejectRequest && string.IsNullOrWhiteSpace(command.DecisionComment))
             return Invalid("decisionComment");
@@ -262,6 +264,9 @@ public sealed class WorkingSchedulesStore(Database database, PersonalDataProtect
                 new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)), token);
             if (published.IsFailure) return UnitResult.Failure(ErrorList.Single(new ModelError.InvalidState()));
         }
+        if (before is null || !JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(before),
+                JsonSerializer.Deserialize<JsonElement>(scheduleJson)))
+            await CalendarSeriesStore.RestoreAfterAvailabilityChangeAsync(tx, targetStaffId.Value, null, token);
         await tx.CommitAsync(token);
         return UnitResult.Success<ErrorList>();
     }

@@ -7,7 +7,7 @@ namespace MelodyTrack.Rewrite.Application;
 public sealed record SkipCalendarSeriesConflict(Guid CommandId, Guid SeriesId, long SequenceNumber,
     CalendarPlacement Expected);
 public sealed record CreateCalendarSeries(Guid CommandId, IReadOnlyList<Guid> ClientIds, Guid ServiceId,
-    Guid StaffId, Guid? RoomId, DateOnly StartsOn, DateOnly EndsOn, IReadOnlyList<short> WeeklyHours,
+    Guid StaffId, Guid? RoomId, DateOnly StartsOn, DateOnly? EndsOn, IReadOnlyList<short> WeeklyHours,
     IReadOnlyList<int> SkipNumbers,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);
@@ -49,7 +49,7 @@ public interface ICalendarSeriesStore
         CancellationToken cancellationToken);
 }
 
-public sealed class CalendarSeriesService(ICalendarSeriesStore store)
+public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvider? clock = null)
 {
     public async Task<Result<CalendarSeriesChangePreview, OperationError>> ChangeAsync(ChangeCalendarSeries command,
         Actor actor, CancellationToken cancellationToken)
@@ -92,8 +92,12 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store)
             || command.SkipNumbers is null || command.SkipNumbers.Distinct().Count() != command.SkipNumbers.Count)
             return invalid;
 
+        var today = SchoolTime.Date((clock ?? TimeProvider.System).GetUtcNow());
+        var horizonStart = command.StartsOn > today ? command.StartsOn : today;
+        if (command.EndsOn is null && horizonStart >= DateOnly.MaxValue.AddMonths(-12)) return invalid;
+        var through = command.EndsOn ?? horizonStart.AddMonths(12);
         var occurrences = new List<CalendarSeriesOccurrence>();
-        for (var day = command.StartsOn.DayNumber; day <= command.EndsOn.DayNumber; day++)
+        for (var day = command.StartsOn.DayNumber; day <= through.DayNumber; day++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var date = DateOnly.FromDayNumber(day);

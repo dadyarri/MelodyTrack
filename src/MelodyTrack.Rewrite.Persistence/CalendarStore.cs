@@ -387,7 +387,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
     }
 
     internal static async Task<Result<CreatedCalendarAppointment, ErrorList>> InsertMeetingAsync(DatabaseTransaction tx,
-        CreateCalendarAppointment command, StaffId authorId, int duration, byte[] fingerprint,
+        CreateCalendarAppointment command, StaffId? authorId, int duration, byte[] fingerprint,
         CancellationToken cancellationToken, Guid? seriesId = null, long? sequenceNumber = null,
         string[]? seriesOverrides = null)
     {
@@ -405,7 +405,7 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
                 : "INSERT INTO public.calendar_meetings(id,starts_at,duration_minutes,staff_id,service_id,room_id,created_by_staff_id,series_id,series_sequence_number,series_overrides) VALUES (@id,@starts,@duration,@staff,@service,@room,@author,@series,@sequence,@overrides)")
             .WithParameter("id", meeting.Id).WithParameter("starts", meeting.StartsAt).WithParameter("duration", meeting.Duration.Minutes)
             .WithParameter("staff", command.StaffId).WithParameter("service", command.ServiceId)
-            .WithParameter("room", command.RoomId).WithParameter("author", authorId.Value);
+            .WithParameter("room", command.RoomId).WithParameter("author", authorId?.Value, DbType.Guid);
         if (seriesId is not null)
             insert = insert.WithParameter("series", seriesId, DbType.Guid)
                 .WithParameter("sequence", sequenceNumber, DbType.Int64)
@@ -414,11 +414,20 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
         foreach (var participant in meeting.Participants)
             await tx.Query("INSERT INTO public.calendar_meeting_participants(meeting_id,client_id) VALUES (@meeting,@client)")
                 .WithParameter("meeting", meeting.Id).WithParameter("client", participant.ClientId.Value).ExecuteAsync(cancellationToken);
-        await tx.Query("INSERT INTO public.calendar_commands(command_id,author_staff_id,meeting_id,request_fingerprint) VALUES (@id,@author,@meeting,@fingerprint)")
-            .WithParameter("id", command.CommandId).WithParameter("author", authorId.Value).WithParameter("meeting", meeting.Id)
+        var receiptSql = authorId.HasValue
+            ? """
+              INSERT INTO public.calendar_commands(command_id,author_staff_id,meeting_id,request_fingerprint)
+              VALUES (@id,@author,@meeting,@fingerprint)
+              """
+            : """
+              INSERT INTO public.command_receipts(family,operation,command_id,target_id,request_fingerprint,actor_type,system_actor)
+              VALUES ('calendar','appointment.create',@id,@meeting,@fingerprint,'system','background')
+              """;
+        await tx.Query(receiptSql).WithParameter("id", command.CommandId)
+            .WithParameter("author", authorId?.Value, DbType.Guid).WithParameter("meeting", meeting.Id)
             .WithParameter("fingerprint", fingerprint).ExecuteAsync(cancellationToken);
         await tx.Query("SELECT set_config('melodytrack.calendar.author_id', @author, true), set_config('melodytrack.calendar.command_id', @command, true)")
-            .WithParameter("author", authorId.Value.ToString("D")).WithParameter("command", command.CommandId.ToString("D"))
+            .WithParameter("author", authorId?.Value.ToString("D") ?? "").WithParameter("command", command.CommandId.ToString("D"))
             .ExecuteAsync(cancellationToken);
         if (command.RoomId is { } usedRoom)
             await tx.Query("UPDATE public.rooms SET has_been_used=true WHERE id=@id").WithParameter("id", usedRoom).ExecuteAsync(cancellationToken);

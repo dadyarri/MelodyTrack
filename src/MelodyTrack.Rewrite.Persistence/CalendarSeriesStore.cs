@@ -36,8 +36,16 @@ public sealed partial class CalendarSeriesStore(Database database, PersonalDataP
         var createdCount = occurrences.Count - command.SkipNumbers.Count;
         var receipt = await ReadReceiptAsync(tx, command.CommandId, cancellationToken);
         if (receipt is not null)
-            return Matches(receipt, CreateOperation, author, fingerprint)
-                ? new CalendarSeriesCreation(receipt.Target, [], createdCount) : ErrorList.Single(new CalendarError.IdempotencyConflict());
+        {
+            if (!Matches(receipt, CreateOperation, author, fingerprint))
+                return ErrorList.Single(new CalendarError.IdempotencyConflict());
+            if (command.EndsOn is null)
+                createdCount = await tx.Query("""
+                    SELECT count(*)::int FROM public.calendar_meetings
+                    WHERE series_id=@series AND created_by_staff_id IS NOT NULL
+                    """).WithParameter("series", receipt.Target).GetSingleAsync<int>(cancellationToken);
+            return new CalendarSeriesCreation(receipt.Target, [], createdCount);
+        }
 
         var currentAt = await tx.Query("SELECT clock_timestamp() AT TIME ZONE 'UTC'").GetSingleAsync<DateTime>(cancellationToken);
         var now = new DateTimeOffset(DateTime.SpecifyKind(currentAt, DateTimeKind.Utc));
@@ -98,14 +106,17 @@ public sealed partial class CalendarSeriesStore(Database database, PersonalDataP
             return ErrorList.Single(new CalendarError.IdempotencyConflict());
         await tx.Query("""
             INSERT INTO public.calendar_series(id,client_id,second_client_id,service_id,duration_minutes,staff_id,
-                room_id,starts_on,ends_on,next_sequence_number,weekly_hours)
-            VALUES (@series,@client,@second,@service,@duration,@staff,@room,@starts,@ends,@next,@hours)
+                room_id,starts_on,ends_on,next_date,next_sequence_number,weekly_hours)
+            VALUES (@series,@client,@second,@service,@duration,@staff,@room,@starts,@ends,@nextDate,@next,@hours)
             """).WithParameter("series", series).WithParameter("client", command.ClientIds[0])
             .WithParameter("second", command.ClientIds.Count == 2 ? command.ClientIds[1] : (Guid?)null, System.Data.DbType.Guid)
             .WithParameter("service", command.ServiceId).WithParameter("duration", duration.Value)
             .WithParameter("staff", command.StaffId).WithParameter("room", command.RoomId, System.Data.DbType.Guid)
             .WithParameter("starts", command.StartsOn.ToDateTime(TimeOnly.MinValue), System.Data.DbType.Date)
-            .WithParameter("ends", command.EndsOn.ToDateTime(TimeOnly.MinValue), System.Data.DbType.Date)
+            .WithParameter("ends", command.EndsOn?.ToDateTime(TimeOnly.MinValue), System.Data.DbType.Date)
+            .WithParameter("nextDate", command.EndsOn is null
+                ? SchoolTime.Date(occurrences[^1].StartsAt).AddDays(1).ToDateTime(TimeOnly.MinValue)
+                : (DateTime?)null, System.Data.DbType.Date)
             .WithParameter("next", (long)occurrences.Count + 1).WithParameter("hours", command.WeeklyHours.ToArray())
             .ExecuteAsync(cancellationToken);
 
@@ -167,7 +178,7 @@ public sealed partial class CalendarSeriesStore(Database database, PersonalDataP
         CancellationToken cancellationToken)
     {
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
-        await SchedulingLocks.AcquireAsync(tx, [("command", command.CommandId)], cancellationToken);
+        await SchedulingLocks.AcquireAsync(tx, [("command", command.CommandId), ("series", command.SeriesId)], cancellationToken);
         if (await ReadWriterRoleAsync(tx, author, cancellationToken) is null) return Failure(new ModelError.Forbidden());
 
         var conflict = await tx.Query("""

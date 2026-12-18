@@ -210,24 +210,9 @@ public sealed class WorkingSchedulesStoreTests(PostgreSqlFixture fixture) : ICla
 
     private async Task WithStore(Func<WorkingSchedulesStore, Database, Task> scenario)
     {
-        var connectionString = await fixture.CreateDatabaseAsync(Token);
+        var connectionString = await fixture.CreateMigratedDatabaseAsync(Token);
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         var database = new Database(dataSource);
-        foreach (var migration in new[]
-        {
-            "0001_CreateClients.sql", "0003_CreateClientNotesHistory.sql", "0008_CreateStaffPermissions.sql",
-            "0010_CreateStaffAccessTokens.sql", "0011_CreateStaffCredentials.sql", "0022_CreateStaffProfiles.sql",
-            "0019_TrackContactKindUse.sql", "0023_CreateServicesCatalogue.sql", "0026_AddServiceCatalogueCommands.sql", "0031_EnableStaffParticipation.sql",
-            "0050_CreateRoomsAndAudit.sql", "0051_CreateNotifications.sql", "0052_CreateVacations.sql",
-            "0053_AddVacationNotifications.sql", "0054_CreateWorkingSchedules.sql", "0055_AddWorkingScheduleNotifications.sql",
-            "0057_CreateCalendarMeetings.sql", "0058_FixCalendarParticipantValidation.sql",
-            "0059_AddWorkingScheduleRequestNotifications.sql", "0065_RecordCalendarDeletions.sql",
-            "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql"
-        })
-        {
-            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", migration), Token);
-            await database.Query(sql).ExecuteAsync(Token);
-        }
         await database.Query("""
             INSERT INTO public.staff_access_state(staff_id,role,first_name,last_name)
             VALUES (@teacher,'teacher','T','One'),(@admin,'administrator','A','Two'),

@@ -92,6 +92,10 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         cancellationToken.ThrowIfCancellationRequested();
         if (!ValidCommand(command)) return Invalid("command");
         await using var tx = await database.BeginTransactionAsync(cancellationToken);
+        await SchedulingLocks.AcquireAvailabilityGateAsync(tx, command.Kind is
+            VacationCommandKinds.ChangeVacation or VacationCommandKinds.DeleteVacation
+            or VacationCommandKinds.ApproveVacationChange or VacationCommandKinds.ApproveVacationDeletion,
+            cancellationToken);
         var author = await ResolveActorAsync(tx, command.AuthorId, cancellationToken);
         if (author.IsFailure) return Forbidden();
 
@@ -233,6 +237,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             period.Value, command.Comment, null, cancellationToken);
         if (current.Subject is VacationSubject.Staff targetStaff)
             await NotifyVacationAsync(tx, targetStaff.Id, command.TargetId, command.CommandId, cancellationToken);
+        if (period.Value.StartsAt > current.Period.StartsAt || period.Value.EndsAt < current.Period.EndsAt)
+            await CalendarSeriesStore.RestoreAfterVacationChangeAsync(tx, current.Subject, cancellationToken);
         return UnitResult.Success<ErrorList>();
     }
 
@@ -257,6 +263,7 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
             null, command.Comment, null, cancellationToken);
         if (current.Subject is VacationSubject.Staff targetStaff)
             await NotifyVacationAsync(tx, targetStaff.Id, command.TargetId, command.CommandId, cancellationToken);
+        await CalendarSeriesStore.RestoreAfterVacationChangeAsync(tx, current.Subject, cancellationToken);
         return UnitResult.Success<ErrorList>();
     }
 
@@ -471,6 +478,8 @@ public sealed partial class VacationsStore(Database database, PersonalDataProtec
         await NotifyRequestAsync(tx, current.Id, current.Subject, command.CommandId, cancellationToken);
         if (target.Subject is VacationSubject.Staff vacationOwner)
             await NotifyVacationAsync(tx, vacationOwner.Id, target.Id.Value, command.CommandId, cancellationToken);
+        if (deletion || period.Value.StartsAt > target.Period.StartsAt || period.Value.EndsAt < target.Period.EndsAt)
+            await CalendarSeriesStore.RestoreAfterVacationChangeAsync(tx, target.Subject, cancellationToken);
         return UnitResult.Success<ErrorList>();
     }
 
