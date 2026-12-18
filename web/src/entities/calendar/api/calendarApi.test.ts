@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applicationApi } from "@/shared/api";
 import {
   createAppointment,
+  createCalendarSeries,
   getCalendar,
   isCalendarDraft,
   readCalendarAppointments,
@@ -358,6 +359,37 @@ describe("calendar creation errors", () => {
     });
 
     await expect(result).rejects.toMatchObject({ status: 409, message });
+  });
+});
+
+describe("calendar series transport", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([null, "2026-12-31"])("posts the selected ending (%j)", async (endsOn) => {
+    const seriesId = "50000000-0000-4000-8000-000000000001";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ seriesId, conflicts: [], createdCount: 3 }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createCalendarSeries(applicationApi(), new AbortController().signal, {
+      commandId: "019b0896-0000-7000-8000-000000000001",
+      clientIds: ["40000000-0000-4000-8000-000000000001"],
+      serviceId: "40000000-0000-4000-8000-000000000002",
+      staffId: "40000000-0000-4000-8000-000000000003",
+      roomId: null,
+      startsOn: "2026-12-07",
+      endsOn,
+      weeklyHours: [18, -1, -1, -1, -1, -1, -1],
+      skipNumbers: [],
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    const request = new Request(url, init);
+    expect(new URL(request.url).pathname).toBe("/api/calendar/series");
+    await expect(request.json()).resolves.toMatchObject({ startsOn: "2026-12-07", endsOn });
   });
 });
 

@@ -524,7 +524,7 @@ export type SeriesCreationResolution = { number: number; startsAt?: Date; staffI
 
 export type CreateSeriesCommand = Omit<CreateAppointmentCommand, "startsAt"> & {
   startsOn: string;
-  endsOn: string;
+  endsOn: string | null;
   weeklyHours: number[];
   skipNumbers: number[];
   resolutions?: SeriesCreationResolution[];
@@ -610,7 +610,7 @@ export async function createCalendarSeries(
     {
       ...command,
       startsOn: DateOnly.parse(command.startsOn),
-      endsOn: DateOnly.parse(command.endsOn),
+      endsOn: command.endsOn === null ? null : DateOnly.parse(command.endsOn),
     },
     apiOptions(signal, undefined, seriesIssueMessages),
   );

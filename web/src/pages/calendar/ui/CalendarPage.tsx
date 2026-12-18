@@ -1824,6 +1824,10 @@ export function CalendarPage() {
             участником; поля можно изменить перед сохранением.
           </p>
           <p>
+            Для бессрочной серии включите «Повторять каждую неделю», выберите дни и время занятий и
+            оставьте последнюю дату пустой. Календарь будет продлевать серию каждый месяц.
+          </p>
+          <p>
             Команды из очереди ещё не считаются принятыми. Проверьте конфликт и повторите отправку
             после обновления расписания.
           </p>
@@ -1861,7 +1865,7 @@ function AppointmentDialog({
   const [roomId, setRoomId] = useState("");
   const [startsAt, setStartsAt] = useState(() => moscowInput(new Date(), true));
   const [repeat, setRepeat] = useState(false);
-  const [endsOn, setEndsOn] = useState("");
+  const [endsOn, setEndsOn] = useState<string | null>(null);
   const [repeatDays, setRepeatDays] = useState<number[] | null>(null);
   const [repeatTimes, setRepeatTimes] = useState<Partial<Record<number, string>>>({});
   const [seriesPending, setSeriesPending] = useState<CreateSeriesCommand | null>(null);
@@ -1945,7 +1949,7 @@ function AppointmentDialog({
       initialized.current = false;
       setRestored(false);
       setRepeat(false);
-      setEndsOn("");
+      setEndsOn(null);
       setRepeatDays(null);
       setRepeatTimes({});
       setSeriesPreview(null);
@@ -2089,8 +2093,7 @@ function AppointmentDialog({
         (canRepeat &&
           browserOnline &&
           status === "authenticated" &&
-          endsOn &&
-          endsOn >= startsOn &&
+          (endsOn === null || endsOn >= startsOn) &&
           activeDays.length > 0 &&
           activeDays.every((day) => /^\d{2}:00$/.test(weeklyTimes[day] ?? "")) &&
           (Boolean(seriesPending) || allConflictsResolved))),
@@ -2598,17 +2601,21 @@ function AppointmentDialog({
           {repeat ? (
             <>
               <label htmlFor={`${formId}-series-end`}>
-                <span>
-                  Последняя дата серии
-                  <span className={layout.required} aria-hidden="true">
-                    *
-                  </span>
-                </span>
+                Последняя дата серии
                 <DateInput
                   id={`${formId}-series-end`}
-                  aria-label="Последняя дата серии (обязательно)"
-                  value={endsOn || null}
-                  onChange={(value) => setEndsOn(value ?? "")}
+                  aria-label="Последняя дата серии"
+                  value={endsOn}
+                  min={startsOn}
+                  placeholder="Бессрочно"
+                  onChange={(value) => {
+                    if (value === endsOn) return;
+                    setEndsOn(value);
+                    setSeriesPreview(null);
+                    setConflictsOpen(false);
+                    setError(null);
+                    id.current = uuidv7();
+                  }}
                 />
               </label>
               <fieldset aria-label="Дни недели" className={styles.seriesDays}>
