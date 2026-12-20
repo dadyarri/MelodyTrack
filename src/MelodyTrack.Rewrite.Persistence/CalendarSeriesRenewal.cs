@@ -148,7 +148,7 @@ public sealed partial class CalendarSeriesStore
         var weekday = Weekday(original);
         var day = original.AddDays(PlannedWeekday(weekdays, weekday, number) - weekday);
         var hour = plan.Hours[PlannedWeekday(weekdays, weekday, long.MaxValue)];
-        return SchoolTime.At(day, new TimeOnly(hour, 0)).Value;
+        return SchoolTime.AtMinute(day, hour).Value;
     }
 
     private static async Task RenewSlotAsync(DatabaseTransaction tx, Guid series, int duration,

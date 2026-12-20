@@ -173,7 +173,7 @@ public sealed partial class CalendarSeriesStore
         else
         {
             var hours = (int[])plan.Hours.Clone();
-            if (command.StartHour is { } hour)
+            if (command.EffectiveStartMinute is { } hour)
             {
                 hours[currentWeekday] = -1;
                 hours[targetWeekday] = hour;
@@ -241,20 +241,20 @@ public sealed partial class CalendarSeriesStore
             var originalDate = OriginalDate(plan, meeting.Number);
             var selected = meeting.Id == anchor.Id;
             var originalWeekday = Weekday(originalDate);
-            var changesTime = command.StartHour.HasValue && originalWeekday == weekday;
+            var changesTime = command.EffectiveStartMinute.HasValue && originalWeekday == weekday;
             var plannedWeekday = changesTime && command.TargetDate is { } target
                 ? Weekday(target) : PlannedWeekday(weekdays, originalWeekday, meeting.Number);
-            var baselineHour = changesTime ? command.StartHour!.Value
+            var baselineHour = changesTime ? command.EffectiveStartMinute!.Value
                 : plan.Hours[PlannedWeekday(weekdays, originalWeekday, long.MaxValue)];
             var plannedDay = originalDate.DayNumber + plannedWeekday - originalWeekday;
             if (plannedDay < DateOnly.MinValue.DayNumber || plannedDay > DateOnly.MaxValue.DayNumber) return null;
-            var baseline = SchoolTime.At(DateOnly.FromDayNumber(plannedDay), new TimeOnly(baselineHour, 0));
+            var baseline = SchoolTime.AtMinute(DateOnly.FromDayNumber(plannedDay), baselineHour);
             if (baseline.IsFailure || baseline.Value > DateTimeOffset.MaxValue.AddMinutes(-775)) return null;
             var baselineStaff = command.StaffId ?? plan.StaffId;
             var start = changesTime && (selected || !overrides.Contains("start_time")) ? baseline.Value : meeting.StartsAt;
             if (selected && command.TargetDate is { } selectedDate)
             {
-                var selectedStart = SchoolTime.At(selectedDate, new TimeOnly(baselineHour, 0));
+                var selectedStart = SchoolTime.AtMinute(selectedDate, baselineHour);
                 if (selectedStart.IsFailure) return null;
                 start = selectedStart.Value;
             }

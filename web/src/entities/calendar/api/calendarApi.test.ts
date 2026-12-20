@@ -57,6 +57,7 @@ describe("calendar appointment contract", () => {
       { startsAt: "2026-12-10T06:00:00.000Z", endsAt: "2026-12-10T07:00:00.000Z" },
     ]);
     expect(snapshot.staffAvailability?.vacations[0]?.id).toBe("vacation-1");
+    expect(snapshot.staffAvailability?.breaks).toEqual([]);
     expect(() =>
       readCalendarSnapshot({
         appointments: [],
@@ -69,6 +70,23 @@ describe("calendar appointment contract", () => {
         },
       }),
     ).toThrow();
+  });
+
+  it("reads break intervals from the selected teacher's schedule", () => {
+    const snapshot = readCalendarSnapshot({
+      appointments: [],
+      clientVacations: [],
+      staffAvailability: {
+        staffId: "staff-1",
+        hasSchedule: true,
+        workingHours: [],
+        breaks: [{ startsAt: "2026-12-10T13:10:00+03:00", endsAt: "2026-12-10T13:40:00+03:00" }],
+        vacations: [],
+      },
+    });
+    expect(snapshot.staffAvailability?.breaks).toEqual([
+      { startsAt: "2026-12-10T10:10:00.000Z", endsAt: "2026-12-10T10:40:00.000Z" },
+    ]);
   });
 
   it("validates the shared calendar range independently of the returned filter results", () => {

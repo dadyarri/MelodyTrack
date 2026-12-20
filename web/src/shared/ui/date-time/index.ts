@@ -1,4 +1,4 @@
-export { dateValue, daysInMonth, todayDate } from "./model/calendar";
+export { dateValue, daysInMonth, parseTime, todayDate } from "./model/calendar";
 export { DateInput, type DateInputProps } from "./ui/DateInput";
 export { type DateRange, DateRangeInput, type DateRangeInputProps } from "./ui/DateRangeInput";
 export { DateTimeInput, type DateTimeInputProps } from "./ui/DateTimeInput";

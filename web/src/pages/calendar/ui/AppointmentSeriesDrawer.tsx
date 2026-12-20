@@ -4,7 +4,7 @@ import { changeCalendarSeries, type SeriesChangeCommand } from "@/entities/calen
 import { useStaffSession } from "@/entities/session";
 import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
-import { DateInput, TimeInput } from "@/shared/ui/date-time";
+import { DateInput, parseTime, TimeInput } from "@/shared/ui/date-time";
 import { PaperBadge, PaperButton, PaperDrawer, PaperSelect } from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
 import styles from "./calendar.module.css";
@@ -52,7 +52,7 @@ const reasons: Readonly<Record<string, string>> = {
 };
 
 type Preview = Awaited<ReturnType<typeof changeCalendarSeries>>;
-export type SeriesEdit = Pick<SeriesChangeCommand, "startHour" | "staffId" | "targetDate">;
+export type SeriesEdit = Pick<SeriesChangeCommand, "startMinuteOfDay" | "staffId" | "targetDate">;
 type Resolution = NonNullable<SeriesChangeCommand["resolutions"]>[number];
 type Slot = { action: string | null; date: string | null; time: string | null; staffId: string };
 
@@ -122,7 +122,7 @@ export function AppointmentSeriesDrawer({
       slot?.action !== "move" ||
       !slot.date ||
       !slot.time ||
-      !/^\d{2}:00$/.test(slot.time)
+      !parseTime(slot.time)
     )
       return null;
     const startsAt = new Date(`${slot.date}T${slot.time}:00+03:00`);
@@ -489,9 +489,6 @@ export function AppointmentSeriesDrawer({
                                     }
                                   />
                                 </label>
-                                {slot.time && !/^\d{2}:00$/.test(slot.time) ? (
-                                  <p>Выберите начало на целый час.</p>
-                                ) : null}
                               </>
                             ) : null}
                           </>

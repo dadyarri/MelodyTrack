@@ -12,13 +12,15 @@ public sealed record CalendarAppointmentEntry(Guid Id, DateTimeOffset StartsAt, 
 {
     public bool IsConsultation { get; init; }
     public int[]? SeriesWeeklyHours { get; init; }
+    public int[]? SeriesWeeklyStartMinutes { get; init; }
     public bool SeriesEnded { get; init; }
     public DateOnly? SeriesEndsOn { get; init; }
 }
 public sealed record CalendarVacationEntry(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 public sealed record CalendarWorkingIntervalEntry(DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 public sealed record CalendarStaffAvailabilityEntry(Guid StaffId, bool HasSchedule,
-    IReadOnlyList<CalendarWorkingIntervalEntry> WorkingHours, IReadOnlyList<CalendarVacationEntry> Vacations);
+    IReadOnlyList<CalendarWorkingIntervalEntry> WorkingHours, IReadOnlyList<CalendarWorkingIntervalEntry> Breaks,
+    IReadOnlyList<CalendarVacationEntry> Vacations);
 public sealed record CalendarReadEntry(IReadOnlyList<CalendarAppointmentEntry> Appointments,
     IReadOnlyList<CalendarVacationEntry> ClientVacations, CalendarStaffAvailabilityEntry? StaffAvailability = null)
 {
@@ -97,7 +99,7 @@ public sealed class CalendarEditor(ICalendarEditor store)
 
     private static bool Valid(CalendarPlacement? value) => value is not null
         && value.StaffId != Guid.Empty && value.RoomId != Guid.Empty
-        && value.StartsAt.Offset == TimeSpan.Zero && SchoolTime.IsWholeHour(value.StartsAt);
+        && value.StartsAt.Offset == TimeSpan.Zero && SchoolTime.IsWholeMinute(value.StartsAt);
 }
 
 public sealed class CalendarService(ICalendarStore store, ICurrentStaffAccess currentStaffAccess)
@@ -167,7 +169,7 @@ public sealed class CalendarService(ICalendarStore store, ICurrentStaffAccess cu
         if (command.CommandId == Guid.Empty || command.ClientIds is null || command.ClientIds.Count is < 1 or > 2
             || command.ClientIds.Any(id => id == Guid.Empty) || command.ClientIds.Distinct().Count() != command.ClientIds.Count
             || command.ServiceId == Guid.Empty || command.StaffId == Guid.Empty || command.RoomId == Guid.Empty
-            || command.StartsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(command.StartsAt))
+            || command.StartsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeMinute(command.StartsAt))
             return new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "appointment"));
 
         var current = await currentStaffAccess.ResolveAsync(staff.Id, cancellationToken);

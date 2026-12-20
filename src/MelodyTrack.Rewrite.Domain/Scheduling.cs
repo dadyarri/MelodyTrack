@@ -31,13 +31,13 @@ public sealed record LessonDuration
         ? new LessonDuration(minutes) : ErrorList.Single(new SchedulingError.InvalidLessonDuration(minutes));
 }
 
-public sealed record StartHour
+public sealed record StartMinute
 {
-    private StartHour(int value) => Value = value;
+    private StartMinute(int value) => Value = value;
     public int Value { get; }
-    public TimeOnly ToTimeOnly() => new(Value, 0);
-    public static Result<StartHour, ErrorList> Create(int value) => value is >= 0 and <= 23
-        ? new StartHour(value) : ErrorList.Single(new SchedulingError.InvalidStartHour(value));
+    public TimeOnly ToTimeOnly() => new(Value / 60, Value % 60);
+    public static Result<StartMinute, ErrorList> Create(int value) => value is >= 0 and < 1440
+        ? new StartMinute(value) : ErrorList.Single(new SchedulingError.InvalidStartMinute(value));
 }
 
 public sealed record AppointmentCount
@@ -48,8 +48,8 @@ public sealed record AppointmentCount
         ? new AppointmentCount(value) : ErrorList.Single(new SchedulingError.InvalidAppointmentCount(value));
 }
 
-public sealed record WeeklySlot(Weekday Weekday, StartHour StartHour);
-public sealed record WeeklyOccurrence(DateOnly Date, StartHour StartHour);
+public sealed record WeeklySlot(Weekday Weekday, StartMinute StartMinute);
+public sealed record WeeklyOccurrence(DateOnly Date, StartMinute StartMinute);
 
 public sealed record WeeklyRule
 {
@@ -72,7 +72,7 @@ public sealed record WeeklyRule
     {
         var weekday = Weekdays.OfDate(date);
         var next = Slots.Select(slot => (Slot: slot, Distance: ((int)slot.Weekday - (int)weekday + 7) % 7)).MinBy(value => value.Distance);
-        return date.DayNumber > DateOnly.MaxValue.DayNumber - next.Distance ? null : new(date.AddDays(next.Distance), next.Slot.StartHour);
+        return date.DayNumber > DateOnly.MaxValue.DayNumber - next.Distance ? null : new(date.AddDays(next.Distance), next.Slot.StartMinute);
     }
 }
 

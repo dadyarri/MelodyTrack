@@ -5,11 +5,13 @@ namespace MelodyTrack.Rewrite.Domain.Rules;
 /// <summary>Pure availability rules for a meeting against a staff working schedule.</summary>
 public static class CalendarAvailabilityRules
 {
-    public static IReadOnlyList<TimeInterval> WorkingIntervals(WorkingScheduleDefinition? schedule,
+    public static (IReadOnlyList<TimeInterval> WorkingHours, IReadOnlyList<TimeInterval> Breaks)
+        ScheduleIntervals(WorkingScheduleDefinition? schedule,
         TimeInterval range, IReadOnlyList<TimeInterval> vacations)
     {
-        if (WorkingScheduleRules.ValidateDefinition(schedule).IsFailure) return [];
-        var result = new List<TimeInterval>();
+        if (WorkingScheduleRules.ValidateDefinition(schedule).IsFailure) return ([], []);
+        var hours = new List<TimeInterval>();
+        var breaks = new List<TimeInterval>();
         var lastDate = SchoolTime.Date(range.EndsAt.AddTicks(-1));
         for (var date = SchoolTime.Date(range.StartsAt); date <= lastDate; date = date.AddDays(1))
         {
@@ -40,11 +42,16 @@ public static class CalendarAvailabilityRules
             {
                 var start = points[index - 1];
                 var end = points[index];
-                if (CheckSchedule(schedule, start, end) is not null
-                    || vacations.Any(item => item.StartsAt < end && start < item.EndsAt)) continue;
-                if (result.Count > 0 && result[^1].EndsAt == start)
-                    result[^1] = TimeInterval.Create(result[^1].StartsAt, end).Value;
-                else result.Add(TimeInterval.Create(start, end).Value);
+                if (vacations.Any(item => item.StartsAt < end && start < item.EndsAt)) continue;
+                switch (CheckSchedule(schedule, start, end))
+                {
+                    case null:
+                        Append(hours, start, end);
+                        break;
+                    case AvailabilityError.Conflict { Resource: "break" }:
+                        Append(breaks, start, end);
+                        break;
+                }
             }
 
             void Add(DateTimeOffset value)
@@ -58,7 +65,14 @@ public static class CalendarAvailabilityRules
                 boundaries.Add(value);
             }
         }
-        return result;
+        return (hours, breaks);
+    }
+
+    private static void Append(List<TimeInterval> intervals, DateTimeOffset start, DateTimeOffset end)
+    {
+        if (intervals.Count > 0 && intervals[^1].EndsAt == start)
+            intervals[^1] = TimeInterval.Create(intervals[^1].StartsAt, end).Value;
+        else intervals.Add(TimeInterval.Create(start, end).Value);
     }
 
     public static AvailabilityError? CheckSchedule(WorkingScheduleDefinition? schedule,

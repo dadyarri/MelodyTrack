@@ -58,7 +58,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
                     ParseStatus(row.Status))).ToArray())
             {
                 IsConsultation = meeting.IsConsultation,
-                SeriesWeeklyHours = meeting.SeriesWeeklyHours,
+                SeriesWeeklyHours = WholeHourPlan(meeting.SeriesWeeklyHours),
+                SeriesWeeklyStartMinutes = meeting.SeriesWeeklyHours,
                 SeriesEnded = meeting.SeriesEnded,
                 SeriesEndsOn = meeting.SeriesEndsOn is { } endsOn ? DateOnly.FromDateTime(endsOn) : null
             };
@@ -90,12 +91,13 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
                     AND starts_at < @ends AND ends_at > @starts ORDER BY starts_at,id
                 """).WithParameter("staff", selectedStaff).WithParameter("starts", filter.StartsAt)
                 .WithParameter("ends", filter.EndsAt).GetAllAsync<VacationRow>(cancellationToken);
-            var hours = CalendarAvailabilityRules.WorkingIntervals(schedule,
+            var (hours, breaks) = CalendarAvailabilityRules.ScheduleIntervals(schedule,
                 TimeInterval.Create(filter.StartsAt, filter.EndsAt).Value,
                 vacations.Select(item => TimeInterval.Create(item.StartsAt, item.EndsAt).Value).ToArray());
             availability = new CalendarStaffAvailabilityEntry(selectedStaff,
                 WorkingScheduleRules.ValidateDefinition(schedule).IsSuccess,
                 hours.Select(item => new CalendarWorkingIntervalEntry(item.StartsAt, item.EndsAt)).ToArray(),
+                breaks.Select(item => new CalendarWorkingIntervalEntry(item.StartsAt, item.EndsAt)).ToArray(),
                 vacations.Select(item => new CalendarVacationEntry(item.Id, item.StartsAt, item.EndsAt)).ToArray());
         }
         var (firstHour, lastHour) = await ReadHourRangeAsync(filter, actorId, allStaff, cancellationToken);
@@ -152,7 +154,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             var schedule = JsonSerializer.Deserialize<WorkingScheduleDefinition>(item.Schedule, Json);
             var staffVacations = vacationsByStaff[item.StaffId]
                 .Select(vacation => TimeInterval.Create(vacation.StartsAt, vacation.EndsAt).Value).ToArray();
-            foreach (var interval in CalendarAvailabilityRules.WorkingIntervals(schedule, range, staffVacations))
+            var (hours, breaks) = CalendarAvailabilityRules.ScheduleIntervals(schedule, range, staffVacations);
+            foreach (var interval in hours.Concat(breaks))
                 Include(interval.StartsAt, interval.EndsAt);
         }
         return (firstHour, lastHour);
@@ -204,7 +207,8 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
             rows.Select(row => new CalendarParticipantEntry(row.ClientId, row.ClientName, ParseStatus(row.Status))).ToArray())
         {
             IsConsultation = first.IsConsultation,
-            SeriesWeeklyHours = first.SeriesWeeklyHours,
+            SeriesWeeklyHours = WholeHourPlan(first.SeriesWeeklyHours),
+            SeriesWeeklyStartMinutes = first.SeriesWeeklyHours,
             SeriesEnded = first.SeriesEnded,
             SeriesEndsOn = first.SeriesEndsOn is { } endsOn ? DateOnly.FromDateTime(endsOn) : null
         };
@@ -746,6 +750,11 @@ public sealed class CalendarStore(Database database) : ICalendarStore, ICalendar
     private sealed class ActiveRow { public string Role { get; set; } = ""; public bool Participates { get; set; } public bool Blocked { get; set; } public bool Archived { get; set; } }
     private sealed class ServiceRow { public int DurationMinutes { get; set; } public bool Archived { get; set; } }
     private sealed class ClientRow { public Guid Id { get; set; } public bool Archived { get; set; } }
+    private static int[]? WholeHourPlan(int[]? minutes) =>
+        minutes is not null && minutes.All(minute => minute == -1 || minute % 60 == 0)
+            ? Array.ConvertAll(minutes, minute => minute == -1 ? -1 : minute / 60)
+            : null;
+
     private sealed class CreatedRow { public DateTimeOffset StartsAt { get; set; } public int DurationMinutes { get; set; } public Guid StaffId { get; set; } public Guid ServiceId { get; set; } public Guid? RoomId { get; set; } }
     private sealed class ParticipantRow { public Guid ClientId { get; set; } public string Status { get; set; } = ""; }
 }

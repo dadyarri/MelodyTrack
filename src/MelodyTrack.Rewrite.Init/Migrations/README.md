@@ -1,5 +1,9 @@
 # Миграции SQL и C#
 
+`0086_AllowCalendarStartMinutes.sql` разрешает начало занятия с точностью
+до минуты и переводит оба недельных плана из московских часов в минуты
+от полуночи. Прежние отметки времени и порядковые номера встреч сохраняются.
+
 `0073_CreateRecurringWork.sql` adds the Quartz 3.19.1 scheduler tables
 (`public.qrtz_*`) and `public.recurring_work_positions`. Apply this step before
 starting the API version that hosts Quartz. These tables start empty.

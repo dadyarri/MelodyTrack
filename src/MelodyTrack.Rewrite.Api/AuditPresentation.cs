@@ -275,6 +275,8 @@ internal static class AuditPresentation
             ("seriesSequenceNumber", JsonValueKind.Number) when value.TryGetInt64(out var sequenceNumber) =>
                 sequenceNumber.ToString(Russian),
             ("weeklyHours", JsonValueKind.Array) => FormatWeeklyHours(value),
+            ("weeklyHours", JsonValueKind.Object) when value.TryGetProperty("minutes", out var minutes)
+                && minutes.ValueKind == JsonValueKind.Array => FormatWeeklyHours(minutes, minutePrecision: true),
             ("conflictResolution", JsonValueKind.String) => value.GetString() switch
             {
                 "pending" => "Ожидает решения",
@@ -324,7 +326,7 @@ internal static class AuditPresentation
         };
     }
 
-    private static string? FormatWeeklyHours(JsonElement value)
+    private static string? FormatWeeklyHours(JsonElement value, bool minutePrecision = false)
     {
         string[] days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
         if (value.GetArrayLength() != days.Length) return null;
@@ -333,9 +335,12 @@ internal static class AuditPresentation
         for (var day = 0; day < days.Length; day++)
         {
             var item = value[day];
-            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var hour) || hour is < -1 or > 23)
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var slot)
+                || slot < -1 || slot > (minutePrecision ? 1439 : 23))
                 return null;
-            if (hour >= 0) slots.Add($"{days[day]} {hour:00}:00");
+            if (slot < 0) continue;
+            var minute = minutePrecision ? slot : slot * 60;
+            slots.Add($"{days[day]} {minute / 60:00}:{minute % 60:00}");
         }
 
         return string.Join(", ", slots);

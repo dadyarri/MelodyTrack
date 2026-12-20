@@ -37,7 +37,7 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             INSERT INTO public.calendar_series
                 (id, client_id, service_id, duration_minutes, staff_id, starts_on, next_date, next_sequence_number, weekly_hours)
             VALUES (@series, @client, @service, 60, @staff, DATE '2031-01-01', DATE '2031-01-08',
-                2, ARRAY[18,-1,-1,-1,-1,-1,-1]::smallint[]);
+                2, ARRAY[1080,-1,-1,-1,-1,-1,-1]::smallint[]);
             INSERT INTO public.calendar_series_conflicts (series_id, series_sequence_number, desired_start, desired_staff_id)
             VALUES (@series, 1, @start, @staff);
             """).WithParameter("series", series).WithParameter("client", ClientA)
@@ -586,7 +586,9 @@ public sealed class CalendarStoreTests(PostgreSqlFixture fixture) : IClassFixtur
             "0055_AddWorkingScheduleNotifications.sql", "0057_CreateCalendarMeetings.sql",
             "0058_FixCalendarParticipantValidation.sql", "0059_AddWorkingScheduleRequestNotifications.sql",
             "0064_RecordCalendarEdits.sql", "0065_RecordCalendarDeletions.sql",
-            "0074_CreateCalendarSeries.sql", "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql"
+            "0074_CreateCalendarSeries.sql", "0080_TrackCalendarSeriesWeekdayChanges.sql",
+            "0082_AddCalendarSeriesNotifications.sql", "0083_AddNotificationRetention.sql",
+            "0086_AllowCalendarStartMinutes.sql"
         })
             await ApplyMigrationAsync(database, migration);
         if (includeCalendarHistoryMigration)

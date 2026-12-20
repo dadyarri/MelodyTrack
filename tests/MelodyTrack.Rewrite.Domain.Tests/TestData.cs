@@ -31,7 +31,7 @@ internal static class TestData
     internal static RoomId RoomId => new(Guid(4));
     internal static SchedulingUsage NoUsage => new(false, false, false);
     internal static DateTimeOffset Now => Utc(1, 0);
-    internal static WeeklyRule Weekly => Ok(WeeklyRule.Create([new(Weekday.Monday, Ok(StartHour.Create(18))), new(Weekday.Thursday, Ok(StartHour.Create(19)))]));
+    internal static WeeklyRule Weekly => Ok(WeeklyRule.Create([new(Weekday.Monday, Ok(StartMinute.Create(18 * 60))), new(Weekday.Thursday, Ok(StartMinute.Create(19 * 60)))]));
 
     internal static Series MakeSeries(SeriesEnd? end = null) => Ok(SeriesRules.Create(new(Guid(5)), ClientId, ServiceId, Duration(60), Date(5), end ?? new SeriesEnd.OpenEnded(), new(Weekly, StaffId, RoomId)));
     internal static Appointment MakeAppointment(int number, DateTimeOffset startsAt) => Ok(AppointmentRules.Create(new(Guid(number)), ClientId, ServiceId, StaffId, RoomId, startsAt, Duration(60)));

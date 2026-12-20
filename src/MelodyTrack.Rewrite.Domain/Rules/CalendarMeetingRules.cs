@@ -16,8 +16,8 @@ public static class CalendarMeetingRules
                 : Validation.Collect(participants.Select(item => item is null
                     ? ErrorList.Single(new ModelError.InvalidValue(), "clientIds")
                     : Validation.Identifier(item.ClientId.Value, "clientIds")).ToArray()),
-            startsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(startsAt)
-                ? ErrorList.Single(new AppointmentError.StartNotOnWholeHour(), "startsAt")
+            startsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeMinute(startsAt)
+                ? ErrorList.Single(new AppointmentError.InvalidStartTime(), "startsAt")
                 : UnitResult.Success<ErrorList>());
         if (validation.IsFailure) return validation.Error;
         var validParticipants = participants!.Select(item => item!).ToArray();

@@ -254,6 +254,10 @@ export interface CalendarAppointmentResponse extends Parsable {
      */
     seriesWeeklyHours?: number[] | null | undefined;
     /**
+     * The seriesWeeklyStartMinutes property
+     */
+    seriesWeeklyStartMinutes?: number[] | null | undefined;
+    /**
      * The serviceId property
      */
     serviceId?: Guid | null | undefined;
@@ -524,6 +528,10 @@ export interface CalendarSeriesResolution extends Parsable {
 }
 export interface CalendarStaffAvailabilityEntry extends Parsable {
     /**
+     * The breaks property
+     */
+    breaks?: CalendarWorkingIntervalEntry[] | null | undefined;
+    /**
      * The hasSchedule property
      */
     hasSchedule?: boolean | null | undefined;
@@ -611,6 +619,10 @@ export interface ChangeCalendarSeriesRequest extends Parsable {
      * The startHour property
      */
     startHour?: number | null | undefined;
+    /**
+     * The startMinuteOfDay property
+     */
+    startMinuteOfDay?: number | null | undefined;
     /**
      * The targetDate property
      */
@@ -1587,6 +1599,10 @@ export interface CreateCalendarSeriesRequest extends Parsable {
      * The weeklyHours property
      */
     weeklyHours?: number[] | null | undefined;
+    /**
+     * The weeklyStartMinutes property
+     */
+    weeklyStartMinutes?: number[] | null | undefined;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -3469,6 +3485,7 @@ export function deserializeIntoCalendarAppointmentResponse(calendarAppointmentRe
         "seriesEnded": n => { calendarAppointmentResponse.seriesEnded = n.getBooleanValue(); },
         "seriesEndsOn": n => { calendarAppointmentResponse.seriesEndsOn = n.getDateOnlyValue(); },
         "seriesWeeklyHours": n => { calendarAppointmentResponse.seriesWeeklyHours = n.getCollectionOfPrimitiveValues<number>("number"); },
+        "seriesWeeklyStartMinutes": n => { calendarAppointmentResponse.seriesWeeklyStartMinutes = n.getCollectionOfPrimitiveValues<number>("number"); },
         "serviceId": n => { calendarAppointmentResponse.serviceId = n.getGuidValue(); },
         "serviceName": n => { calendarAppointmentResponse.serviceName = n.getStringValue(); },
         "staffId": n => { calendarAppointmentResponse.staffId = n.getGuidValue(); },
@@ -3660,6 +3677,7 @@ export function deserializeIntoCalendarSeriesResolution(calendarSeriesResolution
 // @ts-ignore
 export function deserializeIntoCalendarStaffAvailabilityEntry(calendarStaffAvailabilityEntry: Partial<CalendarStaffAvailabilityEntry> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "breaks": n => { calendarStaffAvailabilityEntry.breaks = n.getCollectionOfObjectValues<CalendarWorkingIntervalEntry>(createCalendarWorkingIntervalEntryFromDiscriminatorValue); },
         "hasSchedule": n => { calendarStaffAvailabilityEntry.hasSchedule = n.getBooleanValue(); },
         "staffId": n => { calendarStaffAvailabilityEntry.staffId = n.getGuidValue(); },
         "vacations": n => { calendarStaffAvailabilityEntry.vacations = n.getCollectionOfObjectValues<CalendarVacationEntry>(createCalendarVacationEntryFromDiscriminatorValue); },
@@ -3720,6 +3738,7 @@ export function deserializeIntoChangeCalendarSeriesRequest(changeCalendarSeriesR
         "resolutions": n => { changeCalendarSeriesRequest.resolutions = n.getCollectionOfObjectValues<CalendarSeriesResolution>(createCalendarSeriesResolutionFromDiscriminatorValue); },
         "staffId": n => { changeCalendarSeriesRequest.staffId = n.getGuidValue(); },
         "startHour": n => { changeCalendarSeriesRequest.startHour = n.getNumberValue(); },
+        "startMinuteOfDay": n => { changeCalendarSeriesRequest.startMinuteOfDay = n.getNumberValue(); },
         "targetDate": n => { changeCalendarSeriesRequest.targetDate = n.getDateOnlyValue(); },
     }
 }
@@ -4247,6 +4266,7 @@ export function deserializeIntoCreateCalendarSeriesRequest(createCalendarSeriesR
         "staffId": n => { createCalendarSeriesRequest.staffId = n.getGuidValue(); },
         "startsOn": n => { createCalendarSeriesRequest.startsOn = n.getDateOnlyValue(); },
         "weeklyHours": n => { createCalendarSeriesRequest.weeklyHours = n.getCollectionOfPrimitiveValues<number>("number"); },
+        "weeklyStartMinutes": n => { createCalendarSeriesRequest.weeklyStartMinutes = n.getCollectionOfPrimitiveValues<number>("number"); },
     }
 }
 /**
@@ -6597,6 +6617,7 @@ export function serializeCalendarAppointmentResponse(writer: SerializationWriter
     writer.writeBooleanValue("seriesEnded", calendarAppointmentResponse.seriesEnded);
     writer.writeDateOnlyValue("seriesEndsOn", calendarAppointmentResponse.seriesEndsOn);
     writer.writeCollectionOfPrimitiveValues<number>("seriesWeeklyHours", calendarAppointmentResponse.seriesWeeklyHours);
+    writer.writeCollectionOfPrimitiveValues<number>("seriesWeeklyStartMinutes", calendarAppointmentResponse.seriesWeeklyStartMinutes);
     writer.writeGuidValue("serviceId", calendarAppointmentResponse.serviceId);
     writer.writeStringValue("serviceName", calendarAppointmentResponse.serviceName);
     writer.writeGuidValue("staffId", calendarAppointmentResponse.staffId);
@@ -6788,6 +6809,7 @@ export function serializeCalendarSeriesResolution(writer: SerializationWriter, c
 // @ts-ignore
 export function serializeCalendarStaffAvailabilityEntry(writer: SerializationWriter, calendarStaffAvailabilityEntry: Partial<CalendarStaffAvailabilityEntry> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!calendarStaffAvailabilityEntry || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<CalendarWorkingIntervalEntry>("breaks", calendarStaffAvailabilityEntry.breaks, serializeCalendarWorkingIntervalEntry);
     writer.writeBooleanValue("hasSchedule", calendarStaffAvailabilityEntry.hasSchedule);
     writer.writeGuidValue("staffId", calendarStaffAvailabilityEntry.staffId);
     writer.writeCollectionOfObjectValues<CalendarVacationEntry>("vacations", calendarStaffAvailabilityEntry.vacations, serializeCalendarVacationEntry);
@@ -6848,6 +6870,7 @@ export function serializeChangeCalendarSeriesRequest(writer: SerializationWriter
     writer.writeCollectionOfObjectValues<CalendarSeriesResolution>("resolutions", changeCalendarSeriesRequest.resolutions, serializeCalendarSeriesResolution);
     writer.writeGuidValue("staffId", changeCalendarSeriesRequest.staffId);
     writer.writeNumberValue("startHour", changeCalendarSeriesRequest.startHour);
+    writer.writeNumberValue("startMinuteOfDay", changeCalendarSeriesRequest.startMinuteOfDay);
     writer.writeDateOnlyValue("targetDate", changeCalendarSeriesRequest.targetDate);
 }
 /**
@@ -7375,6 +7398,7 @@ export function serializeCreateCalendarSeriesRequest(writer: SerializationWriter
     writer.writeGuidValue("staffId", createCalendarSeriesRequest.staffId);
     writer.writeDateOnlyValue("startsOn", createCalendarSeriesRequest.startsOn);
     writer.writeCollectionOfPrimitiveValues<number>("weeklyHours", createCalendarSeriesRequest.weeklyHours);
+    writer.writeCollectionOfPrimitiveValues<number>("weeklyStartMinutes", createCalendarSeriesRequest.weeklyStartMinutes);
 }
 /**
  * Serializes information the current object

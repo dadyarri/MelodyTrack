@@ -10,7 +10,11 @@ public sealed record CreateCalendarSeries(Guid CommandId, IReadOnlyList<Guid> Cl
     Guid StaffId, Guid? RoomId, DateOnly StartsOn, DateOnly? EndsOn, IReadOnlyList<short> WeeklyHours,
     IReadOnlyList<int> SkipNumbers,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);
+    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<short>? WeeklyStartMinutes = null)
+{
+    public short StartMinute(int day) => WeeklyStartMinutes?[day] ?? (short)(WeeklyHours[day] < 0 ? -1 : WeeklyHours[day] * 60);
+}
 public sealed record CalendarSeriesCreationResolution(int Number, DateTimeOffset? StartsAt, Guid? StaffId);
 public sealed record CalendarSeriesOccurrence(int Number, DateTimeOffset StartsAt);
 public sealed record CalendarSeriesConflict(CalendarSeriesOccurrence Occurrence, DomainIssue Issue,
@@ -33,7 +37,12 @@ public sealed record ChangeCalendarSeries(Guid MeetingId, Guid CommandId, DateOn
     int? StartHour, Guid? StaffId, CalendarSeriesResolution[]? Resolutions, string? PreviewToken,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DeleteFollowing = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? TargetDate = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ExtendThrough = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ExtendThrough = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StartMinuteOfDay = null)
+{
+    [JsonIgnore]
+    public int? EffectiveStartMinute => StartMinuteOfDay ?? StartHour * 60;
+}
 public sealed record CalendarSeriesChangeRow(Guid MeetingId, DateTimeOffset StartsAt, DateTimeOffset? NewStartsAt,
     Guid StaffId, bool IndividualMove, string Effect, string? Conflict, bool CanSkip = false,
     bool CanMove = false, bool CanReplaceStaff = false, ScheduleConflictDetail? ScheduleDetail = null);
@@ -58,18 +67,20 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
         if (actor is not Actor.Staff { Role: StaffRole.Administrator or StaffRole.Superuser } staff)
             return new OperationError.Forbidden();
         if (command.MeetingId == Guid.Empty || command.CommandId == Guid.Empty || command.StaffId == Guid.Empty
-            || command.StartHour is < 0 or > 23 || (command.EndFrom.HasValue || command.DeleteFollowing
-                ? command.StartHour.HasValue || command.TargetDate.HasValue || command.StaffId.HasValue || command.Resolutions is { Length: > 0 }
+            || command.StartHour is < 0 or > 23 || command.StartMinuteOfDay is < 0 or >= 1440
+            || (command.StartHour.HasValue && command.StartMinuteOfDay.HasValue)
+            || (command.EndFrom.HasValue || command.DeleteFollowing
+                ? command.EffectiveStartMinute.HasValue || command.TargetDate.HasValue || command.StaffId.HasValue || command.Resolutions is { Length: > 0 }
                 : command.ExtendThrough.HasValue
-                    ? command.StartHour.HasValue || command.StaffId.HasValue || command.TargetDate.HasValue
-                    : !command.StartHour.HasValue && !command.StaffId.HasValue)
+                    ? command.EffectiveStartMinute.HasValue || command.StaffId.HasValue || command.TargetDate.HasValue
+                    : !command.EffectiveStartMinute.HasValue && !command.StaffId.HasValue)
             || (command.DeleteFollowing && command.EndFrom.HasValue)
             || (command.ExtendThrough.HasValue && (command.DeleteFollowing || command.EndFrom.HasValue))
-            || (command.TargetDate.HasValue && !command.StartHour.HasValue)
+            || (command.TargetDate.HasValue && !command.EffectiveStartMinute.HasValue)
             || command.Resolutions?.Any(item => item is null || item.MeetingId == Guid.Empty || (item.Skip
                 ? item.StartsAt.HasValue || item.StaffId.HasValue
                 : item.StaffId is null || item.StaffId == Guid.Empty || item.StartsAt is not { } start
-                    || start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(start))) == true
+                    || start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeMinute(start))) == true
             || command.Resolutions is { } items && items.Select(item => item.MeetingId).Distinct().Count() != items.Length)
             return new OperationError.Validation(ErrorList.Single(new ModelError.InvalidValue(), "series"));
 
@@ -87,8 +98,9 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
         if (command.CommandId == Guid.Empty || command.StaffId == Guid.Empty || command.ServiceId == Guid.Empty
             || command.RoomId == Guid.Empty || command.ClientIds is null || command.ClientIds.Count is < 1 or > 2
             || command.ClientIds.Any(id => id == Guid.Empty) || command.ClientIds.Distinct().Count() != command.ClientIds.Count
-            || command.WeeklyHours is null || command.WeeklyHours.Count != 7 || command.WeeklyHours.All(hour => hour == -1)
-            || command.WeeklyHours.Any(hour => hour is < -1 or > 23) || command.StartsOn > command.EndsOn
+            || (command.WeeklyStartMinutes is { } minutes
+                ? command.WeeklyHours is { Count: > 0 } || !ValidWeek(minutes, 1439)
+                : !ValidWeek(command.WeeklyHours, 23)) || command.StartsOn > command.EndsOn
             || command.SkipNumbers is null || command.SkipNumbers.Distinct().Count() != command.SkipNumbers.Count)
             return invalid;
 
@@ -101,9 +113,9 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
         {
             cancellationToken.ThrowIfCancellationRequested();
             var date = DateOnly.FromDayNumber(day);
-            var hour = command.WeeklyHours[((int)date.DayOfWeek + 6) % 7];
-            if (hour < 0) continue;
-            var start = SchoolTime.At(date, new TimeOnly(hour, 0));
+            var minute = command.StartMinute(((int)date.DayOfWeek + 6) % 7);
+            if (minute < 0) continue;
+            var start = SchoolTime.AtMinute(date, minute);
             if (start.IsFailure || start.Value > DateTimeOffset.MaxValue.AddMinutes(-775)) return invalid;
             occurrences.Add(new CalendarSeriesOccurrence(occurrences.Count + 1, start.Value));
         }
@@ -112,7 +124,7 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
         if (command.SkipNumbers.Any(number => number < 1 || number > occurrences.Count)
             || command.Resolutions?.Any(item => item is null || item.Number < 1 || item.Number > occurrences.Count
                 || item.StaffId == Guid.Empty || (item.StaffId is null && item.StartsAt is null)
-                || (item.StartsAt is { } start && (start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(start)
+                || (item.StartsAt is { } start && (start.Offset != TimeSpan.Zero || !SchoolTime.IsWholeMinute(start)
                     || start > DateTimeOffset.MaxValue.AddMinutes(-775)))) == true
             || (command.Resolutions is { } fixes && fixes.Select(item => item.Number).Distinct().Count() != fixes.Count))
             return invalid;
@@ -134,7 +146,7 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
             return UnitResult.Failure<OperationError>(new OperationError.Forbidden());
         if (command.CommandId == Guid.Empty || command.SeriesId == Guid.Empty || command.SequenceNumber <= 0
             || command.Expected is null || command.Expected.StaffId == Guid.Empty || command.Expected.RoomId == Guid.Empty
-            || command.Expected.StartsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeHour(command.Expected.StartsAt))
+            || command.Expected.StartsAt.Offset != TimeSpan.Zero || !SchoolTime.IsWholeMinute(command.Expected.StartsAt))
             return UnitResult.Failure<OperationError>(new OperationError.Validation(
                 ErrorList.Single(new ModelError.InvalidValue(), "seriesConflict")));
 
@@ -142,6 +154,9 @@ public sealed class CalendarSeriesService(ICalendarSeriesStore store, TimeProvid
         if (result.IsSuccess) return UnitResult.Success<OperationError>();
         return UnitResult.Failure<OperationError>(ToError(result.Error));
     }
+
+    private static bool ValidWeek(IReadOnlyList<short>? slots, int max) => slots is { Count: 7 }
+        && slots.Any(slot => slot >= 0) && slots.All(slot => slot >= -1 && slot <= max);
 
     private static OperationError ToError(ErrorList errors) => errors.Issues.Any(issue => issue.Error is ModelError.Forbidden)
         ? new OperationError.Forbidden()

@@ -44,9 +44,17 @@ public sealed class AppointmentTests
     [Theory]
     [InlineData(1L)]
     [InlineData(10000000L)]
-    [InlineData(18000000000L)]
-    public void Create_StartOffWholeHour_RejectsAppointment(long extraTicks) => AssertError(new AppointmentError.StartNotOnWholeHour(),
+    public void Create_WithSubMinuteStart_RejectsAppointment(long extraTicks) => AssertError(new AppointmentError.InvalidStartTime(),
         AppointmentRules.Create(new(Guid(20)), TestData.ClientId, TestData.ServiceId, TestData.StaffId, null, Start.AddTicks(extraTicks), Duration(45)));
+    [Fact]
+    public void Create_WithNonzeroStartMinute_PreservesStartAndComputesEnd()
+    {
+        var start = Start.AddMinutes(17);
+        var appointment = Ok(AppointmentRules.Create(new(Guid(20)), TestData.ClientId, TestData.ServiceId,
+            TestData.StaffId, null, start, Duration(45)));
+        Assert.Equal(start, appointment.StartsAt);
+        Assert.Equal(start.AddMinutes(45), appointment.EndsAt);
+    }
     [Fact]
     public void Create_EndBeyondSupportedRange_ReturnsDomainError() => AssertError(new AppointmentError.EndOutOfRange(),
         AppointmentRules.Create(new(Guid(20)), TestData.ClientId, TestData.ServiceId, TestData.StaffId, null, new(9999, 12, 31, 23, 0, 0, TimeSpan.Zero), Duration(120)));

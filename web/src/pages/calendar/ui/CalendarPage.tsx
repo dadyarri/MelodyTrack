@@ -28,7 +28,7 @@ import { useStaffSession } from "@/entities/session";
 import { CalendarSubmissionUnknownError, useCalendarOffline } from "@/features/calendar-offline";
 import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
-import { DateInput, TimeInput } from "@/shared/ui/date-time";
+import { DateInput, parseTime, TimeInput } from "@/shared/ui/date-time";
 import { Icon } from "@/shared/ui/Icon";
 import { SnapshotLabel, useErrorNotification } from "@/shared/ui/notifications";
 import {
@@ -124,6 +124,11 @@ type EventPosition = {
 };
 type CreationFilters = Pick<CalendarFilter, "clientId" | "staffId" | "serviceId" | "roomId">;
 const hourHeight = 88;
+const dragStepMinutes = 10;
+
+function clockTime(minute: number) {
+  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+}
 const weekdayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const statusLabels = {
   scheduled: "Запланировано",
@@ -390,7 +395,11 @@ export function CalendarPage() {
   const [editResult, setEditResult] = useState(false);
   const [seriesAction, setSeriesAction] = useState<"end" | "delete" | "extend" | null>(null);
   const [deleteScope, setDeleteScope] = useState("single");
-  const draggedAppointment = useRef<CalendarAppointment | null>(null);
+  const appointmentDrag = useRef<{
+    appointment: CalendarAppointment;
+    startMinute: number;
+    grabY: number;
+  } | null>(null);
   const [dragPreview, setDragPreview] = useState<CalendarAppointment | null>(null);
   const dragImage = useRef<HTMLCanvasElement>(null);
   const [resultSavingId, setResultSavingId] = useState<string | null>(null);
@@ -405,7 +414,7 @@ export function CalendarPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [createAt, setCreateAt] = useState<string | null>(null);
   const [creationFilters, setCreationFilters] = useState<CreationFilters>({});
-  const [hoveredSlot, setHoveredSlot] = useState<{ day: string; hour: number } | null>(null);
+  const [hoveredSlot, setHoveredSlot] = useState<{ day: string; minute: number } | null>(null);
   const [slotVisible, setSlotVisible] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -590,6 +599,9 @@ export function CalendarPage() {
   const appointmentDetails = detailAppointment
     ? (visibleCalendar?.find((item) => item.id === detailAppointment.id) ?? detailAppointment)
     : null;
+  const detailsWeeklyPlan =
+    appointmentDetails?.seriesWeeklyStartMinutes ??
+    appointmentDetails?.seriesWeeklyHours?.map((hour) => (hour < 0 ? -1 : hour * 60));
   function canManagePlacement(appointment: CalendarAppointment) {
     const grant = staff?.permissions.find(
       (item) => item.permission === "schedulePlan" && item.allowed,
@@ -615,7 +627,7 @@ export function CalendarPage() {
 
   function canEditSeries(appointment: CalendarAppointment) {
     return Boolean(
-      appointment.seriesWeeklyHours &&
+      (appointment.seriesWeeklyStartMinutes || appointment.seriesWeeklyHours) &&
         !appointment.seriesEnded &&
         (staff?.role === "administrator" || staff?.role === "superuser") &&
         canManagePlacement(appointment) &&
@@ -747,7 +759,9 @@ export function CalendarPage() {
     };
   }, [canRead, visibleCalendar]);
   const eventTop = (minutes: number) => (minutes / 60 - firstHour) * hourHeight;
-  function slotAt(grid: HTMLElement, x: number, y: number) {
+  function dragTargetAt(grid: HTMLElement, x: number, y: number) {
+    const drag = appointmentDrag.current;
+    if (!drag) return null;
     const column = Array.from(grid.querySelectorAll<HTMLElement>("[data-calendar-day]")).find(
       (element) => {
         const rect = element.getBoundingClientRect();
@@ -757,12 +771,14 @@ export function CalendarPage() {
     const day = column?.dataset.calendarDay;
     const slot = column?.querySelector<HTMLElement>(`.${styles.hourSlot}`);
     if (!day || !slot || slot.getClientRects().length === 0) return null;
-    const hour = firstHour + Math.floor((y - slot.getBoundingClientRect().top) / hourHeight);
-    return hour >= firstHour && hour < lastHour ? { day, hour } : null;
+    const delta = ((y - slot.getBoundingClientRect().top - drag.grabY) / hourHeight) * 60;
+    const steps = Math.sign(delta) * Math.round(Math.abs(delta) / dragStepMinutes);
+    const minute = drag.startMinute + steps * dragStepMinutes;
+    return minute >= firstHour * 60 && minute < lastHour * 60 ? { day, minute } : null;
   }
 
   function clearAppointmentDrag() {
-    draggedAppointment.current = null;
+    appointmentDrag.current = null;
     setDragPreview(null);
     setSlotVisible(false);
   }
@@ -872,8 +888,9 @@ export function CalendarPage() {
 
   const previewStart =
     dragPreview && hoveredSlot
-      ? instantFromMoscow(`${hoveredSlot.day}T${String(hoveredSlot.hour).padStart(2, "0")}:00`)
+      ? instantFromMoscow(`${hoveredSlot.day}T${clockTime(hoveredSlot.minute)}`)
       : null;
+  const dragMinute = dragPreview && slotVisible ? hoveredSlot?.minute : undefined;
   const previewDuration = dragPreview
     ? Date.parse(dragPreview.endsAt) - Date.parse(dragPreview.startsAt)
     : 0;
@@ -1140,43 +1157,41 @@ export function CalendarPage() {
             className={styles.weekGrid}
             aria-label="Расписание на неделю"
             onMouseLeave={() => {
-              if (!draggedAppointment.current) setSlotVisible(false);
+              if (!appointmentDrag.current) setSlotVisible(false);
             }}
             onBlurCapture={(event) => {
               if (
-                !draggedAppointment.current &&
+                !appointmentDrag.current &&
                 !event.currentTarget.contains(event.relatedTarget as Node)
               )
                 setSlotVisible(false);
             }}
             onDragOver={(event) => {
-              if (!draggedAppointment.current) return;
-              const target = slotAt(event.currentTarget, event.clientX, event.clientY);
+              if (!appointmentDrag.current) return;
+              const target = dragTargetAt(event.currentTarget, event.clientX, event.clientY);
               setSlotVisible(target !== null);
               if (!target) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
               setHoveredSlot((current) =>
-                current?.day === target.day && current.hour === target.hour ? current : target,
+                current?.day === target.day && current.minute === target.minute ? current : target,
               );
             }}
             onDragLeave={(event) => {
               if (
-                draggedAppointment.current &&
+                appointmentDrag.current &&
                 !event.currentTarget.contains(event.relatedTarget as Node)
               )
                 setSlotVisible(false);
             }}
             onDrop={(event) => {
-              const appointment = draggedAppointment.current;
+              const appointment = appointmentDrag.current?.appointment;
               if (!appointment) return;
               event.preventDefault();
-              const target = slotAt(event.currentTarget, event.clientX, event.clientY);
+              const target = dragTargetAt(event.currentTarget, event.clientX, event.clientY);
               clearAppointmentDrag();
               if (!target) return;
-              const start = instantFromMoscow(
-                `${target.day}T${String(target.hour).padStart(2, "0")}:00`,
-              );
+              const start = instantFromMoscow(`${target.day}T${clockTime(target.minute)}`);
               if (!start || Date.parse(start) === Date.parse(appointment.startsAt)) return;
               const point = new DOMRect(event.clientX, event.clientY, 0, 0);
               setDroppedAppointment({
@@ -1193,7 +1208,7 @@ export function CalendarPage() {
               data-visible={slotVisible || undefined}
               data-drop-target={dragPreview !== null || undefined}
               style={{
-                transform: `translate(${Math.max(0, days.indexOf(hoveredSlot?.day ?? "")) * 100}%, ${((hoveredSlot?.hour ?? firstHour) - firstHour) * hourHeight}px)`,
+                transform: `translate(${Math.max(0, days.indexOf(hoveredSlot?.day ?? "")) * 100}%, ${eventTop(hoveredSlot?.minute ?? firstHour * 60)}px)`,
                 ...(dragPreview && {
                   ...appointmentColors(dragPreview),
                   height: (previewDuration / 3_600_000) * hourHeight,
@@ -1218,18 +1233,37 @@ export function CalendarPage() {
                 <span
                   key={hour}
                   className={
-                    slotVisible && hoveredSlot?.hour === hour ? styles.activeTime : undefined
+                    slotVisible && !dragPreview && hoveredSlot?.minute === hour * 60
+                      ? styles.activeTime
+                      : undefined
                   }
                   style={{ top: `${index * hourHeight}px` }}
                 >
-                  {String(hour).padStart(2, "0")}:00
+                  {dragMinute === hour * 60 || dragMinute === hour * 60 + dragStepMinutes
+                    ? null
+                    : clockTime(hour * 60)}
                 </span>
               ))}
+              {dragMinute !== undefined ? (
+                <div className={styles.dragTime} style={{ top: eventTop(dragMinute) }}>
+                  {clockTime(dragMinute)}
+                </div>
+              ) : null}
             </div>
             {days.map((day) => {
               const dayVacations = vacationsForDay(day);
               const dayWorking = workingByDay.get(day) ?? [];
+              const staffBreaks = intervalsForDay(availability?.breaks ?? [], day);
               const staffVacations = intervalsForDay(availability?.vacations ?? [], day);
+              const unavailableBands = [
+                { intervals: staffBreaks, label: "Перерыв", className: styles.breakBand },
+                { intervals: staffVacations, label: "Отпуск", className: styles.staffVacationBand },
+              ];
+              const unavailableLabels = unavailableBands.flatMap(({ intervals, label }) =>
+                intervals.length
+                  ? [`${label}: ${intervals.map((item) => item.label).join(", ")}`]
+                  : [],
+              );
               const entries = entriesByDay.get(day) ?? [];
               const groups = [...new Set(entries.map((entry) => entry.groupId))].map((id) =>
                 entries.filter((entry) => entry.groupId === id),
@@ -1274,7 +1308,7 @@ export function CalendarPage() {
                       <div
                         className={`${styles.availabilityLayer}${availability.hasSchedule ? ` ${styles.scheduledLayer}` : ""}`}
                         role="img"
-                        aria-label={`Рабочий график: ${dayWorking.map((item) => item.label).join(", ") || (availability.hasSchedule ? "нет рабочих часов" : "не задан")}${staffVacations.length ? `. Отпуск: ${staffVacations.map((item) => item.label).join(", ")}` : ""}`}
+                        aria-label={`Рабочий график: ${dayWorking.map((item) => item.label).join(", ") || (availability.hasSchedule ? "нет рабочих часов" : "не задан")}${unavailableLabels.map((label) => `. ${label}`).join("")}`}
                       >
                         {dayWorking.map((item) => (
                           <div
@@ -1286,22 +1320,26 @@ export function CalendarPage() {
                             }}
                           />
                         ))}
-                        {staffVacations.map((item) => {
-                          const top = Math.max(item.top, firstHour * 60);
-                          const end = Math.min(item.top + item.height, lastHour * 60);
-                          return top < end ? (
-                            <div
-                              key={item.top}
-                              className={styles.staffVacationBand}
-                              style={{
-                                top: `${eventTop(top)}px`,
-                                height: `${((end - top) / 60) * hourHeight}px`,
-                              }}
-                            >
-                              <span>Отпуск · {item.label}</span>
-                            </div>
-                          ) : null;
-                        })}
+                        {unavailableBands.flatMap(({ intervals, label, className }) =>
+                          intervals.map((item) => {
+                            const top = Math.max(item.top, firstHour * 60);
+                            const end = Math.min(item.top + item.height, lastHour * 60);
+                            return top < end ? (
+                              <div
+                                key={`${label}:${item.top}`}
+                                className={className}
+                                style={{
+                                  top: `${eventTop(top)}px`,
+                                  height: `${((end - top) / 60) * hourHeight}px`,
+                                }}
+                              >
+                                <span>
+                                  {label} · {item.label}
+                                </span>
+                              </div>
+                            ) : null;
+                          }),
+                        )}
                       </div>
                     </>
                   ) : null}
@@ -1314,11 +1352,11 @@ export function CalendarPage() {
                         style={{ top: `${index * hourHeight}px` }}
                         aria-label={`Создать занятие: ${formatDay(day)}, ${String(hour).padStart(2, "0")}:00 МСК`}
                         onMouseEnter={() => {
-                          setHoveredSlot({ day, hour });
+                          setHoveredSlot({ day, minute: hour * 60 });
                           setSlotVisible(true);
                         }}
                         onFocus={() => {
-                          setHoveredSlot({ day, hour });
+                          setHoveredSlot({ day, minute: hour * 60 });
                           setSlotVisible(true);
                         }}
                         onClick={() => openCreate(`${day}T${String(hour).padStart(2, "0")}:00`)}
@@ -1458,8 +1496,21 @@ export function CalendarPage() {
                                     !calendar.offline
                                   }
                                   onDragStart={(event) => {
-                                    if (!event.currentTarget.draggable) return;
-                                    draggedAppointment.current = appointment;
+                                    const slot = event.currentTarget
+                                      .closest("[data-calendar-day]")
+                                      ?.querySelector<HTMLElement>(`.${styles.hourSlot}`);
+                                    if (
+                                      !event.currentTarget.draggable ||
+                                      !slot?.getClientRects().length
+                                    ) {
+                                      event.preventDefault();
+                                      return;
+                                    }
+                                    appointmentDrag.current = {
+                                      appointment,
+                                      startMinute: Math.floor(minuteTop),
+                                      grabY: event.clientY - slot.getBoundingClientRect().top,
+                                    };
                                     setDragPreview(appointment);
                                     setSlotVisible(false);
                                     event.dataTransfer.effectAllowed = "move";
@@ -1563,7 +1614,7 @@ export function CalendarPage() {
                     disabled={calendar.offline}
                     loading={deletingAppointment}
                     controls={
-                      appointmentDetails.seriesWeeklyHours &&
+                      detailsWeeklyPlan &&
                       (staff?.role === "administrator" || staff?.role === "superuser") ? (
                         <PaperSelect
                           aria-label="Какие занятия удалить"
@@ -1651,25 +1702,26 @@ export function CalendarPage() {
                 </dt>
                 <dd>{appointmentDetails.roomName ?? "Без помещения"}</dd>
               </div>
-              {appointmentDetails.seriesWeeklyHours ? (
+              {detailsWeeklyPlan ? (
                 <div className={styles.appointmentSeries}>
                   <dt>
                     <Icon name="calendar" size={16} /> Серия занятий
                   </dt>
                   <dd>
-                    {appointmentDetails.seriesWeeklyHours
-                      .flatMap((hour, day) =>
-                        hour < 0
-                          ? []
-                          : [`${weekdayNames[day]}\u00a0${String(hour).padStart(2, "0")}:00`],
-                      )
+                    {detailsWeeklyPlan
+                      .flatMap((minute, day) => {
+                        if (minute < 0) return [];
+                        const hour = String(Math.floor(minute / 60)).padStart(2, "0");
+                        const minuteLabel = String(minute % 60).padStart(2, "0");
+                        return [`${weekdayNames[day]}\u00a0${hour}:${minuteLabel}`];
+                      })
                       .join(" · ")}
                     {appointmentDetails.seriesEnded ? " · Завершена" : null}
                   </dd>
                 </div>
               ) : null}
             </dl>
-            {appointmentDetails.seriesWeeklyHours &&
+            {detailsWeeklyPlan &&
             !appointmentDetails.seriesEnded &&
             (staff?.role === "administrator" || staff?.role === "superuser") &&
             canManagePlacement(appointmentDetails) ? (
@@ -1816,8 +1868,12 @@ export function CalendarPage() {
           <p>
             Нажмите «Добавить» или нужный час в сетке, чтобы создать разовое занятие для одного или
             двух клиентов. На телефоне используйте плюс в заголовке дня. Длительность берётся из
-            услуги, начало указывается на целый час. Сервер проверяет рабочий график и занятость при
-            сохранении.
+            услуги. Время начала можно изменить в форме. Сервер проверяет рабочий график и занятость
+            при сохранении.
+          </p>
+          <p>
+            При перетаскивании занятие перемещается с шагом 10 минут. Время начала показано на шкале
+            слева. После отпускания карточки его можно уточнить в форме переноса.
           </p>
           <p>
             Выбранные фильтры подставляются в форму нового занятия. Клиент заполняется первым
@@ -1893,9 +1949,10 @@ function AppointmentDialog({
   const firstWeekday = startInstant ? (new Date(`${startsOn}T12:00:00Z`).getUTCDay() + 6) % 7 : 0;
   const activeDays = repeatDays ?? [firstWeekday];
   const weeklyTimes = weekdayNames.map((_, day) => repeatTimes[day] ?? startsAt.slice(11));
-  const weeklyHours = weeklyTimes.map((time, day) =>
-    activeDays.includes(day) ? Number(time.slice(0, 2)) : -1,
-  );
+  const weeklyStartMinutes = weeklyTimes.map((time, day) => {
+    const value = parseTime(time);
+    return activeDays.includes(day) && value ? Number(value.hour) * 60 + Number(value.minute) : -1;
+  });
   const seriesKey = JSON.stringify([
     clientIds,
     serviceId,
@@ -1903,7 +1960,7 @@ function AppointmentDialog({
     roomId,
     startsOn,
     endsOn,
-    weeklyHours,
+    weeklyStartMinutes,
   ]);
   const preview = seriesPreview?.key === seriesKey ? seriesPreview : null;
   const allConflictsSkipped =
@@ -1916,7 +1973,7 @@ function AppointmentDialog({
       return (
         item.canMove &&
         choice?.action === "move" &&
-        Boolean(choice.start?.endsWith(":00") && instantFromMoscow(choice.start)) &&
+        Boolean(choice.start && instantFromMoscow(choice.start)) &&
         choice.start !== moscowInput(item.startsAt)
       );
     }) ?? true;
@@ -2088,14 +2145,14 @@ function AppointmentDialog({
           selectedService &&
           staffId &&
           draft.startsAt &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt)) &&
+          startInstant) &&
       (!repeat ||
         (canRepeat &&
           browserOnline &&
           status === "authenticated" &&
           (endsOn === null || endsOn >= startsOn) &&
           activeDays.length > 0 &&
-          activeDays.every((day) => /^\d{2}:00$/.test(weeklyTimes[day] ?? "")) &&
+          activeDays.every((day) => parseTime(weeklyTimes[day]) !== null) &&
           (Boolean(seriesPending) || allConflictsResolved))),
   );
   const changeField = (setter: (value: string) => void, value: string) => {
@@ -2187,7 +2244,7 @@ function AppointmentDialog({
         roomId: command.roomId,
         startsOn,
         endsOn,
-        weeklyHours,
+        weeklyStartMinutes,
         skipNumbers,
         resolutions: [...resolutions.values()],
       };
@@ -2652,11 +2709,6 @@ function AppointmentDialog({
             </>
           ) : null}
         </fieldset>
-        {startsAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(startsAt) ? (
-          <p className={styles.error} role="alert">
-            Выберите начало на целый час по московскому времени.
-          </p>
-        ) : null}
         {calendar.options === null && !calendar.optionsError ? (
           <p role="status">Загружаем варианты…</p>
         ) : null}

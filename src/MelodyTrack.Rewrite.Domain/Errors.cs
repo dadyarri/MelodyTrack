@@ -19,7 +19,7 @@ public closed record SchedulingError(string Code) : DomainError(Code)
 {
     public sealed record InvalidSequenceNumber(long Value) : SchedulingError("scheduling.invalid_sequence_number");
     public sealed record InvalidLessonDuration(int Minutes) : SchedulingError("scheduling.invalid_lesson_duration");
-    public sealed record InvalidStartHour(int Hour) : SchedulingError("scheduling.invalid_start_hour");
+    public sealed record InvalidStartMinute(int Minute) : SchedulingError("scheduling.invalid_start_minute");
     public sealed record EmptyWeeklyRule() : SchedulingError("scheduling.empty_weekly_rule");
     public sealed record DuplicateWeekday(Weekday Weekday) : SchedulingError("scheduling.duplicate_weekday");
     public sealed record InvalidAppointmentCount(int Value) : SchedulingError("scheduling.invalid_appointment_count");
@@ -84,7 +84,7 @@ public closed record WorkingScheduleError(string Code) : DomainError(Code)
 
 public closed record AppointmentError(string Code) : DomainError(Code)
 {
-    public sealed record StartNotOnWholeHour() : AppointmentError("appointment.start_not_on_whole_hour");
+    public sealed record InvalidStartTime() : AppointmentError("appointment.invalid_start_time");
     public sealed record EndOutOfRange() : AppointmentError("appointment.end_out_of_range");
     public sealed record Forbidden() : AppointmentError("appointment.forbidden");
     public sealed record OutsideEditableMonth() : AppointmentError("appointment.outside_editable_month");

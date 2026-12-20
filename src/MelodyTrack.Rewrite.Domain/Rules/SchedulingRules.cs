@@ -38,7 +38,7 @@ public static class SeriesRules
             || model.TerminatedFrom is { } terminated && next.Date >= terminated
             || model.End is SeriesEnd.OnDateInclusive ending && next.Date > ending.Date)
             return Result.Success<SeriesStep?, ErrorList>(null);
-        var startsAt = SchoolTime.At(next.Date, next.StartHour.ToTimeOnly());
+        var startsAt = SchoolTime.At(next.Date, next.StartMinute.ToTimeOnly());
         if (startsAt.IsFailure)
         {
             var errors = new ErrorListBuilder()

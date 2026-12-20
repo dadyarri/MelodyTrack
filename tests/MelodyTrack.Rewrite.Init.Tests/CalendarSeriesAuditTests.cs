@@ -122,7 +122,7 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(token);
         await MigrationRunner.PrepareAsync(connection, token);
-        foreach (var step in GeneratedMigrations.All)
+        foreach (var step in GeneratedMigrations.All.Where(step => step.Version < 86))
             await MigrationRunner.ApplyAsync(connection, step, NullLogger.Instance, token);
 
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -136,18 +136,25 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
             INSERT INTO public.services(id,name,duration_minutes,is_consultation)
             VALUES (@service,'Series lesson',60,false);
             INSERT INTO public.calendar_series
-                (id,client_id,service_id,duration_minutes,staff_id,starts_on,weekly_hours)
-            VALUES (@series,@client,@service,60,@author,DATE '2031-01-06',ARRAY[18,-1,-1,-1,-1,-1,-1]::smallint[]);
+                (id,client_id,service_id,duration_minutes,staff_id,starts_on,weekly_hours,original_weekly_hours)
+            VALUES (@series,@client,@service,60,@author,DATE '2031-01-06',
+                ARRAY[18,-1,-1,-1,-1,-1,-1]::smallint[], ARRAY[-1,17,-1,-1,-1,-1,-1]::smallint[]);
             INSERT INTO public.calendar_series_conflicts (series_id,series_sequence_number,desired_start,desired_staff_id)
             VALUES (@series,1,TIMESTAMPTZ '2031-01-06 15:00:00+00',@author);
             """).WithParameter("author", author.Value).WithParameter("series", series)
             .WithParameter("client", Guid.NewGuid()).WithParameter("service", Guid.NewGuid()).ExecuteAsync(token);
 
+        await MigrationRunner.ApplyAsync(connection, GeneratedMigrations.All.Single(step => step.Version == 86),
+            NullLogger.Instance, token);
+        Assert.Equal((short)1020, await database.Query("""
+            SELECT original_weekly_hours[2] FROM public.calendar_series WHERE id=@series
+            """).WithParameter("series", series).GetSingleAsync<short>(token));
+
         async Task WriteChangesAsync(DatabaseTransaction transaction, Guid commandId)
         {
             await AuditContext.SetStaffAsync(transaction, author, commandId, "calendar.series.edit", token);
             await transaction.Query("""
-                UPDATE public.calendar_series SET weekly_hours=ARRAY[19,-1,-1,-1,-1,-1,-1]::smallint[]
+                UPDATE public.calendar_series SET weekly_hours=ARRAY[1157,-1,-1,-1,-1,-1,-1]::smallint[]
                 WHERE id=@series;
                 UPDATE public.calendar_series SET weekly_hours=weekly_hours WHERE id=@series;
                 INSERT INTO public.calendar_series_skips
@@ -182,8 +189,8 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
                 Assert.Equal("appointment.series_plan_edited", row.Action);
                 using var changes = JsonDocument.Parse(row.Changes);
                 var hours = changes.RootElement.GetProperty("weeklyHours");
-                Assert.Equal(18, hours.GetProperty("before")[0].GetInt32());
-                Assert.Equal(19, hours.GetProperty("after")[0].GetInt32());
+                Assert.Equal(1080, hours.GetProperty("before").GetProperty("minutes")[0].GetInt32());
+                Assert.Equal(1157, hours.GetProperty("after").GetProperty("minutes")[0].GetInt32());
             },
             row =>
             {
@@ -233,7 +240,7 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
             INSERT INTO public.calendar_series
                 (id,client_id,service_id,duration_minutes,staff_id,starts_on,weekly_hours)
             VALUES (@series,@client,@service,60,@author,(@start AT TIME ZONE 'Europe/Moscow')::date,
-                ARRAY[18,18,18,18,18,18,18]::smallint[]);
+                ARRAY[1080,1080,1080,1080,1080,1080,1080]::smallint[]);
             INSERT INTO public.calendar_series_conflicts (series_id,series_sequence_number,desired_start,desired_staff_id)
             VALUES (@series,1,@start,@author);
             """).WithParameter("author", author.Value).WithParameter("series", series)
@@ -289,16 +296,16 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
             .WithParameter("schedule", schedule).ExecuteAsync(token);
 
         var firstDate = SchoolTime.Date(DateTimeOffset.UtcNow).AddDays(-10);
-        var occupiedStart = SchoolTime.At(firstDate.AddDays(7), new TimeOnly(18, 0)).Value;
+        var occupiedStart = SchoolTime.At(firstDate.AddDays(7), new TimeOnly(18, 17)).Value;
         var occupied = await new CalendarStore(database).CreateAsync(
             new CreateCalendarAppointment(Guid.NewGuid(), [client], service, teacher, null, occupiedStart), superuser, token);
         Assert.True(occupied.IsSuccess);
 
-        var hours = Enumerable.Repeat((short)-1, 7).ToArray();
-        hours[((int)firstDate.DayOfWeek + 6) % 7] = 18;
+        var minutes = Enumerable.Repeat((short)-1, 7).ToArray();
+        minutes[((int)firstDate.DayOfWeek + 6) % 7] = 18 * 60 + 17;
         // The lower bound is a different weekday from the first occurrence.
         var command = new CreateCalendarSeries(Guid.NewGuid(), [client], service, teacher, null,
-            firstDate.AddDays(-1), firstDate.AddDays(14), hours, []);
+            firstDate.AddDays(-1), firstDate.AddDays(14), [], [], WeeklyStartMinutes: minutes);
         var seriesService = new CalendarSeriesService(new CalendarSeriesStore(database));
         var administratorActor = new Actor.Staff(administrator, StaffRole.Administrator);
         var administratorPreview = await seriesService.CreateAsync(command, administratorActor, token);
@@ -333,10 +340,14 @@ public sealed class CalendarSeriesAuditTests(PostgreSqlFixture fixture) : IClass
         Assert.Null(Assert.Single(appointments, item => item.Id == occupied.Value.Id).SeriesWeeklyHours);
         var seriesMeetings = appointments.Where(item => item.Id != occupied.Value.Id).ToArray();
         Assert.Equal(2, seriesMeetings.Length);
-        var expectedHours = Array.ConvertAll(hours, hour => (int)hour);
-        Assert.All(seriesMeetings, item => Assert.Equal(expectedHours, item.SeriesWeeklyHours));
+        var expectedMinutes = Array.ConvertAll(minutes, minute => (int)minute);
+        Assert.All(seriesMeetings, item =>
+        {
+            Assert.Equal(expectedMinutes, item.SeriesWeeklyStartMinutes);
+            Assert.Equal(18 * 60 + 17, SchoolTime.MinuteOfDay(item.StartsAt));
+        });
         var detail = await calendarStore.ReadOneAsync(seriesMeetings[0].Id, superuser, true, token);
-        Assert.Equal(expectedHours, detail?.SeriesWeeklyHours);
+        Assert.Equal(expectedMinutes, detail?.SeriesWeeklyStartMinutes);
 
         var allSkipped = command with
         {

@@ -58,6 +58,7 @@ export type CalendarAppointment = {
   serviceName: string;
   isConsultation?: boolean;
   seriesWeeklyHours?: number[];
+  seriesWeeklyStartMinutes?: number[];
   seriesEnded?: boolean;
   seriesEndsOn?: string;
   roomId: string | null;
@@ -133,6 +134,7 @@ export type CalendarStaffAvailability = {
   staffId: string;
   hasSchedule: boolean;
   workingHours: { startsAt: string; endsAt: string }[];
+  breaks: { startsAt: string; endsAt: string }[];
   vacations: CalendarVacation[];
 };
 
@@ -266,6 +268,20 @@ function readAppointment(value: unknown): CalendarAppointment {
       !seriesWeeklyHours.some((hour) => hour >= 0))
   )
     throw invalidResponse("calendar.appointment.seriesWeeklyHours", "a weekly series schedule");
+  const seriesWeeklyStartMinutes = value.seriesWeeklyStartMinutes;
+  if (
+    seriesWeeklyStartMinutes != null &&
+    (!Array.isArray(seriesWeeklyStartMinutes) ||
+      seriesWeeklyStartMinutes.length !== 7 ||
+      !seriesWeeklyStartMinutes.every(
+        (minute) => Number.isInteger(minute) && minute >= -1 && minute < 1440,
+      ) ||
+      !seriesWeeklyStartMinutes.some((minute) => minute >= 0))
+  )
+    throw invalidResponse(
+      "calendar.appointment.seriesWeeklyStartMinutes",
+      "a weekly series schedule",
+    );
   return {
     id: text(value.id),
     startsAt,
@@ -276,6 +292,7 @@ function readAppointment(value: unknown): CalendarAppointment {
     serviceName: text(value.serviceName),
     ...(value.isConsultation === undefined ? {} : { isConsultation: value.isConsultation }),
     ...(seriesWeeklyHours == null ? {} : { seriesWeeklyHours }),
+    ...(seriesWeeklyStartMinutes == null ? {} : { seriesWeeklyStartMinutes }),
     ...(value.seriesEnded === true ? { seriesEnded: true } : {}),
     ...(value.seriesEndsOn instanceof DateOnly || typeof value.seriesEndsOn === "string"
       ? { seriesEndsOn: value.seriesEndsOn.toString() }
@@ -345,6 +362,7 @@ export function readCalendarSnapshot(value: unknown): CalendarSnapshot {
       !isObject(availability) ||
       typeof availability.hasSchedule !== "boolean" ||
       !Array.isArray(availability.workingHours) ||
+      (availability.breaks !== undefined && !Array.isArray(availability.breaks)) ||
       !Array.isArray(availability.vacations)
     )
       throw invalidResponse("calendar.staffAvailability", "staff availability");
@@ -359,6 +377,7 @@ export function readCalendarSnapshot(value: unknown): CalendarSnapshot {
       staffId: text(availability.staffId),
       hasSchedule: availability.hasSchedule,
       workingHours: availability.workingHours.map(interval),
+      breaks: (availability.breaks ?? []).map(interval),
       vacations: availability.vacations.map((entry) => {
         if (!isObject(entry)) throw invalidResponse("calendar.vacation", "a staff vacation");
         return { ...interval(entry), id: text(entry.id) };
@@ -525,7 +544,8 @@ export type SeriesCreationResolution = { number: number; startsAt?: Date; staffI
 export type CreateSeriesCommand = Omit<CreateAppointmentCommand, "startsAt"> & {
   startsOn: string;
   endsOn: string | null;
-  weeklyHours: number[];
+  weeklyHours?: number[];
+  weeklyStartMinutes?: number[];
   skipNumbers: number[];
   resolutions?: SeriesCreationResolution[];
 };
@@ -545,6 +565,7 @@ export type SeriesChangeCommand = {
   targetDate?: string;
   extendThrough?: string;
   startHour?: number;
+  startMinuteOfDay?: number;
   staffId?: string;
   resolutions?: { meetingId: string; startsAt?: Date; staffId?: string; skip?: boolean }[];
   previewToken?: string;

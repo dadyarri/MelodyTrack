@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { CalendarAppointment, CalendarOptions, CalendarPlacement } from "@/entities/calendar";
 import { ApiError } from "@/shared/api";
 import { uuidv7 } from "@/shared/lib/uuidv7";
-import { DateInput, TimeInput } from "@/shared/ui/date-time";
+import { DateInput, parseTime, TimeInput } from "@/shared/ui/date-time";
 import { PaperButton, PaperDrawer, PaperSelect } from "@/shared/ui/paper";
 import layout from "@/shared/ui/record-layout/record-layout.module.css";
 import { AppointmentSeriesDrawer, type SeriesEdit } from "./AppointmentSeriesDrawer";
@@ -61,8 +61,8 @@ export function AppointmentPlacementDrawer({
   const originalStart = new Date(appointment.startsAt);
   const timeChanged = time !== timeFormat.format(originalStart);
   const seriesDateChanged = Boolean(dropAnchor && date !== dayFormat.format(originalStart));
-  const timestamp =
-    date && time && /^\d{2}:00$/.test(time) ? Date.parse(`${date}T${time}:00+03:00`) : NaN;
+  const parsedTime = parseTime(time);
+  const timestamp = date && parsedTime ? Date.parse(`${date}T${time}:00+03:00`) : NaN;
   const moved = timestamp !== Date.parse(appointment.startsAt);
   const dirty = moved || staffId !== appointment.staffId || roomId !== (appointment.roomId ?? "");
   const canMove = appointment.participants[0]?.status === "scheduled";
@@ -73,7 +73,7 @@ export function AppointmentPlacementDrawer({
       ? !!onSeriesApplied &&
         (!dropAnchor || Number.isFinite(timestamp)) &&
         !!staffId &&
-        /^\d{2}:00$/.test(time ?? "") &&
+        parsedTime !== null &&
         (seriesDateChanged || timeChanged || staffId !== appointment.staffId)
       : pending !== null ||
         (Number.isFinite(timestamp) && dirty && !!staffId && (!moved || canMove)));
@@ -84,7 +84,9 @@ export function AppointmentPlacementDrawer({
     if (!canSave) return;
     if (following) {
       setSeriesEdit({
-        ...(timeChanged || seriesDateChanged ? { startHour: Number(time?.slice(0, 2)) } : {}),
+        ...((timeChanged || seriesDateChanged) && parsedTime
+          ? { startMinuteOfDay: Number(parsedTime.hour) * 60 + Number(parsedTime.minute) }
+          : {}),
         ...(seriesDateChanged && date ? { targetDate: date } : {}),
         ...(staffId !== appointment.staffId ? { staffId } : {}),
       });
@@ -158,7 +160,6 @@ export function AppointmentPlacementDrawer({
           <TimeInput id={`${id}-time`} value={time} onChange={setTime} disabled={!canMove} />
         </label>
         {!canMove ? <p>Для переноса верните результат в «Запланировано».</p> : null}
-        {time && !/^\d{2}:00$/.test(time) ? <p>Выберите начало на целый час.</p> : null}
         <label className={layout.field} htmlFor={`${id}-staff`}>
           Преподаватель
           <PaperSelect

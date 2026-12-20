@@ -117,7 +117,8 @@ public sealed partial class CalendarSeriesStore(Database database, PersonalDataP
             .WithParameter("nextDate", command.EndsOn is null
                 ? SchoolTime.Date(occurrences[^1].StartsAt).AddDays(1).ToDateTime(TimeOnly.MinValue)
                 : (DateTime?)null, System.Data.DbType.Date)
-            .WithParameter("next", (long)occurrences.Count + 1).WithParameter("hours", command.WeeklyHours.ToArray())
+            .WithParameter("next", (long)occurrences.Count + 1)
+            .WithParameter("hours", Enumerable.Range(0, 7).Select(command.StartMinute).ToArray())
             .ExecuteAsync(cancellationToken);
 
         await AuditContext.SetStaffAsync(tx, author, command.CommandId, CreateOperation, cancellationToken);

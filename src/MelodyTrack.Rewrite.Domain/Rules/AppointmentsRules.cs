@@ -36,7 +36,7 @@ public static class AppointmentRules
             roomId is { } room ? Validation.Identifier(room.Value, "roomId") : UnitResult.Success<ErrorList>());
         var errors = new ErrorListBuilder().Add(ids);
         if (startsAt.Ticks > DateTimeOffset.MaxValue.Ticks - duration.ToTimeSpan().Ticks) errors.Add(new AppointmentError.EndOutOfRange(), "startsAt");
-        else if (!SchoolTime.IsWholeHour(startsAt)) errors.Add(new AppointmentError.StartNotOnWholeHour(), "startsAt");
+        else if (!SchoolTime.IsWholeMinute(startsAt)) errors.Add(new AppointmentError.InvalidStartTime(), "startsAt");
         var validation = errors.ToResult();
         if (validation.IsFailure) return validation.Error;
         return new Appointment(id, clientId, serviceId, staffId, roomId, startsAt, duration, series);

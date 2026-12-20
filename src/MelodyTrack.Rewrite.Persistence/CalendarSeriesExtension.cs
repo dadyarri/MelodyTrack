@@ -44,7 +44,7 @@ public sealed partial class CalendarSeriesStore
             var scheduledDay = day + scheduledWeekday - originalWeekday;
             if (scheduledDay <= previousEnd.DayNumber || scheduledDay > through.DayNumber) continue;
             var hour = plan.Hours[PlannedWeekday(weekdays, originalWeekday, long.MaxValue)];
-            var start = SchoolTime.At(DateOnly.FromDayNumber(scheduledDay), new TimeOnly(hour, 0));
+            var start = SchoolTime.AtMinute(DateOnly.FromDayNumber(scheduledDay), hour);
             if (start.IsFailure || start.Value > DateTimeOffset.MaxValue.AddMinutes(-plan.Duration))
                 return ChangeError(new ModelError.InvalidValue());
 

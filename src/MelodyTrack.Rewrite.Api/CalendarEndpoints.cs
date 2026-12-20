@@ -20,13 +20,14 @@ public sealed record CalendarAppointmentResponse(Guid Id, DateTimeOffset StartsA
 {
     public bool IsConsultation { get; init; }
     public int[]? SeriesWeeklyHours { get; init; }
+    public int[]? SeriesWeeklyStartMinutes { get; init; }
     public bool SeriesEnded { get; init; }
     public DateOnly? SeriesEndsOn { get; init; }
 }
 public sealed record CalendarVacationResponse(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 public sealed record ChangeCalendarSeriesRequest(Guid CommandId, DateOnly? EndFrom, int? StartHour,
     Guid? StaffId, CalendarSeriesResolution[]? Resolutions, string? PreviewToken, bool DeleteFollowing = false,
-    DateOnly? TargetDate = null, DateOnly? ExtendThrough = null);
+    DateOnly? TargetDate = null, DateOnly? ExtendThrough = null, int? StartMinuteOfDay = null);
 public sealed record CalendarListResponse(IReadOnlyList<CalendarAppointmentResponse> Appointments,
     IReadOnlyList<CalendarVacationResponse> ClientVacations, CalendarStaffAvailabilityEntry? StaffAvailability)
 {
@@ -60,9 +61,10 @@ public sealed record CreateCalendarSeriesRequest(
     Guid? RoomId,
     [property: JsonRequired] DateOnly StartsOn,
     [property: JsonRequired] DateOnly? EndsOn,
-    [property: JsonRequired] IReadOnlyList<short> WeeklyHours,
+    IReadOnlyList<short>? WeeklyHours,
     [property: JsonRequired] IReadOnlyList<int> SkipNumbers,
-    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null);
+    IReadOnlyList<CalendarSeriesCreationResolution>? Resolutions = null,
+    IReadOnlyList<short>? WeeklyStartMinutes = null);
 public sealed record CalendarSeriesConflictResponse(int Number, DateTimeOffset StartsAt, string Message,
     bool CanMove, bool CanReplaceStaff, ScheduleConflictDetail? ScheduleDetail);
 public sealed record CalendarSeriesCreationResponse(Guid? SeriesId, IReadOnlyList<CalendarSeriesConflictResponse> Conflicts,
@@ -160,7 +162,7 @@ public static class CalendarEndpoints
         CancellationToken cancellationToken) =>
         (await service.ChangeAsync(new ChangeCalendarSeries(id, request.CommandId, request.EndFrom, request.StartHour,
             request.StaffId, request.Resolutions, request.PreviewToken, request.DeleteFollowing, request.TargetDate,
-            request.ExtendThrough),
+            request.ExtendThrough, request.StartMinuteOfDay),
             current.Actor, cancellationToken))
         .ToHttpResult(TypedResults.Ok, MapIssue);
 
@@ -194,8 +196,8 @@ public static class CalendarEndpoints
         CancellationToken cancellationToken)
     {
         var result = await service.CreateAsync(new CreateCalendarSeries(request.CommandId, request.ClientIds, request.ServiceId,
-            request.StaffId, request.RoomId, request.StartsOn, request.EndsOn, request.WeeklyHours, request.SkipNumbers,
-            request.Resolutions),
+            request.StaffId, request.RoomId, request.StartsOn, request.EndsOn, request.WeeklyHours ?? [], request.SkipNumbers,
+            request.Resolutions, request.WeeklyStartMinutes),
             current.Actor, cancellationToken);
         return result.ToHttpResult(created => TypedResults.Ok(new CalendarSeriesCreationResponse(created.SeriesId,
             created.Conflicts.Select(item => new CalendarSeriesConflictResponse(item.Occurrence.Number,
@@ -218,6 +220,7 @@ public static class CalendarEndpoints
         {
             IsConsultation = item.IsConsultation,
             SeriesWeeklyHours = item.SeriesWeeklyHours,
+            SeriesWeeklyStartMinutes = item.SeriesWeeklyStartMinutes,
             SeriesEnded = item.SeriesEnded,
             SeriesEndsOn = item.SeriesEndsOn
         };

@@ -15,35 +15,45 @@ public sealed class CalendarAvailabilityRulesTests
     private static DateTimeOffset Moscow(int hour) => new(2026, 12, 7, hour - 3, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void WorkingIntervals_SubtractsBreaksAndVacationsAndClipsToVisibleRange()
+    public void ScheduleIntervals_ReturnsWeeklyAndDatedBreaksAndExcludesVacation()
     {
-        var schedule = Schedule with { Breaks = [new WorkingScheduleBreak(0, null, "10:00", "11:00")] };
+        var schedule = Schedule with
+        {
+            Exceptions = [new WorkingScheduleException(Monday, false, [])],
+            Breaks = [new WorkingScheduleBreak(0, null, "10:00", "10:30"),
+                new WorkingScheduleBreak(null, Monday, "11:15", "11:45")]
+        };
         var range = TimeInterval.Create(Moscow(9).AddMinutes(30), Moscow(13)).Value;
         var vacation = TimeInterval.Create(Moscow(11).AddMinutes(30), Moscow(13)).Value;
 
-        var hours = CalendarAvailabilityRules.WorkingIntervals(schedule, range, [vacation]);
+        var (hours, breaks) = CalendarAvailabilityRules.ScheduleIntervals(schedule, range, [vacation]);
 
         Assert.Equal(2, hours.Count);
         Assert.Equal(Moscow(9).AddMinutes(30), hours[0].StartsAt);
         Assert.Equal(Moscow(10), hours[0].EndsAt);
-        Assert.Equal(Moscow(11), hours[1].StartsAt);
-        Assert.Equal(Moscow(11).AddMinutes(30), hours[1].EndsAt);
+        Assert.Equal(Moscow(10).AddMinutes(30), hours[1].StartsAt);
+        Assert.Equal(Moscow(11).AddMinutes(15), hours[1].EndsAt);
+        Assert.Equal(new[]
+        {
+            TimeInterval.Create(Moscow(10), Moscow(10).AddMinutes(30)).Value,
+            TimeInterval.Create(Moscow(11).AddMinutes(15), Moscow(11).AddMinutes(30)).Value,
+        }, breaks);
     }
 
     [Fact]
-    public void WorkingIntervals_UsesDateExceptionInsteadOfWeeklyHours()
+    public void ScheduleIntervals_UsesDateExceptionInsteadOfWeeklyHours()
     {
         var schedule = Schedule with { Exceptions = [new WorkingScheduleException(Monday, false,
             [new("14:00", "16:00")])] };
         var range = TimeInterval.Create(Moscow(8), Moscow(18)).Value;
 
-        var hours = Assert.Single(CalendarAvailabilityRules.WorkingIntervals(schedule, range, []));
+        var hours = Assert.Single(CalendarAvailabilityRules.ScheduleIntervals(schedule, range, []).WorkingHours);
 
         Assert.Equal(Moscow(14), hours.StartsAt);
         Assert.Equal(Moscow(16), hours.EndsAt);
-        Assert.Empty(CalendarAvailabilityRules.WorkingIntervals(schedule with
-            { Exceptions = [new WorkingScheduleException(Monday, true, [])] }, range, []));
-        Assert.Empty(CalendarAvailabilityRules.WorkingIntervals(null, range, []));
+        Assert.Empty(CalendarAvailabilityRules.ScheduleIntervals(schedule with
+            { Exceptions = [new WorkingScheduleException(Monday, true, [])] }, range, []).WorkingHours);
+        Assert.Empty(CalendarAvailabilityRules.ScheduleIntervals(null, range, []).WorkingHours);
     }
 
     [Fact]

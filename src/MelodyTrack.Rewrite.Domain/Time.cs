@@ -8,7 +8,10 @@ public static class SchoolTime
 
     public static DateTimeOffset ToLocal(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone.Value);
     public static DateOnly Date(DateTimeOffset instant) => DateOnly.FromDateTime(ToLocal(instant).DateTime);
-    public static bool IsWholeHour(DateTimeOffset instant) => ToLocal(instant).TimeOfDay.Ticks % TimeSpan.TicksPerHour == 0;
+    public static bool IsWholeMinute(DateTimeOffset instant) => instant.Ticks % TimeSpan.TicksPerMinute == 0;
+    public static int MinuteOfDay(DateTimeOffset instant) => (int)ToLocal(instant).TimeOfDay.TotalMinutes;
+    public static Result<DateTimeOffset, ErrorList> AtMinute(DateOnly date, int minute) =>
+        At(date, new TimeOnly(minute / 60, minute % 60));
     public static bool SameMonth(DateTimeOffset left, DateTimeOffset right) => Date(left).Year == Date(right).Year && Date(left).Month == Date(right).Month;
 
     public static Result<DateTimeOffset, ErrorList> At(DateOnly date, TimeOnly time)
